@@ -2292,6 +2292,7 @@ function memoAdminShow(step){ // names | list | detail
   back.hidden = step === "names";
   back.textContent = step === "detail" ? "‹ 목록" : "‹ 이름";
   document.getElementById("memo-admin-kind").hidden = step === "detail";
+  document.getElementById("btn-memo-admin-refresh").hidden = step === "detail";
 }
 const memoKindName = kind => kind === "practice" ? "암기 테스트" : "암기 시험";
 // 고른 종류의 기록만 memoAdminTests에 — 단추에는 종류별 개수
@@ -2338,6 +2339,12 @@ document.getElementById("memo-admin-kind").addEventListener("click", e => {
   // 이름 목록이면 그대로, 한 사람의 목록을 보던 중이면 그 사람의 다른 종류 기록으로
   if (!document.getElementById("memo-admin-list").hidden && memoAdminName){ applyMemoAdminKind(); openAdminMemoPerson(memoAdminName); }
   else renderAdminMemoNames();
+});
+// 새로고침 — 다시 불러와서 보던 화면(이름 목록 / 한 사람의 목록) 그대로
+document.getElementById("btn-memo-admin-refresh").addEventListener("click", async () => {
+  const person = !document.getElementById("memo-admin-list").hidden ? memoAdminName : null;
+  await loadAdminMemoTests();
+  if (person){ applyMemoAdminKind(); openAdminMemoPerson(person); }
 });
 document.getElementById("memo-admin-names").addEventListener("click", e => {
   const b = e.target.closest(".memo-admin-name");
