@@ -617,6 +617,12 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 .memo-pick__back:hover{ background: var(--rule-soft); }
 .memo-pick__hint{ margin:6px 0 12px; font-size:.88rem; color: var(--ink-soft); min-height:1.3em; }
 .memo-pick__hint b{ color: var(--ink); }
+.memo-pick__hint{ display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; }
+.memo-pick__undo{
+  border:1px solid var(--rule); border-radius:999px; background:transparent; cursor:pointer;
+  padding:2px 10px; font: inherit; font-size:.8rem; color: var(--ink-soft);
+}
+.memo-pick__undo:hover{ border-color: var(--ink-soft); color: var(--ink); }
 .memo-pick__grid{ display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; max-height:60vh; overflow-y:auto; }
 .memo-pick__cell{
   height:48px; border:1px solid transparent; border-radius:10px; background: var(--paper); color: var(--ink);
@@ -1027,3 +1033,5 @@ button.assign-cal__day:hover{ border-color: var(--ink-soft); }
 .memo-range__sub{ font-size:.85em; color: var(--ink-soft); }
 /* 테스트(시험)를 시작하면 범위 고르는 상자는 감춘다 — 처음 화면으로 돌아오거나 테스트를 닫으면 다시 보인다 */
 #memo-range:has(#memo-range-panel:not([hidden])) .memo-range__picker{ display:none; }
+/* 시작하면 "시험 시작"/"테스트 시작" 단추도 감춘다 (‹ 전체 장 으로 나갔다 오면 다시 보인다) */
+#memo-range:has(#memo-range-panel:not([hidden])) #btn-memo-range-start{ display:none; }

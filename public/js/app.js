@@ -1114,7 +1114,10 @@ function renderMemoPick(){
   }
   const count = REVELATION.verses[memoPick.chapter - 1];
   title.textContent = `요한계시록 ${memoPick.chapter}장`;
-  hint.innerHTML = memoPick.start ? `<b>${memoPick.start}절</b>부터 — 끝 절을 누르세요` : "시작 절을 누르세요";
+  // 시작 절을 잘못 눌렀으면 옆의 "취소"로 시작 절부터 다시 고른다
+  hint.innerHTML = memoPick.start
+    ? `<span><b>${memoPick.start}절</b>부터 — 끝 절을 누르세요</span><button type="button" class="memo-pick__undo" id="btn-memo-pick-undo" title="시작 절 다시 고르기">✕ 취소</button>`
+    : "시작 절을 누르세요";
   const cur = memoPick.listen ? { chapter: memoPick.chapter, ...(memoPick.listen.range || {}) } : memoRangeParts[memoPick.i];
   const keep = !memoPick.start && cur.chapter === memoPick.chapter && cur.from; // 전에 고른 범위를 옅게 보여준다
   grid.innerHTML = Array.from({ length: count }, (_, k) => {
@@ -1143,6 +1146,9 @@ document.getElementById("memo-pick-grid").addEventListener("click", e => {
   }
   renderMemoRangeParts();
   setTimeout(() => { memoPickModal.hidden = true; }, 220);
+});
+document.getElementById("memo-pick-hint").addEventListener("click", e => {
+  if (e.target.closest("#btn-memo-pick-undo")){ memoPick.start = 0; renderMemoPick(); }
 });
 document.getElementById("btn-memo-pick-back").addEventListener("click", () => { memoPick.chapter = 0; memoPick.start = 0; renderMemoPick(); });
 document.getElementById("btn-memo-pick-close").addEventListener("click", closeMemoPick);
