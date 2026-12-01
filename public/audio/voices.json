@@ -1,3 +1,5 @@
 {
-  "voices": []
+  "voices": [
+    { "id": "gia", "name": "Gia" }
+  ]
 }
