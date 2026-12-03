@@ -48,6 +48,10 @@ function getAssignmentForDayIndex(dayIndex){
    뜻 그대로 유효해야 하므로, 전환일 이전 날짜는 예전처럼 달력 날짜 수로, 전환일부터는
    평일 수로 이어서 센다. (시작일 자체가 전환일 이후면 처음부터 평일만 센다) */
 const PILSA_WEEKDAY_ONLY_FROM = "2026-10-11";
+/* 2026-11-29(일)부터는 암기처럼 매일(주말 포함) 1장씩. 그 전 날짜는 위 규칙 그대로라 지난 배정은 바뀌지 않는다 */
+const PILSA_DAILY_FROM = "2026-11-29";
+/* 처음부터 정해 둔 "배정 안 함" 날짜 — 관리자 달력에 "제외"로 보인다 (달력에서 따로 개수를 정하면 그 값이 우선) */
+const PILSA_FIXED_SKIPS = ["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"];
 
 function daysBetween(fromStr, toStr){
   const utc = s => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
@@ -61,7 +65,11 @@ function daysBetween(fromStr, toStr){
    (이미 낸 필사는 "몇 번째 장(dayIndex)"으로 저장돼 있어서, 날짜가 옮겨져도 기록은 그대로 그 장에 붙어 있다) */
 let PILSA_OVERRIDES = {};
 let MEMO_OVERRIDES = {};
-function setPilsaOverrides(o){ PILSA_OVERRIDES = o && typeof o === "object" ? o : {}; }
+function setPilsaOverrides(o){
+  const fixed = Object.fromEntries(PILSA_FIXED_SKIPS.map(d => [d, 0]));
+  PILSA_OVERRIDES = { ...fixed, ...(o && typeof o === "object" ? o : {}) };
+}
+setPilsaOverrides({});
 function setMemoOverrides(o){ MEMO_OVERRIDES = o && typeof o === "object" ? o : {}; }
 
 // 시작일부터 하루씩 걸으며 total개를 다 배정할 때까지의 일정표 { byDate: { 날짜: [첫 번호, 개수] }, dateOf: [번호 → 날짜] }
@@ -84,10 +92,12 @@ function buildSchedule(kind, total, startDate, baseCount, overrides){
   scheduleCache.set(key, sched);
   return sched;
 }
-// 필사의 기본 규칙: 시작일이 전환일 전이면 전환일 전까지는 매일, 그 뒤로는 평일만 하루 1장
+// 필사의 기본 규칙: 시작일이 전환일 전이면 전환일 전까지는 매일, 그 뒤로는 평일만 하루 1장,
+// 2026-11-29부터는 다시 매일 하루 1장 (암기와 같음)
 function pilsaBaseCount(startDate){
   const dailyPeriod = startDate < PILSA_WEEKDAY_ONLY_FROM;
-  return date => (dailyPeriod && date < PILSA_WEEKDAY_ONLY_FROM) ? 1 : (isWeekend(date) ? 0 : 1);
+  return date => date >= PILSA_DAILY_FROM ? 1
+    : (dailyPeriod && date < PILSA_WEEKDAY_ONLY_FROM) ? 1 : (isWeekend(date) ? 0 : 1);
 }
 function pilsaSchedule(startDate){
   return buildSchedule("pilsa", CHAPTER_SEQUENCE.length, startDate, pilsaBaseCount(startDate), PILSA_OVERRIDES);
