@@ -2135,6 +2135,8 @@ document.getElementById("btn-memo-retry").addEventListener("click", () => setMem
 document.getElementById("btn-memo-grade").addEventListener("click", gradeMemoTest);
 document.getElementById("btn-memo-back-chapter").addEventListener("click", () => openMemoChapter(memoChapterNum));
 preventPasteOn(document.getElementById("memo-test-input"));
+// 한 절 테스트: 입력칸 오른쪽 아래 🎤 — 말한 것을 받아 적는다 (voice.js, 지원하는 브라우저에서만)
+MemoVoice.attach(document.getElementById("memo-test-input"), document.getElementById("memo-test"));
 document.getElementById("memo-test-input").addEventListener("keydown", e => {
   if (e.key !== "Enter") return;
   e.preventDefault();
