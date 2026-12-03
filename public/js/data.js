@@ -160,7 +160,9 @@ const REVELATION = {
 const REVELATION_TOTAL_VERSES = REVELATION.verses.reduce((a, b) => a + b, 0);
 
 /* 관리자가 본문을 입력할 수 있는 책 목록 (필사용 서신서 + 암기용 계시록) */
-const CONTENT_BOOKS = PILSA_BOOKS; // 요한계시록(암기 본문)도 이 안에 들어 있다
+/* 관리자 본문 입력의 책 목록 — 신약 성경 순서 (마태복음 → … → 사도행전 → 로마서 → … → 유다서 → 요한계시록).
+   배정 순서(PILSA_BOOKS: 서신서 먼저, 유다서 다음 마태복음)와는 별개로, 고르기 쉽게 성경 순서로 보여준다 */
+const CONTENT_BOOKS = [...MORE_NT_BOOKS.slice(0, 5), ...EPISTLES, MORE_NT_BOOKS[5]]; // 요한계시록(암기 본문)도 맨 끝에
 
 function isValidRevelationVerse(chapter, verse){
   return Number.isInteger(chapter) && Number.isInteger(verse)

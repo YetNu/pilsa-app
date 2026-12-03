@@ -2437,7 +2437,7 @@ async function jumpToFirstEmptyChapter(){
   const saved = new Map(list.map(c => [c.book + "|" + c.chapter, c.verses]));
 
   let target = null;
-  for (const b of CONTENT_BOOKS){
+  for (const b of PILSA_BOOKS){ // 배정 순서대로 찾는다 (서신서 → 복음서·사도행전 → 요한계시록)
     for (let c = 1; c <= b.chapters && !target; c++){
       const count = saved.get(b.book + "|" + c) || 0;
       const expected = b.book === REVELATION.book ? REVELATION.verses[c - 1] : 1;
