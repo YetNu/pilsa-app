@@ -26,13 +26,26 @@ const EPISTLES = [
   { book: "유다서",     chapters: 1 },
 ];
 
+/* 서신서를 다 쓴 뒤 이어서 쓸 신약의 나머지 책 (2026-12 추가) — 유다서 다음부터 이 순서로 배정된다.
+   맨 뒤에 붙였으므로 이미 낸 필사 기록(몇 번째 장인지 = dayIndex)은 그대로 맞는다 */
+const MORE_NT_BOOKS = [
+  { book: "마태복음",   chapters: 28 },
+  { book: "마가복음",   chapters: 16 },
+  { book: "누가복음",   chapters: 24 },
+  { book: "요한복음",   chapters: 21 },
+  { book: "사도행전",   chapters: 28 },
+  { book: "요한계시록", chapters: 22 },
+];
+/* 필사하는 책 전체 (배정 순서) */
+const PILSA_BOOKS = [...EPISTLES, ...MORE_NT_BOOKS];
+
 /* 전체 (책, 장) 순서를 1차원 리스트로 펼침 */
 function buildChapterSequence(){
   const seq = [];
-  EPISTLES.forEach(({ book, chapters }) => {
+  PILSA_BOOKS.forEach(({ book, chapters }) => {
     for (let c = 1; c <= chapters; c++) seq.push({ book, chapter: c });
   });
-  return seq; // 총 121개
+  return seq; // 서신서 121장 + 나머지 신약 139장 = 260장
 }
 const CHAPTER_SEQUENCE = buildChapterSequence();
 
@@ -147,7 +160,7 @@ const REVELATION = {
 const REVELATION_TOTAL_VERSES = REVELATION.verses.reduce((a, b) => a + b, 0);
 
 /* 관리자가 본문을 입력할 수 있는 책 목록 (필사용 서신서 + 암기용 계시록) */
-const CONTENT_BOOKS = [...EPISTLES, { book: REVELATION.book, chapters: REVELATION.verses.length }];
+const CONTENT_BOOKS = PILSA_BOOKS; // 요한계시록(암기 본문)도 이 안에 들어 있다
 
 function isValidRevelationVerse(chapter, verse){
   return Number.isInteger(chapter) && Number.isInteger(verse)
@@ -247,7 +260,7 @@ function addDays(dateStr, n){
    (브라우저에서는 module이 없어 이 블록이 그냥 무시됨) */
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    EPISTLES, CHAPTER_SEQUENCE, buildChapterSequence,
+    EPISTLES, PILSA_BOOKS, CHAPTER_SEQUENCE, buildChapterSequence,
     getAssignmentForDayIndex, formatAssignmentLabel,
     PILSA_WEEKDAY_ONLY_FROM, dateToDayIndex, dateToDayIndices, dayIndexToDate, countAssignedBefore,
     setPilsaOverrides, setMemoOverrides, getMemoVersesForDate,
