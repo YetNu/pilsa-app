@@ -2420,7 +2420,7 @@ document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
 });
 
 // 관리자 화면에 들어온 뒤 "본문 입력" 탭을 처음 열면, 아직 본문이 없는 첫 장으로 바로 띄운다
-// (필사 순서: 서신서 → 복음서·사도행전 → 요한계시록. 요한계시록은 절 수를 알고 있어서 일부만 넣은 장도 "덜 넣은 장"으로 본다)
+// (필사 순서: 서신서 → 복음서·사도행전, 그 다음 암기 본문 요한계시록. 요한계시록은 절 수를 알고 있어서 일부만 넣은 장도 "덜 넣은 장"으로 본다)
 // 입력하던 내용이 있으면 덮어쓰지 않도록, 관리자 화면에 들어올 때마다 한 번만 하고 입력칸이 비어 있을 때만 한다
 let contentAutoPicked = false;
 async function jumpToFirstEmptyChapter(){
@@ -2437,7 +2437,8 @@ async function jumpToFirstEmptyChapter(){
   const saved = new Map(list.map(c => [c.book + "|" + c.chapter, c.verses]));
 
   let target = null;
-  for (const b of PILSA_BOOKS){ // 배정 순서대로 찾는다 (서신서 → 복음서·사도행전 → 요한계시록)
+  // 배정 순서대로 찾는다 (서신서 → 복음서·사도행전), 그 다음 암기 본문(요한계시록)
+  for (const b of [...PILSA_BOOKS, { book: REVELATION.book, chapters: REVELATION.verses.length }]){
     for (let c = 1; c <= b.chapters && !target; c++){
       const count = saved.get(b.book + "|" + c) || 0;
       const expected = b.book === REVELATION.book ? REVELATION.verses[c - 1] : 1;
