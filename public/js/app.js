@@ -2138,7 +2138,13 @@ preventPasteOn(document.getElementById("memo-test-input"));
 // 한 절 테스트: 입력칸 오른쪽 아래 🎤 — 말한 것을 받아 적는다 (voice.js, 지원하는 브라우저에서만)
 const memoVoice = MemoVoice.attach(document.getElementById("memo-test-input"), document.getElementById("memo-test"));
 
-// 한 절 화면 단축키: Ctrl+< / Ctrl+> 앞뒤 절, Ctrl+B 테스트 ↔ 본문 보기, Ctrl+V 음성 입력 켜기·끄기 (테스트 중)
+// 화면이나 입력칸에서 글자를 골라 두었는지 (그때 Ctrl+C는 복사로 둔다)
+function hasTextSelection(){
+  const a = document.activeElement;
+  if (a && (a.tagName === "TEXTAREA" || a.tagName === "INPUT") && a.selectionStart !== a.selectionEnd) return true;
+  return !!String(window.getSelection() || "").trim();
+}
+// 한 절 화면 단축키: Ctrl+< / Ctrl+> 앞뒤 절, Ctrl+C 테스트 ↔ 본문 보기, Ctrl+V 음성 입력 켜기·끄기 (테스트 중)
 // 한글 자판이어도 되도록 e.code(실제 키 자리)로 본다. 창이 떠 있으면 쓰지 않는다
 document.addEventListener("keydown", e => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.repeat) return;
@@ -2147,8 +2153,8 @@ document.addEventListener("keydown", e => {
   if (e.code === "Comma" || e.code === "Period"){
     e.preventDefault();
     moveMemoVerse(e.code === "Comma" ? -1 : 1);
-  } else if (e.code === "KeyB" && !e.shiftKey && memoMode !== "none"){
-    e.preventDefault(); // (Ctrl+T는 브라우저가 새 탭으로 가져가서 B를 쓴다)
+  } else if (e.code === "KeyC" && !e.shiftKey && memoMode !== "none" && !hasTextSelection()){
+    e.preventDefault(); // 글자를 골라 둔 때는 원래대로 복사
     setMemoMode(memoMode === "view" ? "test" : "view");
   } else if (e.code === "KeyV" && !e.shiftKey && memoMode === "test" && memoVoice){
     e.preventDefault();  // 붙여넣기 대신
