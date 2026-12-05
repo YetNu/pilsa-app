@@ -210,6 +210,7 @@
           <button class="btn btn--ghost btn-back" id="btn-memo-back-home">‹ 전체 장</button>
           <h3 id="memo-chapter-title"></h3>
           <span class="memo-head__count" id="memo-chapter-count"></span>
+          <button type="button" class="btn btn--ghost memo-keys-btn" id="btn-memo-keys" title="단축키 보기" aria-label="단축키 보기">⌨ 단축키</button>
         </div>
         <div class="memo-verse-list" id="memo-verse-list"></div>
       </div>
@@ -526,6 +527,23 @@
       </div>
       <p class="memo-pick__hint" id="memo-pick-hint"></p>
       <div class="memo-pick__grid" id="memo-pick-grid"></div>
+    </div>
+  </div>
+
+  <!-- 한 절 테스트 단축키 안내 -->
+  <div class="modal-overlay" id="memo-keys-modal" hidden>
+    <div class="modal-box memo-keys" role="dialog" aria-modal="true" aria-labelledby="memo-keys-title">
+      <button type="button" class="modal-close" id="btn-memo-keys-close" aria-label="닫기">✕</button>
+      <h2 class="modal-box__title" id="memo-keys-title">⌨ 한 절 화면 단축키</h2>
+      <dl class="memo-keys__list">
+        <dt><kbd>Ctrl</kbd> + <kbd>&lt;</kbd></dt><dd>이전 절로</dd>
+        <dt><kbd>Ctrl</kbd> + <kbd>&gt;</kbd></dt><dd>다음 절로</dd>
+        <dt><kbd>Ctrl</kbd> + <kbd>T</kbd></dt><dd>테스트 시작 / 본문 다시 보기</dd>
+        <dt><kbd>Ctrl</kbd> + <kbd>V</kbd></dt><dd>🎤 음성 입력 켜기 / 끄기 (테스트 중)</dd>
+        <dt><kbd>Enter</kbd></dt><dd>채점하기 (테스트 중)</dd>
+        <dt><kbd>Enter</kbd></dt><dd>채점 결과에서 한 번 더 누르면 다시하기</dd>
+      </dl>
+      <p class="memo-keys__note">&lt; 는 쉼표(,) 키, &gt; 는 마침표(.) 키예요. Shift는 안 눌러도 돼요.</p>
     </div>
   </div>
 

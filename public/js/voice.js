@@ -100,7 +100,9 @@ const MemoVoice = (() => {
       new MutationObserver(() => { if (hideTarget.hidden){ stop(); showNote(""); } })
         .observe(hideTarget, { attributes: true, attributeFilter: ["hidden"] });
     }
-    return { stop };
+    // 단축키(Ctrl+V)로 켜고 끄기 — 🎤 를 누른 것과 같다
+    function toggle(){ if (rec) stop(); else { textarea.focus(); start(); } }
+    return { stop, toggle };
   }
 
   return { supported, attach };

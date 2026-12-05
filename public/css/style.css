@@ -1049,3 +1049,12 @@ button.assign-cal__day:hover{ border-color: var(--ink-soft); }
 #memo-range:has(#memo-range-panel:not([hidden])) .memo-range__picker{ display:none; }
 /* 시작하면 "시험 시작"/"테스트 시작" 단추도 감춘다 (‹ 전체 장 으로 나갔다 오면 다시 보인다) */
 #memo-range:has(#memo-range-panel:not([hidden])) #btn-memo-range-start{ display:none; }
+
+/* 장 화면 "⌨ 단축키" 단추와 안내 창 */
+.memo-keys-btn{ margin-left:auto; padding:3px 9px; font-size:.78rem; min-height:0; }
+.memo-keys{ max-width:400px; }
+.memo-keys__list{ display:grid; grid-template-columns:auto 1fr; gap:9px 14px; margin:0; align-items:center; }
+.memo-keys__list dt{ white-space:nowrap; font-size:.9rem; }
+.memo-keys__list dd{ margin:0; font-size:.92rem; color: var(--ink-soft); }
+.memo-keys kbd{ display:inline-block; min-width:1.6em; padding:1px 6px; border:1px solid #c9c2b4; border-bottom-width:2px; border-radius:5px; font-family:inherit; font-size:.8rem; font-weight:600; line-height:1.4; text-align:center; background:#fff; }
+.memo-keys__note{ margin:14px 0 0; font-size:.8rem; color: var(--ink-soft); }

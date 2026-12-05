@@ -2136,7 +2136,33 @@ document.getElementById("btn-memo-grade").addEventListener("click", gradeMemoTes
 document.getElementById("btn-memo-back-chapter").addEventListener("click", () => openMemoChapter(memoChapterNum));
 preventPasteOn(document.getElementById("memo-test-input"));
 // 한 절 테스트: 입력칸 오른쪽 아래 🎤 — 말한 것을 받아 적는다 (voice.js, 지원하는 브라우저에서만)
-MemoVoice.attach(document.getElementById("memo-test-input"), document.getElementById("memo-test"));
+const memoVoice = MemoVoice.attach(document.getElementById("memo-test-input"), document.getElementById("memo-test"));
+
+// 한 절 화면 단축키: Ctrl+< / Ctrl+> 앞뒤 절, Ctrl+T 테스트 ↔ 본문 보기, Ctrl+V 음성 입력 켜기·끄기 (테스트 중)
+// 한글 자판이어도 되도록 e.code(실제 키 자리)로 본다. 창이 떠 있으면 쓰지 않는다
+document.addEventListener("keydown", e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.repeat) return;
+  if (document.getElementById("memo-verse").hidden) return;
+  if (document.querySelector(".modal-overlay:not([hidden])")) return;
+  if (e.code === "Comma" || e.code === "Period"){
+    e.preventDefault();
+    moveMemoVerse(e.code === "Comma" ? -1 : 1);
+  } else if (e.code === "KeyT" && !e.shiftKey && memoMode !== "none"){
+    e.preventDefault(); // 브라우저에 따라 새 탭이 먼저 열릴 수 있다
+    setMemoMode(memoMode === "view" ? "test" : "view");
+  } else if (e.code === "KeyV" && !e.shiftKey && memoMode === "test" && memoVoice){
+    e.preventDefault();  // 붙여넣기 대신
+    e.stopPropagation(); // 입력칸의 "타자 치면 듣기 멈춤"에 걸리지 않게
+    memoVoice.toggle();
+  }
+}, true);
+
+// 장 화면의 "⌨ 단축키" — 한 절 화면에서 쓰는 단축키 안내
+const memoKeysModal = document.getElementById("memo-keys-modal");
+document.getElementById("btn-memo-keys").addEventListener("click", () => { memoKeysModal.hidden = false; });
+document.getElementById("btn-memo-keys-close").addEventListener("click", () => { memoKeysModal.hidden = true; });
+memoKeysModal.addEventListener("click", e => { if (e.target === memoKeysModal) memoKeysModal.hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !memoKeysModal.hidden) memoKeysModal.hidden = true; });
 document.getElementById("memo-test-input").addEventListener("keydown", e => {
   if (e.key !== "Enter") return;
   e.preventDefault();
