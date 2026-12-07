@@ -43,40 +43,231 @@ function logout(){
   AUTH.token = null;
   AUTH.user = null;
   // 같은 기기에서 다른 사람이 이어서 로그인해도 앞사람 것이 보이지 않게
-  weekData = null; statusData = null; memoData = null;
+  bibleData = null; homeData = null; memoData = null;
   showView("view-auth");
 }
 
-let weekOffset = 0;          // 내 필사 화면: 0 = 이번 주
-let statusWeekOffset = 0;    // 전체 현황의 요일별 달성률 박스: 0 = 이번 주
-let openAssignment = null;   // 현재 펼쳐진 (날짜, 배정쌍)
+let openAssignment = null;   // 지금 펼쳐진 필사 장 { book, chapter, verses, done }
 
 /* ---------- 화면 전환 ---------- */
-const views = ["view-auth", "view-status", "view-mypilsa", "view-memo", "view-gacha", "view-admin"];
+const views = ["view-auth", "view-home", "view-bible", "view-memo", "view-gacha", "view-admin"];
+// 로그인은 닫힌 성경책 표지 위에서 — 로그인 카드를 표지 앞면으로 옮겨 둔다
+document.querySelector("#bk-cover .bk__front").appendChild(document.querySelector("#view-auth .auth-card"));
 function showView(id){
   MemoAudio.stopAll(); // 다른 화면으로 가면 듣던 음성은 멈춘다
   // 뽑기 화면에 새로 들어올 때는 setGachaViewActive가 남은 기회를 직접 확인한다 (아래에서 한 번 더 부르지 않게)
   const enteringGacha = id === "view-gacha" && document.getElementById("view-gacha").hidden;
-  views.forEach(v => document.getElementById(v).hidden = (v !== id));
-  document.getElementById("topbar").hidden = (id === "view-auth");
+  // 필사·암기는 홈 성경책 안(크게 펼친 한 쪽)에서 한다 — 홈 화면은 그대로 두고 책만 "읽는 중"으로
+  // 필사·암기·뽑기·관리자는 모두 성경책 안에서 — 홈(책)은 그대로 두고 책을 "읽는 중"으로
+  const inBook = id === "view-bible" || id === "view-memo" || id === "view-gacha" || id === "view-admin";
+  // 책이 덮여 있으면 펼쳐서 그 안에서 연다 (돌아올 때 다시 덮는다)
+  let openedNow = false;
+  if (inBook && !homeSec && document.getElementById("view-auth").hidden){ bookOpenedFor = true; openedNow = true; openHomeSection(homeBookBySec.nt ? "nt" : "ot"); }
+  // 책장 넘기기 — 바꾸기 전 두 쪽 모습을 떠 둔다 (바꾼 뒤 넘기는 한 장의 앞·뒷면으로 쓴다)
+  const wasReadingBefore = document.getElementById("bk").classList.contains("is-reading");
+  const turnSnap = (inBook || (wasReadingBefore && id === "view-home")) && !turnPending && !openedNow ? captureView() : null; // 표지가 넘어가는 중이면 책장은 넘기지 않는다
+  const onCover = id === "view-auth"; // 로그인 = 덮인 책 표지
+  if (onCover){ if (homeSec) closeHomeBook(); }
+  views.forEach(v => document.getElementById(v).hidden = !(v === id || ((inBook || onCover) && v === "view-home")));
+  document.getElementById("bk").classList.toggle("bk--auth", onCover);
+  const bkEl = document.getElementById("bk");
+  // 필사·암기는 펼친 책의 오른쪽 쪽에서 — 암기 첫 화면은 그 쪽 자리 그대로,
+  // 장·테스트·필사는 책이 왼쪽으로 밀리며 오른쪽 쪽이 커진다 (돌아갈 때는 거꾸로)
+  const wasReading = bkEl.classList.contains("is-reading");
+  if (inBook && !wasReading) enterReader();
+  else if (!inBook && wasReading) leaveReader();
+  // 덮인 책을 지금 펼쳤으면 — 표지가 다 넘어가 두 쪽이 자리 잡은 뒤에 그 위에 내용을 놓는다
+  if (openedNow){
+    bkEl.classList.add("is-reader-wait");
+    const body = document.getElementById("bk-body");
+    let placed = false;
+    const place = () => { if (placed) return; placed = true; body.removeEventListener("transitionend", onEnd); updateReader(); bkEl.classList.remove("is-reader-wait"); };
+    const onEnd = e => { if (e.target === body && e.propertyName === "width") place(); };
+    body.addEventListener("transitionend", onEnd);
+    setTimeout(place, 1000); // 끝 알림이 안 와도 1초 뒤엔 놓는다
+  }
+  document.body.classList.toggle("is-home", id === "view-home" || inBook || onCover);
+  // 책갈피 표시 — 뽑기는 뽑기 책갈피, 관리자는 설정 책갈피
+  if (id === "view-gacha" || id === "view-admin")
+    document.querySelectorAll(".bk__tab").forEach(t => t.classList.toggle("is-on", id === "view-gacha" ? t.classList.contains("is-gacha") : t.dataset.bkSec === "settings"));
+  else if (homeSec) document.querySelectorAll(".bk__tab").forEach(t => t.classList.toggle("is-on", t.dataset.bkSec === homeSec)); // 홈(성경책)은 화면을 꽉 채운다
+  document.getElementById("topbar").hidden = true; // 위 막대는 쓰지 않는다 — 책갈피와 각 화면의 "‹ 홈"으로 이동
   const me = getCurrentUser();
   document.getElementById("btn-admin").hidden = !(me && me.role === "admin");
   document.getElementById("topbar-name").textContent = me ? me.name : "";
   // 상단 메뉴에서 지금 보고 있는 화면 표시
-  const menuFor = { "view-status": "btn-status", "view-mypilsa": "btn-mypilsa", "view-memo": "btn-memo", "view-gacha": "btn-gacha-view", "view-admin": "btn-admin" };
+  const menuFor = { "view-home": "btn-home", "view-bible": "btn-bible", "view-memo": "btn-bible", "view-gacha": "btn-gacha-view", "view-admin": "btn-admin" };
   document.querySelectorAll(".topbar__btn").forEach(b => b.classList.toggle("is-active", b.id === menuFor[id]));
   // 목록 단추 옆에 지금 보는 화면 이름
-  document.getElementById("topbar-here").textContent = { "view-status": "현황", "view-mypilsa": "필사", "view-memo": "계시록 암기", "view-gacha": "뽑기", "view-admin": "관리자" }[id] || "";
+  document.getElementById("topbar-here").textContent = { "view-home": "홈", "view-bible": "성경", "view-memo": "계시록 암기", "view-gacha": "뽑기", "view-admin": "관리자" }[id] || "";
   closeTopMenu();
-  if (id === "view-status") renderStatusTab();
-  if (id === "view-mypilsa"){ weekOffset = weekOffset || 0; renderWeek(); }
-  if (id === "view-memo") renderMemo();
+  window.scrollTo({ top: 0 });
+  if (inBook) document.getElementById("bk-reader-scroll").scrollTop = 0; // 책 안 화면이 바뀌면 맨 위부터
+  if (id === "view-home") renderHome();
+  viewSwitching = true; // 화면을 그리는 동안 암기 쪽에서 따로 넘기지 않게 (넘김은 아래에서 한 번)
+  try {
+    if (id === "view-bible") renderBible();
+    if (id === "view-memo") renderMemo();
+  } finally { viewSwitching = false; }
   if (id === "view-admin") renderAdmin();
+  if (inBook) updateReader();
+  // 들어갈 때는 앞으로, 책(장 목록)으로 돌아갈 때는 뒤로 넘긴다
+  if (turnSnap) scheduleTurn(turnSnap, turnDirOverride ?? !inBook); // 책갈피를 눌렀으면 책갈피 순서대로
   // gacha.js — 뽑기 화면에 들어오면 기계를 돌리고, 나가면 멈춘다
   if (typeof setGachaViewActive === "function") setGachaViewActive(id === "view-gacha");
   // gacha.js — 화면을 옮길 때마다 남은 뽑기 기회를 다시 확인 (첫 화면은 gacha.js가 읽힌 뒤 직접 확인)
   if (typeof refreshGachaChip === "function" && !enteringGacha) refreshGachaChip();
 }
+
+// 크게 펼친 쪽(bk-reader)을 오른쪽 쪽(bk-page) 자리에서 가운데 제자리로 — 화면 위치를 재서 움직인다
+let readerLeaving = false, turnToken = 0, turnPending = false, viewSwitching = false;
+let bookOpenedFor = false;
+let turnDirOverride = null; // 책갈피를 눌러 넘길 때의 방향 (true = 거꾸로). 그 한 번만 쓰고 지운다 // 덮인 책을 뽑기·관리자 때문에 펼쳤는지 — 홈으로 돌아가면 다시 덮는다
+const elOf = id => document.getElementById(id);
+// 두 쪽을 합쳐 펼칠지 — 필사, 그리고 암기 첫 화면이 아닌 암기(장·절·테스트·결과). 암기 첫 화면은 오른쪽 쪽에만
+function readerWide(){ return !elOf("view-bible").hidden || !elOf("view-gacha").hidden || !elOf("view-admin").hidden || elOf("memo-home").hidden; }
+function offsetIn(el, anc){ let x = 0, y = 0; while (el && el !== anc){ x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return { x, y }; }
+// 읽는 쪽 자리 잡기 (넓은 화면). wide = 책을 왼쪽으로 밀고 오른쪽 쪽을 키운다, 아니면 오른쪽 쪽 자리 그대로
+function placeReader(wide){
+  const bk = elOf("bk"), body = elOf("bk-body"), tabs = elOf("bk-tabs"), reader = elOf("bk-reader"), page = elOf("bk-page");
+  if (isPhoneBook()){ body.style.transform = tabs.style.transform = ""; reader.removeAttribute("style"); bk.classList.remove("is-wide"); return; }
+  const p = offsetIn(page, bk), pw = page.offsetWidth, ph = page.offsetHeight;
+  // wide = 왼쪽·오른쪽 두 쪽을 합친 한 장 (책 크기 그대로, 가운데 책등 그늘만 남는다)
+  bk.classList.toggle("is-wide", wide);
+  body.style.transform = tabs.style.transform = "";
+  Object.assign(reader.style, { left: p.x - (wide ? pw : 0) + "px", top: p.y + "px", width: pw * (wide ? 2 : 1) + "px" });
+  bk.style.setProperty("--rd-h", ph + "px"); // 책(위쪽)에 두어 넘기는 종이에 본뜬 내용도 같은 높이 기준을 쓰게
+}
+function updateReader(){ if (elOf("bk").classList.contains("is-reading")) placeReader(readerWide()); }
+
+/* 책장 넘기기 — 실제 책처럼 한 장이 책등을 축으로 넘어간다.
+   앞으로: 앞면 = 지금 오른쪽 쪽, 뒷면 = 새 왼쪽 쪽. 넘기는 동안 왼쪽엔 지금 왼쪽 쪽이 그대로 깔려 있다.
+   뒤로:   뒷면 = 지금 왼쪽 쪽, 앞면 = 새 오른쪽 쪽. 넘기는 동안 오른쪽엔 지금 오른쪽 쪽이 그대로 깔려 있다.
+   새 화면은 처음부터 마지막 배치로 그려 두고 그 위를 덮었다 걷는 것이라, 다 넘긴 뒤 배치가 바뀌거나 튀지 않는다 */
+function canTurn(){
+  return !isPhoneBook() && elOf("bk").classList.contains("is-open") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+// 한 쪽 크기의 본뜬 조각 — el을 복사해 shift만큼 옮겨 담는다 (두 쪽짜리 화면은 왼쪽 반 / 오른쪽 반)
+function pagePart(el, shift){
+  const box = document.createElement("div"); box.className = "bk__part";
+  // id는 그대로 둔다 — id로 꾸민 모양(글자 크기·여백)이 빠지면 넘기는 동안 배치가 달라 보인다
+  // (본뜬 조각은 원래 것보다 뒤에 붙어서 getElementById는 원래 것을 찾는다)
+  const c = el.cloneNode(true);
+  c.querySelectorAll("[name]").forEach(e => e.removeAttribute("name")); // 라디오 묶음이 원래 것과 섞이지 않게
+  c.classList.add("bk__part-in"); c.hidden = false;
+  // 책 상태(두 쪽 합침 등)에 따라 바뀌는 바탕·여백·글자 크기를 지금 값으로 못 박는다
+  const cs = getComputedStyle(el);
+  ["padding-top", "padding-right", "padding-bottom", "padding-left", "font-size", "color",
+   "background-color", "background-image", "background-size", "background-position", "background-repeat",
+   "border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius", "border-bottom-right-radius",
+   "box-sizing", "display", "flex-direction", "gap"].forEach(k => c.style.setProperty(k, cs.getPropertyValue(k), "important"));
+  // 소수점 크기까지 그대로 (반올림하면 1px 차이로 줄바꿈이 달라질 수 있다)
+  const rect = el.getBoundingClientRect();
+  ["width", "height"].forEach(k => c.style.setProperty(k, rect[k] + "px", "important"));
+  c.style.setProperty("left", shift + "px", "important");
+  // 입력한 글자·스크롤 위치도 그대로
+  const src = [el, ...el.querySelectorAll("*")], dst = [c, ...c.querySelectorAll("*")];
+  const scrolls = [];
+  src.forEach((s, i) => {
+    if ((s.tagName === "TEXTAREA" || s.tagName === "INPUT") && dst[i]) dst[i].value = s.value;
+    // 캔버스(뽑기 기계의 공 등)는 복사하면 비므로 지금 그림을 옮겨 그린다
+    if (s.tagName === "CANVAS" && dst[i] && s.width && s.height){
+      try { dst[i].width = s.width; dst[i].height = s.height; dst[i].getContext("2d").drawImage(s, 0, 0); } catch {}
+    }
+    if (s.scrollTop && dst[i]) scrolls.push([dst[i], s.scrollTop]);
+  });
+  box._applyScroll = () => scrolls.forEach(([d, t]) => { d.scrollTop = t; });
+  box.appendChild(c);
+  // 책 안 화면은 금빛 테두리가 따로 있으니 본뜬 조각에도 같은 자리에 그려 준다
+  if (el.id === "bk-reader-page"){
+    const f = document.createElement("div"); f.className = "bk__reader-frame is-copy";
+    Object.assign(f.style, { inset: "auto", left: shift + 14 + "px", top: "14px", width: rect.width - 28 + "px", height: rect.height - 28 + "px" });
+    box.appendChild(f);
+  }
+  return box;
+}
+// 지금 보이는 두 쪽 { left, right }
+function captureView(){
+  if (!canTurn()) return null;
+  const bk = elOf("bk"), pw = elOf("bk-page").offsetWidth;
+  if (!pw) return null;
+  const reading = bk.classList.contains("is-reading");
+  if (reading && bk.classList.contains("is-wide")){
+    const rp = elOf("bk-reader-page");
+    return { left: pagePart(rp, 0), right: pagePart(rp, -pw) };
+  }
+  return { left: pagePart(elOf("bk-toc"), 0), right: pagePart(reading ? elOf("bk-reader-page") : elOf("bk-page"), 0) };
+}
+let turnObserver = null;
+function stopTurn(){
+  turnToken++;
+  if (turnObserver){ turnObserver.disconnect(); turnObserver = null; }
+  elOf("bk").querySelectorAll(".bk__leaf, .bk__under").forEach(l => l.remove());
+}
+// 바꾼 뒤(같은 차례의 일이 다 끝난 뒤) 넘긴다 — 한 번에 하나만
+function scheduleTurn(before, reverse){
+  if (!before || turnPending) return;
+  turnPending = true;
+  queueMicrotask(() => { turnPending = false; runTurn(before, reverse); });
+}
+function runTurn(before, reverse){
+  stopTurn();
+  const after = captureView();
+  if (!before || !after) return;
+  const bk = elOf("bk"), page = elOf("bk-page"), p = offsetIn(page, bk), pw = page.offsetWidth, ph = page.offsetHeight;
+  const put = (el, x) => { Object.assign(el.style, { left: x + "px", top: p.y + "px", width: pw + "px", height: ph + "px" }); bk.appendChild(el); };
+  // 넘기는 동안 덮이지 않은 쪽에 남아 있을 예전 모습
+  const under = reverse ? before.right : before.left;
+  under.classList.add("bk__under"); put(under, reverse ? p.x : p.x - pw);
+  const leaf = document.createElement("div"); leaf.className = "bk__leaf"; leaf.setAttribute("aria-hidden", "true");
+  const front = reverse ? after.right : before.right, back = reverse ? before.left : after.left;
+  front.classList.add("bk__leaf-front"); back.classList.add("bk__leaf-back");
+  leaf.append(front, back); put(leaf, p.x);
+  [under, front, back].forEach(x => x._applyScroll());
+  // 넘기는 동안 새 화면 내용이 바뀌면(불러오기가 끝나는 등) 새 쪽을 그린 면도 바로 다시 떠서 맞춘다
+  let liveFace = reverse ? front : back, refreshing = false;
+  turnObserver = new MutationObserver(() => {
+    if (refreshing) return;
+    refreshing = true;
+    queueMicrotask(() => {
+      refreshing = false;
+      if (!liveFace.isConnected) return;
+      const v = captureView(); if (!v) return;
+      const fresh = reverse ? v.right : v.left;
+      fresh.className = liveFace.className;
+      liveFace.replaceWith(fresh); fresh._applyScroll(); liveFace = fresh;
+    });
+  });
+  ["bk-reader-page", "bk-page", "bk-toc"].forEach(id => turnObserver.observe(elOf(id), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class", "hidden", "style", "disabled"] }));
+  const shade = document.createElement("i"); shade.className = "bk__leaf-shade"; leaf.appendChild(shade);
+  const token = turnToken;
+  const frames = [{ transform: "rotateY(0deg)" }, { transform: "rotateY(-180deg)" }];
+  const anim = leaf.animate(reverse ? frames.reverse() : frames, { duration: 720, easing: "cubic-bezier(.5,.05,.3,1)", fill: "forwards" });
+  // 넘어가는 동안 종이에 드리우는 그늘 (세워질수록 진하게)
+  shade.animate([{ opacity: 0 }, { opacity: 1, offset: .5 }, { opacity: 0 }], { duration: 720, easing: "cubic-bezier(.5,.05,.3,1)" });
+  let ended = false;
+  const done = () => { if (ended) return; ended = true; if (token === turnToken) stopTurn(); };
+  anim.finished.then(done, done); setTimeout(done, 820); // 화면이 안 그려져 멈춰 있어도 0.8초 뒤엔 마친다
+}
+
+function enterReader(){
+  const bk = elOf("bk");
+  readerLeaving = false;
+  placeReader(readerWide()); bk.classList.add("is-reading");
+  if (isPhoneBook()) flipReaderPhone();
+}
+function leaveReader(){
+  const bk = elOf("bk");
+  bk.classList.remove("is-reading", "is-wide"); elOf("bk-reader").removeAttribute("style");
+  elOf("bk-body").style.transform = elOf("bk-tabs").style.transform = "";
+  readerLeaving = false;
+}
+// 폰 — 한 쪽이 화면을 채우며 살짝 커진다
+function flipReaderPhone(){
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  elOf("bk-reader").animate([{ transform: "scale(.94)", opacity: .6 }, { transform: "none", opacity: 1 }], { duration: 350, easing: "cubic-bezier(.3,.1,.2,1)" });
+}
+window.addEventListener("resize", () => { if (elOf("bk").classList.contains("is-reading")){ stopTurn(); updateReader(); } });
 
 /* ---------- 회원가입 모달 ---------- */
 function openSignupModal(){
@@ -152,7 +343,7 @@ document.getElementById("form-login").addEventListener("submit", async e => {
     AUTH.token = data.token;
     AUTH.user = { name: data.name, nickname: data.nickname, role: data.role };
     document.getElementById("form-login").reset();
-    showView("view-status"); // 로그인 기본 화면 = 현황
+    showView("view-home"); // 로그인 기본 화면 = 홈
   } catch (err) {
     errEl.textContent = err.message;
   } finally {
@@ -187,9 +378,8 @@ document.getElementById("form-signup").addEventListener("submit", async e => {
 // (아래 draftKey/saveDraft 등 참고) 화면을 이동해도 잃어버리지 않는다 — 그래서
 // 예전에 있던 "정말 나가시겠어요?" 확인창은 더 이상 필요 없어서 제거함
 // 범위 암기 시험 중이면 옮기기 전에 한 번 묻는다 (confirmLeaveMemoTest — 아래 "범위 암기 테스트는 전체화면에서만" 부분)
-document.getElementById("btn-status").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; statusWeekOffset = 0; memoStatusWeekOffset = 0; showView("view-status"); });
-document.getElementById("btn-mypilsa").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; weekOffset = 0; showView("view-mypilsa"); });
-document.getElementById("btn-memo").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; memoWeekOffset = 0; showView("view-memo"); });
+document.getElementById("btn-home").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; showView("view-home"); });
+document.getElementById("btn-bible").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; bibleOrigin = "list"; showView("view-bible"); });
 document.getElementById("btn-gacha-view").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; showView("view-gacha"); });
 
 /* ---------- 다크 모드 (목록 맨 아래 단추) — 기본은 밝은 화면, 바꾸면 이 기기에 기억 ---------- */
@@ -222,159 +412,13 @@ document.getElementById("btn-admin").addEventListener("click", async () => { if 
 document.getElementById("btn-logout").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; logout(); });
 
 /* ===========================================================
-   현황 페이지
+   성경 — 66권 목록(책마다 몇 장 했는지) → 한 권의 장 상자 → 한 장 필사
+   66권 모두 날짜와 상관없이 아무 장이나 필사할 수 있다. 계시록 암기는 목록 맨 아래 "암기"에 따로 있다.
+   이번 주에 배정된 장(관리자 배정 달력 그대로)은 맨 위 "이번 주 필사"에 요일 구분 없이 모아 보여준다.
    =========================================================== */
-let statusData = null; // 마지막으로 불러온 /status 응답 — 주 이동 시 다시 불러오지 않고 재사용
-let statusTab = "pilsa"; // 현황은 필사 / 암기 두 탭으로 나뉜다
-
-function renderStatusTab(){
-  document.querySelectorAll(".tabs__btn[data-status-tab]").forEach(b =>
-    b.classList.toggle("is-active", b.dataset.statusTab === statusTab));
-  document.getElementById("status-pilsa").hidden = statusTab !== "pilsa";
-  document.getElementById("status-memo").hidden = statusTab !== "memo";
-  if (statusTab === "pilsa") renderStatus(); else renderMemoStatus();
-}
-document.querySelectorAll(".tabs__btn[data-status-tab]").forEach(btn => {
-  btn.addEventListener("click", () => { statusTab = btn.dataset.statusTab; renderStatusTab(); });
-});
-
-async function renderStatus(){
-  const list = document.getElementById("status-list");
-  list.innerHTML = `<p class="form-note">불러오는 중…</p>`;
-
-  let data;
-  try { data = await api("/status"); }
-  catch (err){
-    list.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`;
-    document.getElementById("status-week-avg").textContent = "";
-    return;
-  }
-  statusData = data;
-  renderStatusWeekBox();
-  renderStatusList();
-}
-
-// 전체 참여자별 카드 — 요일별 달성률 박스와 같은 주(statusWeekOffset)를 보여준다
-function renderStatusList(){
-  const list = document.getElementById("status-list");
-  if (!statusData) return;
-  const { users, submissions, startDate, totalChapters } = statusData;
-  const today = toISODate(new Date());
-  const days = getWeekDates(statusWeekOffset);
-
-  list.innerHTML = users.map(u => {
-    const pct = calcProgressPct(u.name, today, submissions, startDate, totalChapters);
-    const sub = submissions[u.name] || {};
-    const cells = days.map(d => {
-      const indices = dateToDayIndices(d, startDate);
-      const done = indices.length && indices.every(i => sub[i]); // 하루에 두 장이면 둘 다 해야 ⭕
-      // 한 주가 통째로 열려 있어서 미리 한 날은 ⭕로 보이고, ❌는 그 날짜가 실제로 된 뒤에만 붙인다
-      let cls = "", mark = "-";
-      if (done){ mark = "⭕"; cls = "is-done"; }
-      else if (indices.length && d <= today){ mark = "❌"; cls = "is-fail"; }
-      return `<td class="${cls}">${mark}</td>`;
-    }).join("");
-
-    return `
-      <div class="status-card">
-        <div class="status-card__head">
-          <span class="status-card__name">${escapeHtml(u.name)}<span class="status-card__nick">${u.nickname ? "· " + escapeHtml(u.nickname) : ""}</span></span>
-          <span class="status-card__pct">진행률 <span class="status-card__pct-num">${pct}%</span></span>
-        </div>
-        <table>
-          <tr><th>요일</th>${["일","월","화","수","목","금","토"].map(d=>`<th>${d}</th>`).join("")}</tr>
-          <tr><th>완료</th>${cells}</tr>
-        </table>
-      </div>`;
-  }).join("") || `<p class="form-note">아직 승인된 참여자가 없어요.</p>`;
-}
-
-// 요일별 달성률 = 그 날짜에 배정이 있었던 요일에 한해, 전체 참여 인원 중 완료한 인원의 비율.
-// 평균 달성률은 그 주에서 계산 가능했던(배정이 있고 이미 지난) 요일들의 평균이다.
-function renderStatusWeekBox(){
-  if (!statusData) return;
-  const { users, submissions, startDate } = statusData;
-  const days = getWeekDates(statusWeekOffset);
-  const today = toISODate(new Date());
-  const dayLabels = ["일","월","화","수","목","금","토"];
-  const totalUsers = users.length;
-
-  document.getElementById("status-week-range").textContent = `${days[0]} ~ ${days[6]}`;
-
-  const dayRow = [`<th>요일</th>`];
-  const chapRow = [`<th>필사</th>`]; // 그 요일에 어떤 장을 필사하는지
-  const rateRow = [`<th>달성률</th>`];
-  const applicableRates = [];
-
-  days.forEach((d, i) => {
-    dayRow.push(`<td>${dayLabels[i]}</td>`);
-    const indices = dateToDayIndices(d, startDate);
-    const isFuture = d > today; // 아직 안 온 날은 (미리 한 사람이 있어도) 달성률을 매기지 않는다
-    const hasAssignment = indices.length > 0;
-    chapRow.push(`<td>${pilsaDayLabelHTML(indices)}</td>`);
-
-    if (!hasAssignment || isFuture || totalUsers === 0){
-      rateRow.push(`<td>-</td>`);
-      return;
-    }
-    const doneCount = users.filter(u => submissions[u.name] && indices.every(i => submissions[u.name][i])).length;
-    const pct = Math.round((doneCount / totalUsers) * 100);
-    applicableRates.push(pct);
-    rateRow.push(`<td>${pct}%</td>`);
-  });
-
-  document.getElementById("status-week-table").querySelector("tbody").innerHTML =
-    `<tr class="row-day">${dayRow.join("")}</tr>
-     <tr class="row-label">${chapRow.join("")}</tr>
-     <tr class="row-rate">${rateRow.join("")}</tr>`;
-
-  const avg = applicableRates.length
-    ? Math.round(applicableRates.reduce((a, b) => a + b, 0) / applicableRates.length)
-    : 0;
-  document.getElementById("status-week-avg").innerHTML =
-    applicableRates.length
-      ? `평균 달성률 <span class="status-week-avg__num">${avg}%</span>`
-      : `평균 달성률 <span class="status-week-avg__num">-</span>`;
-}
-
-document.getElementById("status-week-prev").addEventListener("click", () => { statusWeekOffset--; renderStatusWeekBox(); renderStatusList(); });
-document.getElementById("status-week-next").addEventListener("click", () => { statusWeekOffset++; renderStatusWeekBox(); renderStatusList(); });
-
-function calcProgressPct(userName, today, submissions, startDate, totalChapters){
-  if (!startDate || today < startDate) return 0;
-  // 오늘까지 배정된 장 수 (평일에만 배정되는 기간의 주말은 세지 않는다)
-  const totalAssignedDays = Math.min(countAssignedBefore(addDays(today, 1), startDate), totalChapters);
-  if (totalAssignedDays <= 0) return 0;
-  const sub = submissions[userName] || {};
-  let done = 0;
-  for (let i = 0; i < totalAssignedDays; i++) if (sub[i]) done++;
-  return Math.round((done / totalAssignedDays) * 100);
-}
-
-/* ===========================================================
-   내 필사 (주간 박스)
-   =========================================================== */
-// 좁은 표 칸에서 책 이름과 장 번호가 줄바꿈될 때 이상한 지점에서 끊기지 않도록,
-// 책 이름과 장 번호 사이에서 줄바꿈해서 보여주는 HTML 버전
-function formatAssignmentLabelHTML(pair){
-  if (pair.length === 0) return "-";
-  return `${pair[0].book}<br>${pair[0].chapter}장`;
-}
-// 그 날의 장들 (하루 여러 장이면 같은 책끼리 "로마서 1·2장"처럼 묶는다)
-function pilsaDayLabelHTML(indices){
-  if (!indices.length) return "-";
-  const items = indices.map(i => getAssignmentForDayIndex(i)[0]).filter(Boolean);
-  const groups = [];
-  items.forEach(a => { const g = groups[groups.length - 1]; if (g && g.book === a.book) g.chs.push(a.chapter); else groups.push({ book: a.book, chs: [a.chapter] }); });
-  return groups.map(g => `${g.book}<br>${g.chs.join("·")}장`).join("<br>");
-}
-
-// 미리 필사할 수 있는 마지막 날짜 — 기본은 이번 주 토요일(이번 주 분량은 전부 열림).
-// 관리자가 "미리 열기 마감일"을 그보다 뒤로 정해두면 그 날짜까지 더 열린다
-function getPreviewEnd(openUntil){
-  const thisSaturday = getWeekDates(0)[6];
-  return openUntil && openUntil > thisSaturday ? openUntil : thisSaturday;
-}
+let bibleData = null;   // 마지막으로 불러온 /status 응답 { done: ["책|장"], startDate }
+let bibleDone = new Set();
+let bibleBook = null;   // 지금 보고 있는 책 이름
 
 function getWeekDates(offset){
   // 이번 주 일요일부터 토요일까지 7일 (offset주 이동)
@@ -387,145 +431,211 @@ function getWeekDates(offset){
   });
 }
 
-// reload=false: 주만 옮길 때는 방금 받은 현황을 그대로 쓴다 (화살표를 누를 때마다 서버를 다시 부르지 않게)
-let weekData = null;
-async function renderWeek(reload = true){
-  const days = getWeekDates(weekOffset);
-  document.getElementById("week-range").textContent = `${days[0]} ~ ${days[6]}`;
-  const table = document.getElementById("week-table");
+// 이번 주(일~토)에 배정된 장 [{ book, chapter }] — 요일은 나누지 않는다
+function thisWeekChapters(startDate){
+  if (!startDate) return [];
+  return getWeekDates(0).flatMap(d => dateToDayIndices(d, startDate)).map(i => getAssignmentForDayIndex(i)[0]).filter(Boolean);
+}
+const chapterKey = (book, chapter) => `${book}|${chapter}`;
+const bookDoneCount = book => { const b = BIBLE_BOOKS.find(x => x.book === book); let n = 0; for (let c = 1; c <= b.chapters; c++) if (bibleDone.has(chapterKey(book, c))) n++; return n; };
 
-  let data = reload ? null : weekData;
-  try { if (!data) data = weekData = await api("/status"); }
-  catch (err){
-    table.querySelector("tbody").innerHTML = `<tr><td class="form-error">${escapeHtml(err.message)}</td></tr>`;
-    return;
+async function loadBibleData(){
+  bibleData = await api("/status");
+  bibleDone = new Set(bibleData.done || []);
+  return bibleData;
+}
+
+function showBibleSection(name){
+  ["home", "book", "chapter"].forEach(s => document.getElementById(`bible-${s}`).hidden = s !== name);
+}
+
+async function renderBible(){
+  showBibleSection("home");
+  const list = document.getElementById("bible-list");
+  if (!bibleData) list.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
+  else renderBibleHome(); // 지난번 것으로 먼저 그려 두고 새로 받아 다시 그린다
+  try {
+    await Promise.all([loadBibleData(), memoData ? null : api("/memorize").then(d => { memoData = d; }).catch(() => {})]);
+  } catch (err){ list.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
+  if (!document.getElementById("bible-home").hidden) renderBibleHome();
+}
+
+function renderBibleHome(){
+  showBibleSection("home");
+  // 이번 주 필사
+  const week = thisWeekChapters(bibleData.startDate);
+  const weekBox = document.getElementById("bible-week");
+  weekBox.hidden = !week.length;
+  if (week.length){
+    const dates = getWeekDates(0);
+    const short = d => d.slice(5).replace("-", ".");
+    document.getElementById("bible-week-range").textContent = `${short(dates[0])} ~ ${short(dates[6])}`;
+    const n = week.filter(a => bibleDone.has(chapterKey(a.book, a.chapter))).length;
+    document.getElementById("bible-week-count").innerHTML = `<b>${n}</b> / ${week.length}장`;
+    document.getElementById("bible-week-chips").innerHTML = week.map(a => {
+      const done = bibleDone.has(chapterKey(a.book, a.chapter));
+      return `<button type="button" class="bible-chip${done ? " is-done" : ""}" data-book="${escapeHtml(a.book)}" data-chapter="${a.chapter}">
+        ${done ? `<span class="bible-chip__check" aria-label="완료">✓</span>` : ""}${escapeHtml(a.book)} ${a.chapter}장</button>`;
+    }).join("");
   }
 
-  const { submissions, startDate, openUntil } = data;
-  const me = getCurrentUser();
-  const mySub = submissions[me.name] || {};
-  const today = toISODate(new Date());
-  const previewEnd = getPreviewEnd(openUntil);
-  const dayLabels = ["일","월","화","수","목","금","토"];
+  const totalCh = PILSA_FREE_BOOKS.reduce((t, b) => t + b.chapters, 0);
+  const doneCh = PILSA_FREE_BOOKS.reduce((t, b) => t + bookDoneCount(b.book), 0);
+  document.getElementById("bible-total").innerHTML =
+    `전체 필사 <span class="status-week-avg__num">${doneCh}</span> / ${totalCh}장`;
 
-  const dayRow = [`<th>요일</th>`];
-  const chapRow = [`<th>필사</th>`];
-  const doneRow = [`<th>완료</th>`];
-
-  days.forEach((d, i) => {
-    dayRow.push(`<td>${dayLabels[i]}</td>`);
-    const indices = dateToDayIndices(d, startDate);
-    const isFuture = d > previewEnd;
-
-    if (!indices.length){
-      chapRow.push(`<td>-</td>`);
-      doneRow.push(`<td>-</td>`);
-    } else if (isFuture){
-      chapRow.push(`<td class="is-locked">${pilsaDayLabelHTML(indices)}</td>`);
-      doneRow.push(`<td>-</td>`);
-    } else if (indices.length === 1){
-      const dayIndex = indices[0];
-      const done = !!mySub[dayIndex];
-      chapRow.push(`<td data-day-index="${dayIndex}" data-done="${done}">${pilsaDayLabelHTML(indices)}</td>`);
-      // 열려 있어도 아직 안 온 날은 ❌ 대신 "-" (그 날짜가 되면 ❌)
-      doneRow.push(done ? `<td class="is-done">⭕</td>` : d <= today ? `<td class="is-fail">❌</td>` : `<td>-</td>`);
-    } else {
-      // 하루에 여러 장 — 장마다 따로 눌러서 연다. 다 하면 ⭕, 일부만 했으면 "1/2"
-      const doneN = indices.filter(i => mySub[i]).length;
-      chapRow.push(`<td class="is-multi">${indices.map(i => {
-        const a = getAssignmentForDayIndex(i)[0];
-        return `<span class="week-multi${mySub[i] ? " is-done" : ""}" data-day-index="${i}" data-done="${!!mySub[i]}">${a.book}<br>${a.chapter}장</span>`;
-      }).join("")}</td>`);
-      doneRow.push(doneN === indices.length ? `<td class="is-done">⭕</td>`
-        : d <= today ? `<td class="is-fail">${doneN ? `${doneN}/${indices.length}` : "❌"}</td>`
-        : `<td>${doneN ? `${doneN}/${indices.length}` : "-"}</td>`);
-    }
-  });
-
-  table.querySelector("tbody").innerHTML =
-    `<tr class="row-day">${dayRow.join("")}</tr>
-     <tr class="row-chapter">${chapRow.join("")}</tr>
-     <tr class="row-done">${doneRow.join("")}</tr>`;
-
-  table.querySelectorAll(".row-chapter [data-day-index]").forEach(td => {
-    td.addEventListener("click", () => {
-      openPilsaPanel(Number(td.dataset.dayIndex), td.dataset.done === "true");
-    });
-  });
-
-  renderIncompleteWarning(startDate, mySub);
-  document.getElementById("pilsa-panel").hidden = true;
+  const bookHTML = b => {
+    const done = bookDoneCount(b.book), total = b.chapters;
+    const pct = Math.round((done / total) * 100);
+    return `
+      <button type="button" class="bible-book${done === total ? " is-complete" : ""}${done ? " is-started" : ""}" data-book="${escapeHtml(b.book)}">
+        <span class="bible-book__name">${escapeHtml(b.book)}</span>
+        <span class="bible-book__count">${done} / ${total}장</span>
+        <span class="memo-chapter-box__bar bible-book__bar"><i style="width:${pct}%"></i></span>
+      </button>`;
+  };
+  // 구약 39권 / 신약 27권으로 나눠서 — 제목 옆에 그 묶음에서 필사한 장 수
+  const groupHTML = (title, books) => {
+    const d = books.reduce((t, b) => t + bookDoneCount(b.book), 0), all = books.reduce((t, b) => t + b.chapters, 0);
+    return `
+      <section class="bible-group">
+        <h3 class="bible-group__title">${title}<small>${books.length}권</small><span class="bible-group__count">${d} / ${all}장</span></h3>
+        <div class="bible-list__grid">${books.map(bookHTML).join("")}</div>
+      </section>`;
+  };
+  // 맨 아래 "암기" — 요한계시록 암기 (필사용 요한계시록과 따로). 누르면 계시록 암기 화면
+  const memoDone = memoData && memoData.checks ? memoChecksOf(getCurrentUser().name).size : null;
+  const memoPct = Math.round(((memoDone || 0) / REVELATION_TOTAL_VERSES) * 100);
+  const memoHTML = `
+      <section class="bible-group">
+        <h3 class="bible-group__title">암기</h3>
+        <div class="bible-list__grid">
+          <button type="button" class="bible-book is-memo${memoDone ? " is-started" : ""}${memoDone === REVELATION_TOTAL_VERSES ? " is-complete" : ""}" data-memo>
+            <span class="bible-book__name">${REVELATION.book}<small class="bible-book__tag">암기</small></span>
+            <span class="bible-book__count">${memoDone === null ? "" : `${memoDone} / ${REVELATION_TOTAL_VERSES}절`}</span>
+            <span class="memo-chapter-box__bar bible-book__bar"><i style="width:${memoPct}%"></i></span>
+          </button>
+        </div>
+      </section>`;
+  const ot = BIBLE_BOOKS.slice(0, OLD_TESTAMENT.length), nt = BIBLE_BOOKS.slice(OLD_TESTAMENT.length);
+  document.getElementById("bible-list").innerHTML = groupHTML("구약", ot) + groupHTML("신약", nt) + memoHTML;
 }
 
-document.getElementById("week-prev").addEventListener("click", () => { weekOffset--; renderWeek(false); });
-document.getElementById("week-next").addEventListener("click", () => { weekOffset++; renderWeek(false); });
-
-function renderIncompleteWarning(startDate, sub){
-  const warnEl = document.getElementById("week-warning");
-  const oldest = findOldestIncompleteDayIndex(startDate, sub);
-  warnEl.hidden = oldest === null;
-}
-
-// 이번 주(오늘이 속한 주) 안에서는 아직 다 못 했어도 경고를 띄우지 않는다.
-// 한 주가 완전히 지나서 다음 주 일요일이 되어야 — 즉 이번 주가 시작되기 전(=지난 주 이전)
-// 날짜 중에 안 한 게 있을 때만 — 경고를 띄운다
-function findOldestIncompleteDayIndex(startDate, sub){
-  if (!startDate) return null;
-  const thisWeekSunday = toISODate(startOfWeek(new Date()));
-  const maxDayIndex = countAssignedBefore(thisWeekSunday, startDate); // 지난 주까지 배정된 장 수
-  for (let i = 0; i < maxDayIndex; i++){
-    if (getAssignmentForDayIndex(i).length && !sub[i]) return i;
-  }
-  return null;
-}
-
-document.getElementById("btn-jump-oldest").addEventListener("click", async () => {
-  const me = getCurrentUser();
-  let data;
-  try { data = weekData = await api("/status"); } catch { return; }
-  const sub = data.submissions[me.name] || {};
-  const idx = findOldestIncompleteDayIndex(data.startDate, sub);
-  if (idx === null) return;
-  const targetDate = dayIndexToDate(idx, data.startDate);
-  const now = new Date(); const today0 = new Date(toISODate(now));
-  const target = new Date(targetDate);
-  const diffWeeks = Math.floor((startOfWeek(target) - startOfWeek(today0)) / (7 * 86400000));
-  weekOffset = diffWeeks;
-  await renderWeek(false); // 방금 받은 현황으로 그린다
-  openPilsaPanel(idx, false); // 그 주로 이동만 하지 않고, 가장 오래된 미완료 필사를 바로 열어준다
+document.getElementById("bible-list").addEventListener("click", e => {
+  if (e.target.closest("[data-memo]")){ showView("view-memo"); return; }
+  const b = e.target.closest("[data-book]"); if (!b) return;
+  bibleOrigin = "list";
+  openBibleBook(b.dataset.book);
 });
-function startOfWeek(d){ const x = new Date(d); x.setDate(x.getDate() - x.getDay()); return x; }
+document.getElementById("bible-week-chips").addEventListener("click", e => {
+  const b = e.target.closest("[data-book]"); if (!b) return;
+  bibleBook = b.dataset.book; bibleOrigin = "list";
+  openPilsaPanel(b.dataset.book, Number(b.dataset.chapter));
+});
+
+function openBibleBook(book){
+  bibleBook = book;
+  showBibleSection("book");
+  const meta = BIBLE_BOOKS.find(x => x.book === book);
+  document.getElementById("bible-book-title").textContent = book;
+  document.getElementById("bible-book-count").textContent = `${bookDoneCount(book)} / ${meta.chapters}장`;
+  const week = new Set(thisWeekChapters(bibleData && bibleData.startDate).map(a => chapterKey(a.book, a.chapter)));
+  document.getElementById("bible-chapter-grid").innerHTML = Array.from({ length: meta.chapters }, (_, i) => {
+    const c = i + 1, done = bibleDone.has(chapterKey(book, c)), thisWeek = week.has(chapterKey(book, c));
+    return `
+      <div class="memo-chapter-box bible-ch${done ? " is-complete" : ""}${thisWeek ? " is-week" : ""}">
+        <button type="button" class="memo-chapter-box__main" data-chapter="${c}">
+          <span class="memo-chapter-box__num">${c}장</span>
+          <span class="bible-ch__state">${done ? "✓ 완료" : ""}</span>
+        </button>
+      </div>`;
+  }).join("");
+  window.scrollTo({ top: 0 });
+}
+document.getElementById("bible-chapter-grid").addEventListener("click", e => {
+  const b = e.target.closest("[data-chapter]"); if (b) openPilsaPanel(bibleBook, Number(b.dataset.chapter));
+});
+document.getElementById("btn-bible-back-home").addEventListener("click", () => backToHomeBook(bibleBook || BIBLE_BOOKS[0].book, "pilsa"));
+// 뽑기·관리자 화면의 "‹ 홈" — 펼쳐 두었던 책갈피 그대로 홈으로
+// 뽑기·관리자의 "‹ 홈" — 책으로 돌아간다 (덮여 있던 책이었으면 다시 덮는다)
+document.querySelectorAll("[data-go-home]").forEach(b => b.addEventListener("click", () => {
+  const close = bookOpenedFor; bookOpenedFor = false;
+  showView("view-home");
+  if (close) closeHomeBook();
+}));
+document.getElementById("btn-bible-back-book").addEventListener("click", () => leavePilsaChapter());
+// 한 장 필사에서 나갈 때 — 홈 성경책에서 왔으면 그 책을 펼친 홈으로, 성경 목록에서 왔으면 장 상자로
+function leavePilsaChapter(){
+  const book = bibleBook || (openAssignment && openAssignment.book);
+  if (bibleOrigin === "home") backToHomeBook(book, "pilsa"); else openBibleBook(book);
+}
+// 암기 첫 화면의 "‹ 닫기" — 암기는 책갈피에서 바로 이 화면이 열리므로, 돌아가면 책을 덮는다
+document.getElementById("btn-memo-back-bible").addEventListener("click", () => { homeSec = null; showView("view-home"); });
+
+// 앞·뒤 장 (책 끝에서는 다음 책으로 — 창세기 1장 ~ 요한계시록 22장)
+function neighborChapter(book, chapter, delta){
+  const i = PILSA_FREE_BOOKS.findIndex(b => b.book === book);
+  let c = chapter + delta, j = i;
+  if (c < 1){ j = i - 1; if (j < 0) return null; c = PILSA_FREE_BOOKS[j].chapters; }
+  else if (c > PILSA_FREE_BOOKS[i].chapters){ j = i + 1; if (j >= PILSA_FREE_BOOKS.length) return null; c = 1; }
+  return { book: PILSA_FREE_BOOKS[j].book, chapter: c };
+}
+function updateBibleNav(){
+  const { book, chapter } = openAssignment;
+  document.getElementById("btn-bible-prev").disabled = !neighborChapter(book, chapter, -1);
+  document.getElementById("btn-bible-next").disabled = !neighborChapter(book, chapter, 1);
+}
+["prev", "next"].forEach((k, i) => document.getElementById(`btn-bible-${k}`).addEventListener("click", () => {
+  const n = openAssignment && neighborChapter(openAssignment.book, openAssignment.chapter, i ? 1 : -1);
+  if (!n) return;
+  const snap = elOf("bk").classList.contains("is-reading") && !turnPending ? captureView() : null;
+  bibleBook = n.book; openPilsaPanel(n.book, n.chapter);
+  if (snap) scheduleTurn(snap, !i); // 다음 장 = 앞으로, 앞 장 = 뒤로 넘김
+}));
 
 /* ---------- 필사 패널 (본문 + 타이핑) ---------- */
-async function openPilsaPanel(dayIndex, done){
-  const pair = getAssignmentForDayIndex(dayIndex);
-  openAssignment = { dayIndex, pair, verses: [], done: !!done };
+// 필사 본문 — 한 번 받은 장은 기억해 둔다
+const chapterCache = new Map();
+async function fetchChapter(book, chapter){
+  const k = chapterKey(book, chapter);
+  if (chapterCache.has(k)) return chapterCache.get(k);
+  const r = await api(`/chapters?book=${encodeURIComponent(book)}&chapter=${chapter}`);
+  if (r && Array.isArray(r.verses) && r.verses.length) chapterCache.set(k, r);
+  return r;
+}
+async function openPilsaPanel(book, chapter){
+  const done = bibleDone.has(chapterKey(book, chapter));
+  openAssignment = { book, chapter, verses: [], done };
+  showBibleSection("chapter");
+  updateBibleNav();
 
-  document.getElementById("pilsa-panel__title").textContent = formatAssignmentLabel(pair);
-  document.getElementById("pilsa-panel__text").innerHTML = `<p class="form-note">불러오는 중…</p>`;
+  document.getElementById("pilsa-panel__title").innerHTML =
+    `${escapeHtml(book)} ${chapter}장${done ? ` <small class="pilsa-panel__done">✓ 완료</small>` : ""}`;
+  document.getElementById("pilsa-panel__text").innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
   document.getElementById("typing-area").hidden = true;
   document.getElementById("pilsa-panel").classList.remove("is-typing");
   document.getElementById("typing-area-list").innerHTML = "";
-  document.querySelector(".typing-hint").hidden = openAssignment.done;
-  document.getElementById("btn-submit").hidden = openAssignment.done;
+  document.querySelector(".typing-hint").hidden = true;
+  document.getElementById("btn-submit").hidden = done;
   document.getElementById("btn-submit").disabled = true;
-  document.getElementById("pilsa-panel").hidden = false;
-  document.getElementById("pilsa-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+  window.scrollTo({ top: 0 });
 
   let verses;
   try {
-    const results = await Promise.all(
-      pair.map(p => api(`/chapters?book=${encodeURIComponent(p.book)}&chapter=${p.chapter}`))
-    );
-    verses = results.flatMap((r, i) => r.verses.map(v => ({ ...v, book: pair[i].book, chapter: pair[i].chapter })));
+    // 받아 둔 장이면 기다리지 않고 바로 (책장을 넘기는 동안 배치가 바뀌지 않게)
+    const r = chapterCache.get(chapterKey(book, chapter)) || await fetchChapter(book, chapter);
+    verses = r.verses.map(v => ({ ...v, book, chapter }));
+    // 앞뒤 장도 미리 받아 둔다
+    [-1, 1].forEach(d => { const n = neighborChapter(book, chapter, d); if (n) fetchChapter(n.book, n.chapter).catch(() => {}); });
   } catch (err) {
     document.getElementById("pilsa-panel__text").innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`;
     return;
   }
+  if (openAssignment.book !== book || openAssignment.chapter !== chapter) return; // 그사이 다른 장을 열었다
 
   if (!verses.length){
     document.getElementById("pilsa-panel__text").innerHTML =
-      `<p class="form-note">아직 관리자가 이 날짜의 본문을 등록하지 않았어요.</p>`;
+      `<p class="form-note">아직 관리자가 이 장의 본문을 등록하지 않았어요.</p>`;
     return;
   }
 
@@ -543,37 +653,43 @@ async function openPilsaPanel(dayIndex, done){
   openAssignment.verses = verses;
   if (!openAssignment.done){
     document.getElementById("typing-area").hidden = false;
+    document.querySelector(".typing-hint").hidden = false;
     document.getElementById("pilsa-panel").classList.add("is-typing"); // 폰에서는 이때 원문 박스를 숨기고 절마다 원문을 입력칸 위에 보여준다
     document.getElementById("btn-submit").disabled = false;
     buildTypingArea();
   }
 }
 
-document.getElementById("btn-cancel").addEventListener("click", () => {
-  // 입력하던 내용은 draft로 남아있어서, 닫아도 같은 날짜를 다시 열면 이어서 쓸 수 있다
-  document.getElementById("pilsa-panel").hidden = true;
-});
 
 // 모바일에서는 새로고침/이탈 경고창(beforeunload)이 거의 안 뜨기 때문에(특히 iOS Safari는
 // 아예 지원 안 함), 실수로 새로고침하거나 나가도 입력 중이던 내용을 잃지 않도록 타이핑하는
 // 동안 계속 localStorage에 절 단위로 임시 저장해두고, 같은 날짜를 다시 열면 자동으로 복원한다.
 // 제출에 성공하면 그때만 지운다 (닫기/다른 화면 이동 시에는 나중에 이어 쓸 수 있게 남겨둠).
-function draftKey(dayIndex){
+// 임시저장 열쇠는 "책_장" — 예전(날짜별 배정 화면)에는 배정 순서 번호(dayIndex)로 저장했으므로, 그 장에 예전 임시저장이 있으면 그것도 읽는다
+function draftKey(a){
   const me = getCurrentUser();
-  return `pilsa_draft_${me ? me.name : "anon"}_${dayIndex}`;
+  return `pilsa_draft_${me ? me.name : "anon"}_${a.book}_${a.chapter}`;
 }
-function loadDraft(dayIndex){
-  try { return JSON.parse(localStorage.getItem(draftKey(dayIndex)) || "{}"); }
+function loadDraft(a){
+  try {
+    const cur = localStorage.getItem(draftKey(a));
+    if (cur) return JSON.parse(cur);
+    const idx = chapterSequenceIndex(a.book, a.chapter);
+    const me = getCurrentUser();
+    return idx === -1 ? {} : JSON.parse(localStorage.getItem(`pilsa_draft_${me ? me.name : "anon"}_${idx}`) || "{}");
+  }
   catch { return {}; }
 }
-function saveDraftVerse(dayIndex, verse, text){
-  const draft = loadDraft(dayIndex);
+function saveDraftVerse(a, verse, text){
+  const draft = loadDraft(a);
   if (text) draft[verse] = text; else delete draft[verse];
-  if (Object.keys(draft).length) localStorage.setItem(draftKey(dayIndex), JSON.stringify(draft));
-  else localStorage.removeItem(draftKey(dayIndex));
+  if (Object.keys(draft).length) localStorage.setItem(draftKey(a), JSON.stringify(draft));
+  else localStorage.removeItem(draftKey(a));
 }
-function clearDraft(dayIndex){
-  localStorage.removeItem(draftKey(dayIndex));
+function clearDraft(a){
+  localStorage.removeItem(draftKey(a));
+  const idx = chapterSequenceIndex(a.book, a.chapter), me = getCurrentUser();
+  if (idx !== -1) localStorage.removeItem(`pilsa_draft_${me ? me.name : "anon"}_${idx}`);
 }
 
 // 지금 입력하려는 절이 위쪽 원문 칸의 맨 윗줄에 오도록 원문을 스크롤한다
@@ -769,7 +885,7 @@ function buildTypingArea(){
   container.innerHTML = "";
   if (!openAssignment || openAssignment.done) return;
 
-  const draft = loadDraft(openAssignment.dayIndex);
+  const draft = loadDraft(openAssignment);
   const textareas = [];
 
   openAssignment.verses.forEach((v, i) => {
@@ -801,7 +917,7 @@ function buildTypingArea(){
         keepGrowingInputVisible(textarea);
         keepTypingRowInBox(row, false);
       }
-      saveDraftVerse(openAssignment.dayIndex, v.verse, textarea.value);
+      saveDraftVerse(openAssignment, v.verse, textarea.value);
     });
 
     textarea.addEventListener("focus", () => {
@@ -858,14 +974,17 @@ document.getElementById("btn-submit").addEventListener("click", async () => {
 
   btn.disabled = true;
   try {
-    const data = await api("/submit", { method: "POST", body: { dayIndex: openAssignment.dayIndex, rows } });
+    const { book, chapter } = openAssignment;
+    const data = await api("/submit", { method: "POST", body: { book, chapter, rows } });
     if (!data.ok){
       showAlertModal(data.message || "가감하였습니다.");
       return;
     }
-    clearDraft(openAssignment.dayIndex);
-    document.getElementById("pilsa-panel").hidden = true;
-    renderWeek();
+    clearDraft(openAssignment);
+    bibleDone.add(chapterKey(book, chapter));
+    if (bibleData) bibleData.done = [...bibleDone];
+    leavePilsaChapter();
+    showDoneModal(`${book} ${chapter}장 필사 완료!`);
   } catch (err) {
     showAlertModal(err.message);
   } finally {
@@ -878,13 +997,9 @@ document.getElementById("btn-submit").addEventListener("click", async () => {
    화면은 3단계: 전체 장(1~22장 박스) → 한 장의 절 목록(체크박스) → 한 절 보기/테스트
    =========================================================== */
 let memoData = null;          // 마지막으로 불러온 /memorize 응답 { users, checks, startDate, startChapter, totalVerses }
-let memoWeekOffset = 0;       // 계시록 암기 화면의 주간 박스: 0 = 이번 주
-let memoStatusWeekOffset = 0; // 현황(암기 탭)
 let memoChapterNum = null;    // 지금 열려 있는 장
 let memoOpen = null;          // 지금 열려 있는 절 { chapter, verse, text }
 const memoTextCache = {};     // { [장]: [{ verse, text }] } — 한 번 불러온 본문은 다시 안 부른다
-const MEMO_WEEKDAYS = ["월","화","수","목","금"];
-const MEMO_DAY_LABELS = ["일","월","화","수","목","금","토"]; // 화면 표는 필사와 똑같이 일~토 7칸 (일·토는 배정이 없어 "-")
 
 function memoKey(chapter, verse){ return `${chapter}:${verse}`; }
 function memoChecksOf(name){ return new Set((memoData && memoData.checks[name]) || []); }
@@ -898,48 +1013,32 @@ function getMemoWeek(offset){
   return { dates, slots };
 }
 
-function memoNoPlanMessage(){
-  return memoData && memoData.startDate
-    ? "이 주에는 배정된 암기 절이 없어요."
-    : "아직 관리자가 암기 시작일을 정하지 않았어요.";
-}
-
-// 그 주에 지정된 절 중 체크된 비율 (지정된 절이 없으면 null)
-function calcMemoWeekPct(checks, slots){
-  const planned = slots.flat();
-  if (!planned.length) return null;
-  const done = planned.filter(s => checks.has(memoKey(s.chapter, s.verse))).length;
-  return Math.round((done / planned.length) * 100);
-}
-
-// 체크했으면 ⭕, 아직 안 했는데 그 요일이 이미 됐으면 ❌, 아직 안 온 요일이면 -
-// 하루에 여러 절이면 다 체크해야 ⭕, 일부만이면 "1/2"
-function memoMarkCell(slot, checks, date, today){
-  if (!slot.length) return `<td>-</td>`;
-  const n = slot.filter(v => checks.has(memoKey(v.chapter, v.verse))).length;
-  if (n === slot.length) return `<td class="is-done">⭕</td>`;
-  const part = n ? `${n}/${slot.length}` : "";
-  return date <= today ? `<td class="is-fail">${part || "❌"}</td>` : `<td>${part || "-"}</td>`;
-}
-// 그 날 외울 절 표기 — 한 절이면 "9장<br>1절", 같은 장 여러 절이면 "9장<br>1·2절", 장이 넘어가면 "9:21<br>10:1"
-function memoDayLabelHTML(slot){
-  if (!slot.length) return "-";
-  if (slot.every(v => v.chapter === slot[0].chapter)) return `${slot[0].chapter}장<br>${slot.map(v => v.verse).join("·")}절`;
-  return slot.map(v => `${v.chapter}:${v.verse}`).join("<br>");
-}
-
 function showMemoSection(name){
   MemoAudio.stopAll();
+  // 암기 첫 화면(오른쪽 쪽)에서 장·테스트로 갈 때 — 그 쪽을 넘기고 나서 커진다
+  // 암기 안에서 화면이 바뀔 때도 책장을 넘긴다 — 첫 화면으로 돌아가면 뒤로, 그 밖은 앞으로
+  const cur = ["home", "chapter", "verse", "range", "review"].find(s => !elOf(`memo-${s}`).hidden);
+  const memoSnap = elOf("bk").classList.contains("is-reading") && cur && cur !== name && !turnPending && !viewSwitching ? captureView() : null;
   ["home", "chapter", "verse", "range", "review"].forEach(s => document.getElementById(`memo-${s}`).hidden = s !== name);
+  updateReader(); // 암기 첫 화면은 오른쪽 쪽에만, 그 밖은 두 쪽을 합쳐
+  if (memoSnap) scheduleTurn(memoSnap, name === "home");
 }
 
 async function renderMemo(){
   showMemoSection("home");
   const grid = document.getElementById("memo-chapter-grid");
-  grid.innerHTML = `<p class="form-note">불러오는 중…</p>`;
+  // 전에 받아 둔 것이 있으면 바로 그린다 — 책장을 넘기자마자 내용이 보이고, 새로 받으면 조용히 맞춘다
+  const cached = !!memoData;
+  if (cached){
+    renderMemoHome();
+    if (memoPendingChapter){ const c = memoPendingChapter; memoPendingChapter = null; openMemoChapter(c); }
+  } else grid.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
   try { memoData = await api("/memorize"); }
-  catch (err){ grid.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
+  catch (err){ if (!cached) grid.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
+  if (cached){ if (!document.getElementById("memo-home").hidden && !document.getElementById("view-memo").hidden) renderMemoHome(); return; }
   renderMemoHome();
+  // 홈 성경책에서 암기 장을 골라 들어왔으면 바로 그 장
+  if (memoPendingChapter){ const c = memoPendingChapter; memoPendingChapter = null; openMemoChapter(c); }
 }
 
 // 시험 모드면 "암기 시험", 아니면 "암기 테스트"
@@ -963,7 +1062,6 @@ function renderMemoHome(){
   // 결과 단추 — 테스트 결과(시험 모드 꺼짐)는 기록이 없어도 늘 보이고, 시험 결과는 시험·테스트 기록이 하나라도 있을 때
   document.getElementById("btn-memo-review").hidden = memoReviewOn() && !(memoData.myTests || []).length;
   updateMemoTestLabels();
-  renderMemoWeekBox();
 
   const mine = memoChecksOf(getCurrentUser().name);
   const doneByChapter = {};
@@ -973,6 +1071,8 @@ function renderMemoHome(){
   document.getElementById("memo-total").innerHTML =
     `전체 진행 <span class="status-week-avg__num">${mine.size}</span> / ${REVELATION_TOTAL_VERSES}절 (${totalPct}%)`;
 
+  // 이번 주에 외울 절이 들어 있는 장 — 주황 테두리
+  const weekChapters = new Set(getMemoWeek(0).slots.flat().map(v => v.chapter));
   const grid = document.getElementById("memo-chapter-grid");
   grid.innerHTML = REVELATION.verses.map((count, i) => {
     const chapter = i + 1;
@@ -981,7 +1081,7 @@ function renderMemoHome(){
     // 박스 전체는 그 장의 절 목록으로 들어가는 버튼, 오른쪽 위 책 아이콘은 그 장 전체 본문을 바로 띄우는 버튼
     // (버튼 안에 버튼을 넣을 수 없어서 두 버튼을 나란히 겹쳐 놓는다)
     return `
-      <div class="memo-chapter-box${done === count ? " is-complete" : ""}">
+      <div class="memo-chapter-box${done === count ? " is-complete" : ""}${weekChapters.has(chapter) ? " is-week" : ""}">
         <button type="button" class="memo-chapter-box__main" data-chapter="${chapter}">
           <span class="memo-chapter-box__num">${chapter}장</span>
           <span class="memo-chapter-box__count">${done} / ${count}절</span>
@@ -1001,41 +1101,6 @@ function renderMemoHome(){
     btn.addEventListener("click", () => openChapterTextModal(Number(btn.dataset.chapterText))));
 }
 
-function renderMemoWeekBox(){
-  const { dates, slots } = getMemoWeek(memoWeekOffset);
-  const mine = memoChecksOf(getCurrentUser().name);
-  const today = toISODate(new Date());
-  document.getElementById("memo-week-range").textContent = `${dates[0]} ~ ${dates[6]}`;
-
-  const dayRow = [`<th>요일</th>`];
-  const verseRow = [`<th>암기</th>`];
-  const doneRow = [`<th>완료</th>`];
-  slots.forEach((slot, i) => {
-    dayRow.push(`<td>${MEMO_DAY_LABELS[i]}</td>`);
-    verseRow.push(!slot.length ? `<td>-</td>`
-      : slot.length === 1 ? `<td data-chapter="${slot[0].chapter}" data-verse="${slot[0].verse}">${slot[0].chapter}장<br>${slot[0].verse}절</td>`
-      // 하루 여러 절 — 절마다 따로 눌러서 연다
-      : `<td class="is-multi">${slot.map(v => `<span class="week-multi" data-chapter="${v.chapter}" data-verse="${v.verse}">${v.chapter}:${v.verse}</span>`).join("")}</td>`);
-    doneRow.push(memoMarkCell(slot, mine, dates[i], today));
-  });
-
-  const table = document.getElementById("memo-week-table");
-  table.querySelector("tbody").innerHTML =
-    `<tr class="row-day">${dayRow.join("")}</tr>
-     <tr class="row-chapter">${verseRow.join("")}</tr>
-     <tr class="row-done">${doneRow.join("")}</tr>`;
-  table.querySelectorAll(".row-chapter [data-chapter]").forEach(td =>
-    td.addEventListener("click", () => openMemoVerse(Number(td.dataset.chapter), Number(td.dataset.verse))));
-
-  // 표 아래에는 배정이 없는 주일 때의 안내만 띄운다 (주간 진행률은 현황의 암기 탭에서 본다)
-  const noteEl = document.getElementById("memo-week-pct");
-  const hasPlan = slots.some(x => x.length);
-  noteEl.textContent = hasPlan ? "" : memoNoPlanMessage();
-  noteEl.hidden = hasPlan;
-}
-
-document.getElementById("memo-week-prev").addEventListener("click", () => { memoWeekOffset--; renderMemoWeekBox(); });
-document.getElementById("memo-week-next").addEventListener("click", () => { memoWeekOffset++; renderMemoWeekBox(); });
 
 /* ---------- 암기 테스트 (장·절 범위를 골라 필사하듯 절마다 입력) ---------- */
 // 지금 테스트 중인 범위 { chapter: 첫 장, parts: [{ chapter, from, to }], verses: [{ chapter, verse, text }] }
@@ -1200,7 +1265,7 @@ async function startMemoRange(){
   document.getElementById("memo-range-panel-title").textContent = `${REVELATION.book} ${memoRangeLabel(parts)}`;
   document.getElementById("memo-range-summary").hidden = true;
   document.getElementById("memo-range-legend").hidden = true;
-  list.innerHTML = `<p class="form-note">불러오는 중…</p>`;
+  list.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
   panel.hidden = false;
   btn.disabled = true;
 
@@ -1595,6 +1660,10 @@ async function submitMemoRange(){
   gradeMemoRange(); // 채점 결과를 바로 보여주고 "다시하기"로 바뀐다
   memoData.myTests = [{}, ...(memoData.myTests || [])]; // 홈의 "시험 결과" 단추가 바로 보이게 (목록은 열 때 새로 불러온다)
 }
+function showDoneModal(message){
+  document.getElementById("done-modal-message").textContent = message;
+  document.getElementById("done-modal").hidden = false;
+}
 function closeDoneModal(){
   document.getElementById("done-modal").hidden = true;
 }
@@ -1617,7 +1686,7 @@ async function openMemoReview(e){
   setMemoReviewKindUI();
   const list = document.getElementById("memo-review-list");
   list.hidden = false;
-  list.innerHTML = `<p class="form-note">불러오는 중…</p>`;
+  list.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
   try {
     memoReviewAll = (memoData = await api("/memorize")).myTests || [];
   } catch (err){ list.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
@@ -1789,7 +1858,7 @@ async function openChapterTextModal(chapter){
   chapterAudio.stop();
   chapterAudio.refresh();
   document.getElementById("chapter-text-title").textContent = `${REVELATION.book} ${chapter}장`;
-  body.innerHTML = `<p class="form-note">불러오는 중…</p>`;
+  body.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
   modal.hidden = false;
   body.scrollTop = 0;
 
@@ -1858,10 +1927,9 @@ function renderMemoChapter(){
     const done = mine.has(key);
     if (done) doneCount++;
     return `
-      <div class="memo-verse-item${done ? " is-done" : ""}">
+      <div class="memo-verse-item${done ? " is-done" : ""}${thisWeek.has(key) ? " is-week" : ""}">
         <input type="checkbox" data-verse="${verse}" ${done ? "checked" : ""} aria-label="${verse}절 암기 완료">
-        <button type="button" class="memo-verse-item__btn" data-verse="${verse}">${verse}절${
-          thisWeek.has(key) ? `<span class="memo-badge">이번 주</span>` : ""}</button>
+        <button type="button" class="memo-verse-item__btn" data-verse="${verse}">${verse}절</button>
       </div>`;
   }).join("");
 
@@ -1921,7 +1989,7 @@ async function openMemoVerse(chapter, verse, startMode){
   document.getElementById("memo-verse-title").textContent = `${REVELATION.book} ${chapter}장 ${verse}절`;
   document.getElementById("memo-verse-check").checked =
     memoChecksOf(getCurrentUser().name).has(memoKey(chapter, verse));
-  textEl.innerHTML = `<p class="form-note">불러오는 중…</p>`;
+  textEl.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
   setMemoMode("none");
   showMemoSection("verse");
 
@@ -2195,76 +2263,6 @@ document.getElementById("memo-verse-check").addEventListener("change", async e =
   if (!ok && memoOpen === open) cb.checked = !done;
 });
 
-/* ---------- 현황(암기 탭) ---------- */
-async function renderMemoStatus(){
-  const list = document.getElementById("memo-status-list");
-  list.innerHTML = `<p class="form-note">불러오는 중…</p>`;
-  try { memoData = await api("/memorize"); }
-  catch (err){
-    list.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`;
-    document.getElementById("memo-status-week-avg").textContent = "";
-    return;
-  }
-  renderMemoStatusWeek();
-}
-
-// 요일별 달성률 = 그 요일에 지정된 절을 체크한 인원 / 전체 참여 인원.
-// 주간 달성률 = 그 주에 지정된 모든 절 × 전체 인원 중 체크된 비율
-function renderMemoStatusWeek(){
-  if (!memoData) return;
-  const { users } = memoData;
-  const { dates, slots } = getMemoWeek(memoStatusWeekOffset);
-  const today = toISODate(new Date());
-  const checksByUser = users.map(u => memoChecksOf(u.name));
-  document.getElementById("memo-status-week-range").textContent = `${dates[0]} ~ ${dates[6]}`;
-
-  const dayCells = MEMO_DAY_LABELS.map(d => `<td>${d}</td>`).join("");
-  // 필사 탭의 "필사" 줄과 같은 모양(굵게, 두 줄)으로 — 탭을 넘겨도 박스 크기가 같게
-  const verseCells = slots.map(s => `<td>${memoDayLabelHTML(s)}</td>`).join("");
-  let doneTotal = 0;
-  const rateCells = slots.map(s => {
-    if (!s.length || !users.length) return `<td>-</td>`;
-    // 주간 달성률은 절 단위로, 요일 달성률은 그 날 절을 다 외운 사람 비율
-    s.forEach(v => { doneTotal += checksByUser.filter(set => set.has(memoKey(v.chapter, v.verse))).length; });
-    const doneCount = checksByUser.filter(set => s.every(v => set.has(memoKey(v.chapter, v.verse)))).length;
-    return `<td>${Math.round((doneCount / users.length) * 100)}%</td>`;
-  }).join("");
-
-  document.getElementById("memo-status-week-table").querySelector("tbody").innerHTML =
-    `<tr class="row-day"><th>요일</th>${dayCells}</tr>
-     <tr class="row-label"><th>암기</th>${verseCells}</tr>
-     <tr class="row-rate"><th>달성률</th>${rateCells}</tr>`;
-
-  const plannedCount = slots.flat().length;
-  const weekAvg = plannedCount && users.length
-    ? Math.round((doneTotal / (plannedCount * users.length)) * 100) + "%"
-    : "-";
-  document.getElementById("memo-status-week-avg").innerHTML = plannedCount
-    ? `주간 달성률 <span class="status-week-avg__num">${weekAvg}</span>`
-    : memoNoPlanMessage();
-
-  document.getElementById("memo-status-list").innerHTML = users.map((u, idx) => {
-    const checks = checksByUser[idx];
-    const pct = calcMemoWeekPct(checks, slots);
-    const cells = slots.map((s, i) => memoMarkCell(s, checks, dates[i], today)).join("");
-    return `
-      <div class="status-card">
-        <div class="status-card__head">
-          <span class="status-card__name">${escapeHtml(u.name)}<span class="status-card__nick">${u.nickname ? "· " + escapeHtml(u.nickname) : ""}</span></span>
-          <span class="status-card__pct status-card__pct--memo">주간 <span class="status-card__pct-num">${pct === null ? "-" : pct + "%"}</span>
-            · 전체 <span class="status-card__pct-num">${checks.size}</span>/${REVELATION_TOTAL_VERSES}</span>
-        </div>
-        <table>
-          <tr><th>요일</th>${MEMO_DAY_LABELS.map(d => `<th>${d}</th>`).join("")}</tr>
-          <tr><th>완료</th>${cells}</tr>
-        </table>
-      </div>`;
-  }).join("") || `<p class="form-note">아직 승인된 참여자가 없어요.</p>`;
-}
-
-document.getElementById("memo-status-week-prev").addEventListener("click", () => { memoStatusWeekOffset--; renderMemoStatusWeek(); });
-document.getElementById("memo-status-week-next").addEventListener("click", () => { memoStatusWeekOffset++; renderMemoStatusWeek(); });
-
 /* ---------- 관리자: 암기 배정 ---------- */
 // 시작일(과 시작 장)만 정하면 그날부터 시작 장 1절부터 한 절씩 자동으로 배정된다 (평일만 → 10-25부터 매일)
 async function loadAdminMemoPlan(){
@@ -2343,7 +2341,7 @@ async function loadAdminMemoTests(){
   memoAdminShow("names");
   document.getElementById("memo-admin-title").textContent = "암기 결과";
   const el = document.getElementById("memo-admin-names");
-  el.innerHTML = `<p class="form-note">불러오는 중…</p>`;
+  el.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
   let d;
   try { d = await api("/memorize?all=1"); }
   catch (err){ el.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
@@ -2395,7 +2393,7 @@ async function openAdminMemoPerson(name){
   const el = document.getElementById("memo-admin-list");
   const mine = memoAdminTests.filter(t => t.name === name);
   if (!mine.length){ el.innerHTML = `<p class="form-note">${memoKindName(memoAdminKind)} 기록이 없어요.</p>`; return; }
-  el.innerHTML = `<p class="form-note">불러오는 중…</p>`;
+  el.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
   await Promise.all(memoChaptersOf(mine).map(c => getRevelationChapterText(c).catch(() => [])));
   el.innerHTML = mine.map(t => {
     const { words } = scoreMemoTest(t);
@@ -2436,16 +2434,605 @@ document.getElementById("btn-memo-admin-back").addEventListener("click", () => {
 });
 
 /* ===========================================================
+   홈 — 사진 · 어록(무작위) · 성경 단추 · 게시판(글, 댓글, 감정표현, 익명)
+   =========================================================== */
+let homeData = null;          // 마지막으로 불러온 /home 응답 { photo, quotes, posts, emojis }
+let homeQuoteIdx = -1;
+const homeOpenComments = new Set(); // 댓글을 펼쳐 둔 글 (다시 그려도 펼친 채로)
+const homePhotoUrls = {};     // 사진 번호 → 화면에 띄울 주소 (한 번 받은 사진은 다시 안 받는다)
+
+async function renderHome(){
+  if (homeData) drawHome(); // 지난번 것으로 먼저 그려 두고 새로 받는다
+  else document.getElementById("board-list").innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
+  homeQuoteIdx = -1;
+  if (homeSec){ const step = homeStep; openHomeSection(homeSec, homeSec === "memo" ? null : homeBook); homeStep = step; renderBookPages(); } else closeHomeBook();
+  const weekReq = Promise.all([
+    loadBibleData(),
+    api("/memorize").then(d => { memoData = d; }).catch(() => {}),
+  ]).then(renderHomeWeek).catch(() => {});
+  try { homeData = await api("/home"); }
+  catch (err){ document.getElementById("board-list").innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
+  drawHome();
+  await weekReq;
+}
+function drawHome(){
+  renderHomePhoto();
+  renderHomeQuote();
+  renderBoard();
+  if (bibleData) renderHomeWeek();
+}
+
+// 맨 위 사진 — <img>에는 로그인 정보를 실어 보낼 수 없어서, fetch로 받아 주소를 만들어 띄운다
+async function renderHomePhoto(){
+  const img = document.getElementById("home-photo"), hero = document.getElementById("home-hero");
+  const v = homeData && homeData.photo;
+  hero.classList.toggle("is-empty", !v);
+  if (!v){ img.hidden = true; return; }
+  try {
+    if (!homePhotoUrls[v]){
+      const res = await fetch(`/api/home?photo=1&v=${encodeURIComponent(v)}`, { headers: { Authorization: `Bearer ${AUTH.token}` } });
+      if (!res.ok) throw new Error();
+      homePhotoUrls[v] = URL.createObjectURL(await res.blob());
+    }
+    if (img.getAttribute("src") !== homePhotoUrls[v]) img.src = homePhotoUrls[v];
+    img.hidden = false;
+  } catch { img.hidden = true; hero.classList.add("is-empty"); }
+}
+
+function renderHomeQuote(next){
+  const quotes = (homeData && homeData.quotes) || [];
+  const box = document.getElementById("home-quote");
+  box.hidden = !quotes.length;
+  if (!quotes.length) return;
+  if (homeQuoteIdx === -1 || next || homeQuoteIdx >= quotes.length){
+    let i = Math.floor(Math.random() * quotes.length);
+    if (quotes.length > 1 && i === homeQuoteIdx) i = (i + 1) % quotes.length; // 다른 어록 보기면 같은 게 또 나오지 않게
+    homeQuoteIdx = i;
+  }
+  const q = quotes[homeQuoteIdx];
+  document.getElementById("home-quote-text").textContent = q.text;
+  document.getElementById("home-quote-source").textContent = q.source ? `— ${q.source}` : "";
+  document.getElementById("btn-quote-next").hidden = quotes.length < 2;
+  if (next){ box.classList.remove("is-swap"); void box.offsetWidth; box.classList.add("is-swap"); }
+}
+document.getElementById("btn-quote-next").addEventListener("click", () => renderHomeQuote(true));
+
+/* ---------- 홈 성경책 ----------
+   닫힌 표지 정면 = 사진·어록. 옆면 책갈피 셋(구약 · 신약 · 암기)을 누르면 표지가 넘어가며 펼쳐진다.
+   넓은 화면: 왼쪽 쪽(표지 뒷면) = 목차(그 묶음의 책과 진행), 오른쪽 쪽 = 고른 책의 장.
+   폰: 표지가 넘어가 사라지고 한 쪽만 — 목차를 먼저, 책을 고르면 장 쪽으로 ("‹ 목차"로 돌아감).
+   암기 책갈피 = 요한계시록 암기 22장 (요한계시록 필사는 신약 목차에 다른 책처럼 있다) */
+let homeSec = null;           // 펼친 책갈피: "ot" | "nt" | "memo" (null = 덮음)
+let homeBook = null;          // 구약·신약에서 고른 책
+const homeBookBySec = {};     // 책갈피마다 마지막에 본 책 — 구약 갔다 신약으로 돌아와도 그 책 그대로
+let homeStep = "toc";         // 폰에서 지금 보이는 쪽: "toc"(목차) | "ch"(장)
+let bibleOrigin = "list";     // 필사 장을 어디서 열었는지 — "home"(성경책)이면 돌아갈 때 성경책으로
+let memoPendingChapter = null; // 성경책에서 계시록 암기 장을 고르면 암기 화면이 뜬 뒤 그 장을 연다
+
+const secBooks = sec => sec === "ot" ? BIBLE_BOOKS.slice(0, OLD_TESTAMENT.length) : BIBLE_BOOKS.slice(OLD_TESTAMENT.length);
+const secOf = book => BIBLE_BOOKS.findIndex(b => b.book === book) < OLD_TESTAMENT.length ? "ot" : "nt";
+const isPhoneBook = () => window.matchMedia("(max-width: 600px)").matches;
+const weekKeys = () => new Set(thisWeekChapters(bibleData && bibleData.startDate).map(a => chapterKey(a.book, a.chapter)));
+
+// 데이터가 새로 오면 펼친 쪽을 다시 그린다 (이름은 예전 그대로 — renderHome/drawHome이 부른다)
+function renderHomeWeek(){ if (homeSec) renderBookPages(); }
+
+// 책갈피(구약/신약)를 펼칠 때 오른쪽 쪽에 둘 책 — 고른 책 → 그 책갈피에서 마지막으로 본 책 →
+// 지금 책이 그 책갈피 것이면 그대로 → 이번 주 과제가 남은 책 → 첫 책(창세기·마태복음)
+function pickSecBook(sec, book){
+  const books = secBooks(sec);
+  if (book && books.some(b => b.book === book)) return book;
+  if (homeBookBySec[sec]) return homeBookBySec[sec];
+  if (homeBook && books.some(b => b.book === homeBook)) return homeBook;
+  const wk = weekKeys();
+  const todo = books.find(b => { for (let c = 1; c <= b.chapters; c++){ const k = chapterKey(b.book, c); if (wk.has(k) && !bibleDone.has(k)) return true; } return false; });
+  return (todo || books[0]).book;
+}
+function openHomeSection(sec, book){
+  homeSec = sec;
+  if (sec === "ot" || sec === "nt") homeBook = pickSecBook(sec, book);
+  homeStep = book || ["memo", "board", "settings"].includes(sec) ? "ch" : "toc";
+  const bk = document.getElementById("bk");
+  bk.classList.add("is-open");
+  document.getElementById("bk-page").setAttribute("aria-hidden", "false");
+  document.querySelectorAll(".bk__tab").forEach(t => t.classList.toggle("is-on", t.dataset.bkSec === sec));
+  renderBookPages();
+  if (isPhoneBook()) bk.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function closeHomeBook(){
+  homeSec = null; bookOpenedFor = false;
+  document.getElementById("bk").classList.remove("is-open", "is-step-ch");
+  document.getElementById("bk-page").setAttribute("aria-hidden", "true");
+  document.querySelectorAll(".bk__tab.is-on").forEach(t => t.classList.remove("is-on"));
+}
+
+// 목차 (왼쪽 쪽, 폰에서는 오른쪽 쪽의 첫 화면)
+function tocHTML(){
+  if (homeSec === "memo"){
+    const mine = memoData && memoData.checks && getCurrentUser() ? memoChecksOf(getCurrentUser().name) : new Set();
+    const week = memoData ? getMemoWeek(0).slots.flat() : [];
+    const weekDone = week.filter(v => mine.has(memoKey(v.chapter, v.verse))).length;
+    const pct = Math.round(mine.size / REVELATION_TOTAL_VERSES * 100);
+    return `
+      <div class="bk-toc__head"><h3>암기</h3><small>요한계시록</small></div>
+      <div class="bk-toc__stats">
+        <p><span>이번 주</span>${week.length ? `<b>${weekDone}</b> / ${week.length}절` : "배정 없음"}</p>
+        <p><span>전체</span><b>${mine.size}</b> / ${REVELATION_TOTAL_VERSES}절</p>
+        <span class="memo-chapter-box__bar"><i style="width:${pct}%"></i></span>
+      </div>
+      <p class="bk-toc__note">오른쪽 쪽에서 장을 고르거나 암기 테스트를 시작하세요.</p>`;
+  }
+  const books = secBooks(homeSec), wk = weekKeys();
+  const total = books.reduce((t, b) => t + b.chapters, 0), done = books.reduce((t, b) => t + bookDoneCount(b.book), 0);
+  const weekAll = [...wk].filter(k => books.some(b => k.startsWith(b.book + "|")));
+  const weekDone = weekAll.filter(k => bibleDone.has(k)).length;
+  return `
+    <div class="bk-toc__head"><h3>${homeSec === "ot" ? "구약" : "신약"}</h3><small>${books.length}권</small></div>
+    <div class="bk-toc__stats">
+      ${weekAll.length ? `<p><span>이번 주</span><b>${weekDone}</b> / ${weekAll.length}장</p>` : ""}
+      <p><span>전체</span><b>${done}</b> / ${total}장</p>
+    </div>
+    <ol class="bk-toc__list">${books.map(b => {
+      const d = bookDoneCount(b.book);
+      let hasWeek = false; for (let c = 1; c <= b.chapters && !hasWeek; c++) hasWeek = wk.has(chapterKey(b.book, c));
+      return `<li><button type="button" class="bk-toc__book${b.book === homeBook ? " is-on" : ""}${d === b.chapters ? " is-complete" : ""}${hasWeek ? " is-week" : ""}" data-bk-book="${escapeHtml(b.book)}">
+        <span class="bk-toc__mark" aria-hidden="true"></span><span class="bk-toc__name">${escapeHtml(b.book)}</span><span class="bk-toc__dots"></span><span class="bk-toc__count"><i>${d}</i>/<i>${b.chapters}</i></span></button></li>`;
+    }).join("")}</ol>`;
+}
+
+const boardCompose = document.getElementById("board-compose"); // 나눔 글쓰기 칸 — 넓은 화면은 왼쪽 쪽으로 옮겨 쓴다
+function renderBookPages(){
+  if (!homeSec) return;
+  const isBoard = homeSec === "board", isSet = homeSec === "settings";
+  document.getElementById("bk").classList.toggle("is-board", isBoard);
+  document.getElementById("bk-board").hidden = !isBoard;
+  document.getElementById("bk-settings").hidden = !isSet;
+  document.getElementById("bk-chapters").hidden = isBoard || isSet;
+  if (isSet){ renderSettingsPages(); return; }
+  if (isBoard){
+    const n = ((homeData && homeData.posts) || []).length;
+    document.getElementById("bk").classList.add("is-step-ch");
+    document.getElementById("btn-bk-toc").hidden = true;
+    document.getElementById("bk-title").textContent = "나눔";
+    document.getElementById("bk-count").textContent = homeData ? `글 ${n}개` : "";
+    const left = document.getElementById("bk-toc");
+    if (isPhoneBook()){
+      left.innerHTML = "";
+      document.getElementById("bk-board").prepend(boardCompose);
+    } else {
+      left.innerHTML = `<div class="bk-toc__head"><h3>나눔</h3><small>함께 나누는 이야기</small></div>
+        <p class="bk-toc__note">감사한 일, 기도 제목, 말씀 묵상을 자유롭게 나눠 주세요. 익명으로도 올릴 수 있어요.</p>`;
+      left.appendChild(boardCompose);
+    }
+    left.dataset.sec = "board";
+    return;
+  }
+  document.getElementById("bk-board").prepend(boardCompose); // 다른 책갈피로 가면 글쓰기 칸을 제자리로
+  const toc = tocHTML();
+  // 목차를 다시 그려도 보던 자리를 지킨다 (같은 묶음이면 스크롤 그대로, 다른 묶음이면 고른 책이 보이게)
+  ["bk-toc", "bk-toc-phone"].forEach(id => {
+    const el = document.getElementById(id), old = el.querySelector(".bk-toc__list");
+    const keep = old && el.dataset.sec === homeSec ? old.scrollTop : null;
+    el.innerHTML = toc; el.dataset.sec = homeSec;
+    const list = el.querySelector(".bk-toc__list"); if (!list) return;
+    if (keep !== null) list.scrollTop = keep;
+    else {
+      const on = list.querySelector(".is-on");
+      if (on) list.scrollTop = on.offsetTop - list.offsetTop - list.clientHeight / 2 + on.offsetHeight / 2;
+    }
+  });
+  document.getElementById("bk").classList.toggle("is-step-ch", homeStep === "ch");
+  document.getElementById("btn-bk-toc").hidden = false;
+  const box = document.getElementById("bk-chapters");
+
+  if (homeSec === "memo"){
+    const mine = memoData && memoData.checks && getCurrentUser() ? memoChecksOf(getCurrentUser().name) : new Set();
+    const weekCh = memoData ? new Set(getMemoWeek(0).slots.flat().map(v => v.chapter)) : new Set();
+    document.getElementById("bk-title").textContent = REVELATION.book;
+    document.getElementById("bk-count").textContent = `${mine.size} / ${REVELATION_TOTAL_VERSES}절`;
+    box.innerHTML = REVELATION.verses.map((count, i) => {
+      const c = i + 1;
+      let done = 0; for (let v = 1; v <= count; v++) if (mine.has(memoKey(c, v))) done++;
+      return `<button type="button" class="bk__ch is-memo${done === count ? " is-done" : ""}${weekCh.has(c) ? " is-week" : ""}" data-bk-memo="${c}">
+        <span>${c}</span><small>${done}/${count}</small></button>`;
+    }).join("");
+    return;
+  }
+  homeBookBySec[homeSec] = homeBook;
+  const meta = BIBLE_BOOKS.find(x => x.book === homeBook), wk = weekKeys();
+  document.getElementById("bk-title").textContent = homeBook;
+  document.getElementById("bk-count").textContent = `${bookDoneCount(homeBook)} / ${meta.chapters}장`;
+  box.innerHTML = Array.from({ length: meta.chapters }, (_, i) => {
+    const c = i + 1, k = chapterKey(homeBook, c);
+    return `<button type="button" class="bk__ch${bibleDone.has(k) ? " is-done" : ""}${wk.has(k) ? " is-week" : ""}" data-bk-ch="${c}"><span>${c}</span></button>`;
+  }).join("");
+  box.scrollTop = 0;
+}
+
+document.getElementById("bk-tabs").addEventListener("click", async e => {
+  const go = e.target.closest("[data-bk-go=gacha]"), t = e.target.closest("[data-bk-sec]");
+  if (!go && !t) return;
+  // 넘기는 방향은 오른쪽 책갈피 순서(위 → 아래)로 정한다:
+  // 지금 책갈피보다 아래 것을 누르면 오른쪽 쪽이 왼쪽으로(앞으로), 위 것을 누르면 왼쪽 쪽이 오른쪽으로(거꾸로)
+  const tabs = [...document.querySelectorAll("#bk-tabs .bk__tab")];
+  const curKey = !elOf("view-gacha").hidden ? "gacha" : !elOf("view-admin").hidden ? "settings" : homeSec;
+  const curIdx = tabs.findIndex(b => (b.dataset.bkSec || b.dataset.bkGo) === curKey);
+  const tabRev = curIdx >= 0 ? tabs.indexOf(go || t) < curIdx : null;
+  // 필사·암기 중(한 쪽을 크게 보는 중)에 책갈피를 누르면 — 책을 다시 펼친 모양으로 돌아가 그 책갈피를 연다
+  if (document.getElementById("bk").classList.contains("is-reading")){
+    if (!(await confirmLeaveMemoTest())) return;
+    if (!go) bookOpenedFor = false; // 다른 책갈피로 옮기면 책은 펼친 채로
+    turnDirOverride = tabRev; queueMicrotask(() => { turnDirOverride = null; });
+    if (go){ showView("view-gacha"); return; }
+    const sec = t.dataset.bkSec;
+    if (sec === "memo"){ openHomeSection("memo"); showView("view-memo"); return; } // 암기는 바로 암기 첫 화면
+    homeSec = sec;
+    homeStep = (sec === "ot" || sec === "nt") && !homeBookBySec[sec] ? "toc" : "ch";
+    if (sec === "ot" || sec === "nt") homeBook = pickSecBook(sec); // 오른쪽 쪽에는 그 책갈피의 책 (신약 → 구약이면 창세기 등)
+    showView("view-home");
+    return;
+  }
+  turnDirOverride = tabRev; queueMicrotask(() => { turnDirOverride = null; });
+  if (go){ showView("view-gacha"); return; }
+  // 펼친 책에서 다른 책갈피로 옮길 때는 바꾸기 전 모습을 먼저 찍어 두고 책장을 넘긴다
+  const fromSec = homeSec, toSec = t.dataset.bkSec;
+  const pre = fromSec && fromSec !== toSec && canTurn() && !turnPending ? captureView() : null;
+  const turn = () => { if (pre) scheduleTurn(pre, !!tabRev); };
+  // 암기 책갈피 — 펼친 책 위로 오른쪽 쪽이 커지며 바로 암기 첫 화면(1~22장 · 암기 테스트 · 테스트 결과)
+  if (toSec === "memo"){ openHomeSection("memo"); turn(); showView("view-memo"); return; }
+  if (fromSec === toSec){ closeHomeBook(); return; } // 같은 책갈피를 또 누르면 덮는다
+  openHomeSection(toSec);
+  turn();
+});
+document.getElementById("btn-bk-close").addEventListener("click", closeHomeBook);
+document.getElementById("btn-bk-toc").addEventListener("click", () => { homeStep = "toc"; renderBookPages(); });
+// 목차에서 책 고르기 (왼쪽 쪽 / 폰 목차 모두)
+["bk-toc", "bk-toc-phone"].forEach(id => document.getElementById(id).addEventListener("click", e => {
+  if (e.target.closest("[data-bk-memo-home]")){ showView("view-memo"); return; }
+  const b = e.target.closest("[data-bk-book]"); if (!b) return;
+  homeBook = b.dataset.bkBook; homeStep = "ch"; renderBookPages();
+}));
+// 장 단추에 마우스를 올리면 그 장 본문을 미리 받아 둔다 (누르면 바로 펼쳐지게)
+document.getElementById("bk-chapters").addEventListener("pointerover", e => {
+  const ch = e.target.closest("[data-bk-ch]");
+  if (ch && homeBook) fetchChapter(homeBook, Number(ch.dataset.bkCh)).catch(() => {});
+});
+document.getElementById("bk-chapters").addEventListener("click", e => {
+  const ch = e.target.closest("[data-bk-ch]");
+  if (ch){ bibleOrigin = "home"; bibleBook = homeBook; showView("view-bible"); openPilsaPanel(homeBook, Number(ch.dataset.bkCh)); return; }
+  const m = e.target.closest("[data-bk-memo]");
+  if (m){ memoPendingChapter = Number(m.dataset.bkMemo); showView("view-memo"); }
+});
+// 성경책 표지 색 — 주황(기본) / 흰색, 이 기기에 기억
+function bookColor(){ try { return localStorage.getItem("pilsa_book_color") === "white" ? "white" : "orange"; } catch { return "orange"; } }
+function setBookColor(c){
+  try { localStorage.setItem("pilsa_book_color", c); } catch { /* 이번 방문에만 */ }
+  document.getElementById("bk").classList.toggle("bk--white", c === "white");
+}
+document.getElementById("bk").classList.toggle("bk--white", bookColor() === "white");
+
+// 설정 — 넓은 화면: 왼쪽 쪽 = 내 계정, 오른쪽 쪽 = 화면 설정 / 폰: 한 쪽에 모두
+function renderSettingsPages(){
+  const me = getCurrentUser() || {};
+  const dark = document.documentElement.dataset.theme === "dark";
+  const switchHTML = (id, on, label, note) => `
+    <label class="bk-set__row">
+      <span class="bk-set__label">${label}${note ? `<small>${note}</small>` : ""}</span>
+      <span class="memo-keep-test bk-set__switch"><input type="checkbox" data-set="${id}"${on ? " checked" : ""}><span class="memo-keep-test__switch" aria-hidden="true"></span></span>
+    </label>`;
+  const prefs = `
+    <h4 class="bk-set__group">화면</h4>
+    ${switchHTML("dark", dark, "다크 모드", "어두운 곳에서 눈이 편해요 · 이 기기에 기억")}
+    <div class="bk-set__row is-static">
+      <span class="bk-set__label">성경책 색</span>
+      <span class="bk-set__colors">${["orange", "white"].map(c => `<button type="button" class="bk-set__color is-${c}${bookColor() === c ? " is-on" : ""}" data-book-color="${c}" aria-pressed="${bookColor() === c}">${c === "orange" ? "주황" : "흰색"}</button>`).join("")}</span>
+    </div>
+    <h4 class="bk-set__group">계시록 암기</h4>
+    ${switchHTML("keepTest", memoKeepTestOn(), "바로 테스트", "테스트 중 앞·뒤 절로 넘기면 본문 없이 바로 가린 채로 열어요")}`;
+  const account = `
+    <div class="bk-set__me">
+      <span class="bk-set__avatar">${escapeHtml((me.name || "?").slice(0, 1))}</span>
+      <div><b>${escapeHtml(me.name || "")}</b><small>${me.role === "admin" ? "관리자" : "회원"}</small></div>
+    </div>
+    ${me.role === "admin" ? `<button type="button" class="bk-set__btn" data-set-go="admin">관리자 화면 <span>›</span></button>` : ""}
+    <button type="button" class="bk-set__btn is-danger" data-set-go="logout">로그아웃 <span>›</span></button>`;
+  document.getElementById("btn-bk-toc").hidden = true;
+  document.getElementById("bk").classList.add("is-step-ch");
+  document.getElementById("bk-title").textContent = "설정";
+  document.getElementById("bk-count").textContent = "";
+  const left = document.getElementById("bk-toc");
+  left.dataset.sec = "settings";
+  if (isPhoneBook()){
+    left.innerHTML = "";
+    document.getElementById("bk-settings").innerHTML = prefs + `<h4 class="bk-set__group">계정</h4>` + account;
+  } else {
+    left.innerHTML = `<div class="bk-toc__head"><h3>설정</h3><small>내 계정</small></div>` + account;
+    document.getElementById("bk-settings").innerHTML = prefs;
+  }
+}
+function onSettingsClick(e){
+  const col = e.target.closest("[data-book-color]");
+  if (col){ setBookColor(col.dataset.bookColor); renderSettingsPages(); return; }
+  const go = e.target.closest("[data-set-go]");
+  if (go){ document.getElementById(go.dataset.setGo === "admin" ? "btn-admin" : "btn-logout").click(); }
+}
+function onSettingsChange(e){
+  const cb = e.target.closest("[data-set]"); if (!cb) return;
+  if (cb.dataset.set === "dark"){
+    if ((document.documentElement.dataset.theme === "dark") !== cb.checked) themeBtn.click();
+  } else if (cb.dataset.set === "keepTest"){
+    try { localStorage.setItem(MEMO_KEEP_TEST_KEY, cb.checked ? "1" : "0"); } catch { /* 이번 방문에만 */ }
+    const memoCb = document.getElementById("memo-keep-test"); if (memoCb) memoCb.checked = cb.checked;
+  }
+}
+["bk-settings", "bk-toc"].forEach(id => {
+  document.getElementById(id).addEventListener("click", onSettingsClick);
+  document.getElementById(id).addEventListener("change", onSettingsChange);
+});
+window.matchMedia("(max-width: 600px)").addEventListener("change", () => { if (homeSec) renderBookPages(); });
+// 필사·암기 화면에서 돌아올 때 — 성경책에서 왔으면 그 책을 펼친 채로 홈으로
+function backToHomeBook(book, mode){
+  homeSec = mode === "memo" ? "memo" : secOf(book);
+  if (homeSec !== "memo") homeBook = book;
+  homeStep = "ch";
+  showView("view-home");
+}
+
+// "방금", "5분 전", "3시간 전", "어제", "12월 3일"
+function timeAgo(iso){
+  const t = new Date(iso); if (isNaN(t)) return "";
+  const sec = (Date.now() - t) / 1000;
+  if (sec < 60) return "방금";
+  if (sec < 3600) return `${Math.floor(sec / 60)}분 전`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)}시간 전`;
+  const days = daysBetween(toISODate(t), toISODate(new Date()));
+  if (days === 1) return "어제";
+  if (days < 7) return `${days}일 전`;
+  return t.getFullYear() === new Date().getFullYear() ? `${t.getMonth() + 1}월 ${t.getDate()}일` : `${t.getFullYear()}. ${t.getMonth() + 1}. ${t.getDate()}.`;
+}
+function avatarHTML(author, anonymous){
+  return `<span class="board-avatar${anonymous ? " is-anon" : ""}" aria-hidden="true">${anonymous ? "?" : escapeHtml([...author][0] || "?")}</span>`;
+}
+
+function renderBoard(){
+  const list = document.getElementById("board-list");
+  const posts = (homeData && homeData.posts) || [];
+  const emojis = (homeData && homeData.emojis) || [];
+  if (!posts.length){ list.innerHTML = `<p class="board-empty">아직 올라온 글이 없어요. 첫 글을 남겨 주세요!</p>`; return; }
+  list.innerHTML = posts.map(p => {
+    const open = homeOpenComments.has(p.id);
+    const reacts = emojis.map(e => {
+      const n = p.reactions[e] || 0, on = p.myReactions.includes(e);
+      return `<button type="button" class="board-react${on ? " is-on" : ""}${n ? " has-count" : ""}" data-react="${e}" aria-pressed="${on}">
+        <span class="board-react__emoji">${e}</span>${n ? `<span class="board-react__n">${n}</span>` : ""}</button>`;
+    }).join("");
+    const comments = p.comments.map(c => `
+      <li class="board-comment">
+        ${avatarHTML(c.author, c.anonymous)}
+        <div class="board-comment__body">
+          <div class="board-comment__head">
+            <span class="board-comment__author">${escapeHtml(c.author)}</span>${c.isPostAuthor ? `<span class="board-badge">글쓴이</span>` : ""}${c.mine && c.anonymous ? `<span class="board-badge board-badge--me">나</span>` : ""}
+            <span class="board-time">${timeAgo(c.at)}</span>
+            ${c.canDelete ? `<button type="button" class="board-del" data-del-comment="${escapeHtml(c.id)}">삭제</button>` : ""}
+          </div>
+          <p class="board-comment__text">${escapeHtml(c.text)}</p>
+        </div>
+      </li>`).join("");
+    return `
+      <article class="board-post" data-post="${escapeHtml(p.id)}">
+        <header class="board-post__head">
+          ${avatarHTML(p.author, p.anonymous)}
+          <span class="board-post__author">${escapeHtml(p.author)}${p.mine && p.anonymous ? `<span class="board-badge board-badge--me">나</span>` : ""}</span>
+          <span class="board-time">${timeAgo(p.at)}</span>
+          ${p.canDelete ? `<button type="button" class="board-del" data-del-post>삭제</button>` : ""}
+        </header>
+        <p class="board-post__text">${escapeHtml(p.text)}</p>
+        <div class="board-post__bar">
+          <div class="board-reacts">${reacts}</div>
+          <button type="button" class="board-comment-toggle${open ? " is-open" : ""}" data-toggle-comments aria-expanded="${open}">
+            댓글${p.comments.length ? ` <b>${p.comments.length}</b>` : ""}
+          </button>
+        </div>
+        <div class="board-comments" ${open ? "" : "hidden"}>
+          <ul class="board-comment-list">${comments}</ul>
+          <form class="board-comment-form" data-comment-form autocomplete="off">
+            <textarea rows="1" maxlength="2000" placeholder="댓글 달기"></textarea>
+            <label class="board-comment-anon"><input type="checkbox"> 익명</label>
+            <button type="submit" class="btn btn--accent">등록</button>
+          </form>
+        </div>
+      </article>`;
+  }).join("");
+}
+
+// 글 올리기
+document.getElementById("board-compose").addEventListener("submit", async e => {
+  e.preventDefault();
+  const ta = document.getElementById("board-compose-text"), anon = document.getElementById("board-compose-anon");
+  const btn = document.getElementById("btn-board-post");
+  const text = ta.value.trim();
+  if (!text){ ta.focus(); return; }
+  btn.disabled = true;
+  try {
+    await api("/home", { method: "POST", body: { action: "addPost", text, anonymous: anon.checked } });
+    ta.value = ""; anon.checked = false;
+    await refreshBoard();
+  } catch (err){ showAlertModal(err.message); }
+  finally { btn.disabled = false; }
+});
+async function refreshBoard(){
+  try { homeData = await api("/home"); drawHome(); }
+  catch (err){ showAlertModal(err.message); }
+}
+
+document.getElementById("board-list").addEventListener("click", async e => {
+  const post = e.target.closest("[data-post]"); if (!post) return;
+  const id = post.dataset.post;
+  const p = homeData.posts.find(x => x.id === id); if (!p) return;
+
+  const toggle = e.target.closest("[data-toggle-comments]");
+  if (toggle){
+    const box = post.querySelector(".board-comments");
+    const open = box.hidden;
+    box.hidden = !open;
+    toggle.classList.toggle("is-open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    if (open){ homeOpenComments.add(id); box.querySelector("textarea").focus(); } else homeOpenComments.delete(id);
+    return;
+  }
+
+  const react = e.target.closest("[data-react]");
+  if (react){
+    const emoji = react.dataset.react, on = !p.myReactions.includes(emoji);
+    // 누르자마자 화면부터 바꾸고(서버를 기다리지 않게), 실패하면 되돌린다
+    const apply = turnOn => {
+      p.reactions[emoji] = Math.max(0, (p.reactions[emoji] || 0) + (turnOn ? 1 : -1));
+      p.myReactions = turnOn ? [...p.myReactions, emoji] : p.myReactions.filter(x => x !== emoji);
+      renderBoard();
+    };
+    apply(on);
+    try { await api("/home", { method: "POST", body: { action: "react", postId: id, emoji, on } }); }
+    catch (err){ apply(!on); showAlertModal(err.message); }
+    return;
+  }
+
+  if (e.target.closest("[data-del-post]")){
+    if (!(await showConfirmModal("이 글을 지울까요?\n달린 댓글도 함께 안 보이게 돼요.", "지우기"))) return;
+    try { await api("/home", { method: "POST", body: { action: "deletePost", id } }); homeOpenComments.delete(id); await refreshBoard(); }
+    catch (err){ showAlertModal(err.message); }
+    return;
+  }
+  const delC = e.target.closest("[data-del-comment]");
+  if (delC){
+    if (!(await showConfirmModal("이 댓글을 지울까요?", "지우기"))) return;
+    try { await api("/home", { method: "POST", body: { action: "deleteComment", id: delC.dataset.delComment } }); await refreshBoard(); }
+    catch (err){ showAlertModal(err.message); }
+  }
+});
+
+// 댓글 달기 (Enter = 등록, Shift+Enter = 줄바꿈)
+document.getElementById("board-list").addEventListener("submit", async e => {
+  const form = e.target.closest("[data-comment-form]"); if (!form) return;
+  e.preventDefault();
+  const postId = form.closest("[data-post]").dataset.post;
+  const ta = form.querySelector("textarea"), anon = form.querySelector("input[type=checkbox]"), btn = form.querySelector("button");
+  const text = ta.value.trim();
+  if (!text){ ta.focus(); return; }
+  btn.disabled = true;
+  try {
+    await api("/home", { method: "POST", body: { action: "addComment", postId, text, anonymous: anon.checked } });
+    homeOpenComments.add(postId);
+    await refreshBoard();
+  } catch (err){ showAlertModal(err.message); btn.disabled = false; }
+});
+document.getElementById("board-list").addEventListener("keydown", e => {
+  const ta = e.target.closest(".board-comment-form textarea"); if (!ta) return;
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); ta.form.requestSubmit(); }
+});
+// 댓글 칸은 쓰는 만큼 늘어난다
+document.getElementById("board-list").addEventListener("input", e => {
+  const ta = e.target.closest(".board-comment-form textarea"); if (!ta) return;
+  ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px";
+});
+
+/* ---------- 관리자: 홈 (사진 · 어록) ---------- */
+async function loadAdminHome(){
+  const status = document.getElementById("home-admin-quote-status");
+  status.textContent = "불러오는 중…";
+  try { homeData = await api("/home"); status.textContent = ""; }
+  catch (err){ status.textContent = err.message; return; }
+  renderAdminHome();
+}
+async function renderAdminHome(){
+  const quotes = homeData.quotes || [];
+  document.getElementById("home-admin-quotes").innerHTML = quotes.map(q => `
+    <li class="home-admin__quote">
+      <div><p>${escapeHtml(q.text)}</p>${q.source ? `<small>— ${escapeHtml(q.source)}</small>` : ""}</div>
+      <button type="button" class="btn btn--ghost" data-del-quote="${escapeHtml(q.id)}">삭제</button>
+    </li>`).join("") || `<li class="form-note">아직 등록한 어록이 없어요.</li>`;
+
+  const box = document.getElementById("home-admin-photo");
+  document.getElementById("btn-home-photo-delete").hidden = !homeData.photo;
+  if (!homeData.photo){ box.innerHTML = `<span class="form-note">사진이 없어요.</span>`; return; }
+  await renderHomePhoto(); // 홈 화면의 사진을 받아 두고 같은 주소를 쓴다
+  const url = homePhotoUrls[homeData.photo];
+  box.innerHTML = url ? `<img src="${url}" alt="홈 사진">` : `<span class="form-note">사진을 불러오지 못했어요.</span>`;
+}
+document.getElementById("home-admin-quote-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const ta = document.getElementById("home-admin-quote-text"), src = document.getElementById("home-admin-quote-source");
+  const status = document.getElementById("home-admin-quote-status");
+  if (!ta.value.trim()){ ta.focus(); return; }
+  status.textContent = "저장하는 중…";
+  try {
+    const r = await api("/home", { method: "POST", body: { action: "addQuote", text: ta.value, source: src.value } });
+    homeData.quotes = r.quotes; ta.value = ""; src.value = "";
+    status.textContent = "등록했어요.";
+    renderAdminHome();
+  } catch (err){ status.textContent = err.message; }
+});
+document.getElementById("home-admin-quotes").addEventListener("click", async e => {
+  const b = e.target.closest("[data-del-quote]"); if (!b) return;
+  if (!(await showConfirmModal("이 어록을 지울까요?", "지우기"))) return;
+  const status = document.getElementById("home-admin-quote-status");
+  try {
+    const r = await api("/home", { method: "POST", body: { action: "deleteQuote", id: b.dataset.delQuote } });
+    homeData.quotes = r.quotes; status.textContent = "지웠어요.";
+    renderAdminHome();
+  } catch (err){ status.textContent = err.message; }
+});
+
+// 사진은 화면에서 긴 변 1600px 안팎으로 줄인 JPEG로 보낸다 (휴대폰 원본은 너무 커서)
+function shrinkImage(file, max = 1600){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL("image/jpeg", 0.86));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("사진을 열 수 없어요.")); };
+    img.src = url;
+  });
+}
+document.getElementById("home-admin-file").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  const status = document.getElementById("home-admin-photo-status");
+  status.textContent = "올리는 중…";
+  try {
+    const dataUrl = await shrinkImage(file);
+    const r = await api("/home", { method: "POST", body: { action: "setPhoto", dataUrl } });
+    homeData.photo = r.photo;
+    status.textContent = "사진을 바꿨어요. 홈 화면에 바로 보여요.";
+    renderAdminHome();
+  } catch (err){ status.textContent = err.message; }
+});
+document.getElementById("btn-home-photo-delete").addEventListener("click", async () => {
+  if (!(await showConfirmModal("홈 사진을 지울까요?", "지우기"))) return;
+  const status = document.getElementById("home-admin-photo-status");
+  try {
+    await api("/home", { method: "POST", body: { action: "deletePhoto" } });
+    homeData.photo = null; status.textContent = "사진을 지웠어요.";
+    renderAdminHome();
+  } catch (err){ status.textContent = err.message; }
+});
+
+/* ===========================================================
    관리자
    =========================================================== */
 document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(b => b.classList.remove("is-active"));
     btn.classList.add("is-active");
-    ["members","content","memoplan","memotests","gacha"].forEach(t =>
+    ["members","home","content","memoplan","memotests","gacha"].forEach(t =>
       document.getElementById(`admin-${t}`).hidden = t !== btn.dataset.adminTab);
     if (btn.dataset.adminTab === "content"){ jumpToFirstEmptyChapter(); loadAssignCal("pilsa"); }
     if (btn.dataset.adminTab === "memoplan") loadAssignCal("memo");
+    if (btn.dataset.adminTab === "home") loadAdminHome();
     if (btn.dataset.adminTab === "memotests") loadAdminMemoTests();
     if (btn.dataset.adminTab === "gacha") loadAdminGacha(); // gacha.js
   });
@@ -2495,7 +3082,7 @@ async function jumpToFirstEmptyChapter(){
 async function renderAdmin(){
   contentAutoPicked = false; // 관리자 화면에 다시 들어오면 본문 입력 탭을 열 때 다시 빈 장을 찾는다
   const membersEl = document.getElementById("admin-members");
-  membersEl.innerHTML = `<p class="form-note">불러오는 중…</p>`;
+  membersEl.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
 
   let data;
   try { data = await api("/admin"); }
@@ -2824,4 +3411,4 @@ document.getElementById("btn-content-save").addEventListener("click", async () =
 /* ===========================================================
    시작
    =========================================================== */
-showView(AUTH.token && AUTH.user ? "view-status" : "view-auth");
+showView(AUTH.token && AUTH.user ? "view-home" : "view-auth");

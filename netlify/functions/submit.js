@@ -1,31 +1,29 @@
 const store = require("./_store");
 const { requireUser } = require("./_auth");
-const { getAssignmentForDayIndex, normalizeVerseText } = require("../../public/js/data");
+const { getAssignmentForDayIndex, normalizeVerseText, isPilsaChapter, chapterSequenceIndex } = require("../../public/js/data");
 
 // 채점은 반드시 서버(이 함수)에서만 수행 — 정답 비교 로직을 클라이언트에 두지 않기 위함
 // 원문은 관리자가 Chapters 시트에 입력해둔 내용을 그대로 조회해서 채점한다 (chapters.js 참고)
+// body: { book, chapter, rows } — 성경 목록에서 고른 장 (창세기~유다서 아무 장이나, 날짜와 상관없이 언제든)
+//       (예전 화면의 { dayIndex, rows }도 받는다 — 배정 순서의 몇 번째 장)
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") return { statusCode: 405, body: "Method Not Allowed" };
 
   try {
     const user = requireUser(event); // { name, role, nickname }
-    const { dayIndex, rows } = JSON.parse(event.body || "{}");
+    let { book, chapter, dayIndex, rows } = JSON.parse(event.body || "{}");
     // rows: [{ verse: 1, content: "..." }, ...]
 
-    if (!Number.isInteger(dayIndex) || !Array.isArray(rows)){
+    if (!book && Number.isInteger(dayIndex)){
+      const a = getAssignmentForDayIndex(dayIndex)[0];
+      if (a){ book = a.book; chapter = a.chapter; }
+    }
+    if (!isPilsaChapter(book, chapter) || !Array.isArray(rows)){
       return json(400, { error: "잘못된 요청이에요." });
     }
 
-    const pair = getAssignmentForDayIndex(dayIndex);
-    if (!pair.length) return json(400, { error: "배정된 장이 없어요." });
-
-    const sourceParts = await Promise.all(pair.map(p => store.getChapterVerses(p.book, p.chapter)));
-    const emptyIdx = sourceParts.findIndex(v => v.length === 0);
-    if (emptyIdx !== -1){
-      const p = pair[emptyIdx];
-      return json(400, { error: `아직 관리자가 ${p.book} ${p.chapter}장 본문을 등록하지 않았어요.` });
-    }
-    const source = sourceParts.flat();
+    const source = await store.getChapterVerses(book, chapter);
+    if (!source.length) return json(400, { error: `아직 관리자가 ${book} ${chapter}장 본문을 등록하지 않았어요.` });
 
     // 절 번호까지는 사용자에게 알려주되, 정답 본문 자체는 절대 응답에 담지 않는다
     // (그대로 붙여넣기 하는 식으로 채점을 우회하지 못하게 하기 위함)
@@ -49,8 +47,10 @@ exports.handler = async (event) => {
       return json(200, { ok: false, message });
     }
 
-    // Submissions 시트에 완료 기록 append (사용자명 | dayIndex | 제출시각)
-    await store.addSubmission({ name: user.name, dayIndex, at: new Date().toISOString() });
+    // Submissions 시트에 완료 기록 append (사용자명 | dayIndex | 제출시각 | 책 | 장)
+    // 배정 순서에 있는 장이면 dayIndex도 함께 적어 둔다 (예전 기록과 같은 장으로 묶이게)
+    const idx = chapterSequenceIndex(book, chapter);
+    await store.addSubmission({ name: user.name, dayIndex: idx === -1 ? null : idx, book, chapter, at: new Date().toISOString() });
 
     return json(200, { ok: true, message: "제출 완료" });
   } catch (err) {

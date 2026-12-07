@@ -1,37 +1,31 @@
 const store = require("./_store");
 const { requireUser } = require("./_auth");
-const { CHAPTER_SEQUENCE } = require("../../public/js/data");
+const { getAssignmentForDayIndex } = require("../../public/js/data");
 
-// 전체 참여자 현황 조회 (이름, 별명, 배정 시작일, 요일별 완료여부)
-// 진행률/주간 계산은 클라이언트(data.js)가 이 원본 데이터를 가지고 동일한 로직으로 처리한다.
+// 내 필사 현황 — 성경 목록 화면에서 책마다 "창세기 3 / 50장", 장 상자마다 완료 표시를 하는 데 쓴다.
+// done: 내가 필사를 마친 장 ["창세기|1", …] (예전 기록은 dayIndex로 어떤 장인지 찾는다)
+// startDate / pilsaOverrides: 이번 주 배정 장을 계산하는 데 쓴다 (data.js dateToDayIndices)
 exports.handler = async (event) => {
   if (event.httpMethod !== "GET") return { statusCode: 405, body: "Method Not Allowed" };
 
   try {
-    requireUser(event); // 로그인한 회원만 조회 가능
-    const [users, submissionRows, config] = await Promise.all([
-      store.getUsers(),
-      store.getSubmissions(),
-      store.getConfig(),
-    ]);
+    const me = requireUser(event);
+    const [submissionRows, config] = await Promise.all([store.getSubmissions(), store.getConfig()]);
 
-    const approvedUsers = users
-      .filter(u => u.status === "approved")
-      .map(u => ({ name: u.name, nickname: u.nickname || "" }));
-
-    // { [사용자명]: { [dayIndex]: true } } 형태로 매핑
-    const submissions = {};
-    submissionRows.forEach(({ name, dayIndex }) => {
-      submissions[name] = submissions[name] || {};
-      submissions[name][dayIndex] = true;
+    const done = new Set();
+    submissionRows.forEach(s => {
+      if (s.name !== me.name) return;
+      let { book, chapter } = s;
+      if (!book && Number.isInteger(s.dayIndex)){
+        const a = getAssignmentForDayIndex(s.dayIndex)[0];
+        if (a){ book = a.book; chapter = a.chapter; }
+      }
+      if (book && chapter) done.add(`${book}|${chapter}`);
     });
 
     return json(200, {
-      users: approvedUsers,
-      submissions,
+      done: [...done],
       startDate: config.start_date || "",
-      totalChapters: CHAPTER_SEQUENCE.length,
-      openUntil: config.open_until || "",
       pilsaOverrides: config.pilsa_overrides || {},
     });
   } catch (err) {

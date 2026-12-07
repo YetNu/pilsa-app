@@ -159,10 +159,49 @@ const REVELATION = {
 };
 const REVELATION_TOTAL_VERSES = REVELATION.verses.reduce((a, b) => a + b, 0);
 
-/* 관리자가 본문을 입력할 수 있는 책 목록 (필사용 서신서 + 암기용 계시록) */
-/* 관리자 본문 입력의 책 목록 — 신약 성경 순서 (마태복음 → … → 사도행전 → 로마서 → … → 유다서 → 요한계시록(암기용)).
-   배정 순서(PILSA_BOOKS: 서신서 먼저, 유다서 다음 마태복음)와는 별개로, 고르기 쉽게 성경 순서로 보여준다 */
-const CONTENT_BOOKS = [...MORE_NT_BOOKS, ...EPISTLES, { book: REVELATION.book, chapters: REVELATION.verses.length }]; // 요한계시록(암기 본문)은 맨 끝에
+/* ===========================================================
+   성경 66권 (개역한글 기준 장 수) — 성경 목록 화면과 관리자 본문 입력에 쓴다.
+   66권 모두 아무 장이나 골라 필사할 수 있다 (요한계시록도 필사 — 계시록 암기는 성경 목록 맨 아래에 따로).
+   (날짜별 배정 순서는 위의 PILSA_BOOKS 그대로 — 이 목록과는 별개)
+   =========================================================== */
+const OLD_TESTAMENT = [
+  ["창세기", 50], ["출애굽기", 40], ["레위기", 27], ["민수기", 36], ["신명기", 34],
+  ["여호수아", 24], ["사사기", 21], ["룻기", 4], ["사무엘상", 31], ["사무엘하", 24],
+  ["열왕기상", 22], ["열왕기하", 25], ["역대상", 29], ["역대하", 36], ["에스라", 10],
+  ["느헤미야", 13], ["에스더", 10], ["욥기", 42], ["시편", 150], ["잠언", 31],
+  ["전도서", 12], ["아가", 8], ["이사야", 66], ["예레미야", 52], ["예레미야애가", 5],
+  ["에스겔", 48], ["다니엘", 12], ["호세아", 14], ["요엘", 3], ["아모스", 9],
+  ["오바댜", 1], ["요나", 4], ["미가", 7], ["나훔", 3], ["하박국", 3],
+  ["스바냐", 3], ["학개", 2], ["스가랴", 14], ["말라기", 4],
+].map(([book, chapters]) => ({ book, chapters }));
+const BIBLE_BOOKS = [...OLD_TESTAMENT, ...MORE_NT_BOOKS, ...EPISTLES, { book: REVELATION.book, chapters: REVELATION.verses.length }];
+/* 필사할 수 있는 책 (66권 전부) */
+const PILSA_FREE_BOOKS = BIBLE_BOOKS;
+function isPilsaChapter(book, chapter){
+  const b = PILSA_FREE_BOOKS.find(x => x.book === book);
+  return !!b && Number.isInteger(chapter) && chapter >= 1 && chapter <= b.chapters;
+}
+/* (책, 장)이 날짜별 배정 순서에서 몇 번째 장인지 (배정에 없는 장이면 -1) */
+function chapterSequenceIndex(book, chapter){
+  return CHAPTER_SEQUENCE.findIndex(a => a.book === book && a.chapter === chapter);
+}
+
+/* 홈 성경책 옆면 책갈피에 쓰는 약칭 (개역 성경 관례) */
+const BOOK_ABBR = {
+  창세기:"창", 출애굽기:"출", 레위기:"레", 민수기:"민", 신명기:"신", 여호수아:"수", 사사기:"삿", 룻기:"룻",
+  사무엘상:"삼상", 사무엘하:"삼하", 열왕기상:"왕상", 열왕기하:"왕하", 역대상:"대상", 역대하:"대하", 에스라:"스",
+  느헤미야:"느", 에스더:"에", 욥기:"욥", 시편:"시", 잠언:"잠", 전도서:"전", 아가:"아", 이사야:"사", 예레미야:"렘",
+  예레미야애가:"애", 에스겔:"겔", 다니엘:"단", 호세아:"호", 요엘:"욜", 아모스:"암", 오바댜:"옵", 요나:"욘", 미가:"미",
+  나훔:"나", 하박국:"합", 스바냐:"습", 학개:"학", 스가랴:"슥", 말라기:"말",
+  마태복음:"마", 마가복음:"막", 누가복음:"눅", 요한복음:"요", 사도행전:"행", 로마서:"롬", 고린도전서:"고전",
+  고린도후서:"고후", 갈라디아서:"갈", 에베소서:"엡", 빌립보서:"빌", 골로새서:"골", 데살로니가전서:"살전",
+  데살로니가후서:"살후", 디모데전서:"딤전", 디모데후서:"딤후", 디도서:"딛", 빌레몬서:"몬", 히브리서:"히",
+  야고보서:"약", 베드로전서:"벧전", 베드로후서:"벧후", 요한1서:"요일", 요한2서:"요이", 요한3서:"요삼", 유다서:"유",
+  요한계시록:"계",
+};
+
+/* 관리자 본문 입력의 책 목록 — 성경 순서 그대로 (창세기 → … → 요한계시록(암기용)) */
+const CONTENT_BOOKS = BIBLE_BOOKS;
 
 function isValidRevelationVerse(chapter, verse){
   return Number.isInteger(chapter) && Number.isInteger(verse)
@@ -267,6 +306,7 @@ if (typeof module !== "undefined" && module.exports) {
     PILSA_WEEKDAY_ONLY_FROM, dateToDayIndex, dateToDayIndices, dayIndexToDate, countAssignedBefore,
     setPilsaOverrides, setMemoOverrides, getMemoVersesForDate,
     REVELATION, REVELATION_TOTAL_VERSES, CONTENT_BOOKS, isValidRevelationVerse,
+    BIBLE_BOOKS, PILSA_FREE_BOOKS, isPilsaChapter, chapterSequenceIndex,
     REVELATION_SEQUENCE, MEMO_DEFAULT_START_CHAPTER, MEMO_DAILY_FROM, getMemoVerseForDate,
     toISODate, addDays, normalizeVerseText,
   };

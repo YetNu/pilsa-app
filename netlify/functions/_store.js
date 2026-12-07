@@ -4,7 +4,13 @@
 // 각 탭 1행은 항상 헤더로 취급하고 2행부터 데이터를 읽고 쓴다 (헤더 그대로 입력).
 // ※ 시트의 탭 이름은 한글이다 — 아래 영어 이름과의 짝은 TAB_KO 참고 (Users=회원, Submissions=필사제출 …):
 //   Users:       이름 | 비밀번호해시 | 별명 | 상태 | 역할
-//   Submissions: 이름 | dayIndex | 제출시각
+//   Submissions: 이름 | dayIndex | 제출시각 | 책 | 장   (책·장은 성경 목록에서 아무 장이나 필사하게 된 뒤부터 —
+//                예전 기록은 dayIndex로 배정 순서의 몇 번째 장인지 알 수 있다. 배정에 없는 장(창세기 등)은 dayIndex가 빈칸)
+//   Quotes:      번호 | 내용 | 출처              (홈 화면에 무작위로 하나씩 뜨는 어록 — 관리자가 등록)
+//   Posts:       번호 | 이름 | 익명 | 내용 | 시각  (홈 게시판 글 — 익명이면 "1", 이름은 시트에만 남고 화면에는 "익명")
+//   Comments:    번호 | 글번호 | 이름 | 익명 | 내용 | 시각
+//   Reactions:   글번호 | 이름 | 표현 | 켬 | 시각  (감정표현 누르기/취소를 기록으로만 쌓는다 — 같은 사람·글·표현은 맨 마지막 기록이 지금 상태)
+//   ※ 홈 사진은 시트가 아니라 Netlify Blobs(home 저장소의 photo)에 둔다
 //   Config:      key | value   (start_date, open_until, memo_start_date, memo_start_chapter, memo_strict,
 //                                memo_review_on, memo_reviewer, pilsa_overrides, memo_overrides)
 //                pilsa_overrides / memo_overrides: 날짜별 배정 개수를 바꾼 것 {"YYYY-MM-DD": 개수} (JSON, 관리자 배정 달력)
@@ -29,6 +35,7 @@ const TAB_KO = {
   Users: "회원", Submissions: "필사제출", Config: "설정", Chapters: "본문",
   Memorize: "암기체크", MemoTests: "암기시험", MemoPractice: "암기테스트",
   GachaSets: "뽑기종류", GachaItems: "뽑기항목", GachaTokens: "뽑기기회", GachaLog: "뽑기기록",
+  Quotes: "어록", Posts: "게시글", Comments: "댓글", Reactions: "감정표현",
 };
 const tabTitle = key => TAB_KO[key] || key;
 // 시트 범위 문자열 — 한글 탭 이름은 작은따옴표로 감싼다 (예: '회원'!A2:E)
@@ -72,7 +79,7 @@ async function client(){
 const SHORT_TTL_MS = 20 * 1000;   // 회원 목록/제출 기록: 자주 바뀌니 짧게
 const CONTENT_TTL_MS = 2 * 60 * 1000; // 필사 원문: 관리자만 가끔 바꾸니 좀 더 길게
 
-const cache = { users: null, submissions: null, chapters: null, memoChecks: null }; // 각각 { at, data }
+const cache = { users: null, submissions: null, chapters: null, memoChecks: null, board: null }; // 각각 { at, data }
 
 function cacheGet(key, ttl){
   const c = cache[key];
@@ -188,15 +195,26 @@ async function getSubmissions(){
   const cached = cacheGet("submissions", SHORT_TTL_MS);
   if (cached) return cached;
   const sheets = await client();
-  const res = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: rng("Submissions", "A2:C") });
-  const data = (res.data.values || []).map(r => ({ name: r[0], dayIndex: Number(r[1]), at: r[2] }));
+  const res = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: rng("Submissions", "A2:E") });
+  const data = (res.data.values || []).map(r => ({
+    name: r[0], dayIndex: r[1] === "" || r[1] == null ? null : Number(r[1]), at: r[2],
+    book: r[3] || "", chapter: r[4] ? Number(r[4]) : 0,
+  }));
   cacheSet("submissions", data);
   return data;
 }
 
+let subHeaderDone = false;
 async function addSubmission(sub){
   const sheets = await client();
-  await appendRows(sheets, "Submissions", [[sub.name, sub.dayIndex, sub.at]]);
+  await appendRows(sheets, "Submissions", [[sub.name, sub.dayIndex == null ? "" : sub.dayIndex, sub.at, sub.book || "", sub.chapter || ""]]);
+  // 예전 시트에는 책·장 머리글이 없다 — 컨테이너마다 처음 한 번만 붙여 둔다
+  if (!subHeaderDone){
+    subHeaderDone = true;
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SHEET_ID, range: rng("Submissions", "D1:E1"), valueInputOption: "RAW", requestBody: { values: [["책", "장"]] },
+    }).catch(() => { subHeaderDone = false; });
+  }
   cacheClear("submissions");
 }
 
@@ -335,6 +353,10 @@ const MEMO_SHEETS = {
   GachaItems: ["종류", "항목", "뽑기번호"],
   GachaTokens: ["이름", "남은 횟수", "뽑기번호"],
   GachaLog: ["이름", "시각", "항목", "종류", "뽑기 이름", "사용"],
+  Quotes: ["번호", "내용", "출처"],
+  Posts: ["번호", "이름", "익명", "내용", "시각"],
+  Comments: ["번호", "글번호", "이름", "익명", "내용", "시각"],
+  Reactions: ["글번호", "이름", "표현", "켬", "시각"],
 };
 
 function isMissingSheetError(err){
@@ -671,6 +693,89 @@ async function deleteGachaLog(name, at){
   return true;
 }
 
+
+/* ---------- 홈: 어록 · 게시판 ---------- */
+// 탭은 처음 쓸 때 자동으로 만든다 (읽을 때 없으면 빈 것으로 본다)
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+async function getQuotes(){
+  const sheets = await client();
+  return (await readMemoRows(sheets, rng("Quotes", "A2:C")))
+    .filter(r => r[0] && r[1])
+    .map(r => ({ id: String(r[0]), text: String(r[1]), source: String(r[2] || "") }));
+}
+async function addQuote(text, source){
+  const sheets = await client();
+  const id = newId();
+  await appendRows(sheets, "Quotes", [[id, text, source || ""]]);
+  return id;
+}
+// 번호(A열)로 줄을 찾아 지운다
+async function deleteRowById(key, lastCol, id, col = 0){
+  const sheets = await client();
+  const rows = await readMemoRows(sheets, rng(key, `A2:${lastCol}`));
+  const idx = rows.findIndex(r => String(r[col]) === String(id));
+  if (idx === -1) return null;
+  await deleteDataRow(sheets, key, idx);
+  return rows[idx];
+}
+const deleteQuote = id => deleteRowById("Quotes", "C", id);
+
+// 게시판은 여러 사람이 자주 읽으니 아주 짧게만 캐시한다 (쓰면 바로 비운다)
+const BOARD_TTL_MS = 8 * 1000;
+async function getBoard(){
+  const cached = cacheGet("board", BOARD_TTL_MS);
+  if (cached) return cached;
+  const sheets = await client();
+  const [p, c, r] = await Promise.all([
+    readMemoRows(sheets, rng("Posts", "A2:E")),
+    readMemoRows(sheets, rng("Comments", "A2:F")),
+    readMemoRows(sheets, rng("Reactions", "A2:E")),
+  ]);
+  const posts = p.filter(x => x[0]).map(x => ({ id: String(x[0]), name: x[1] || "", anonymous: x[2] === "1", text: x[3] || "", at: x[4] || "" }));
+  const comments = c.filter(x => x[0]).map(x => ({ id: String(x[0]), postId: String(x[1]), name: x[2] || "", anonymous: x[3] === "1", text: x[4] || "", at: x[5] || "" }));
+  // 같은 (글, 사람, 표현)은 맨 마지막 기록이 지금 상태
+  const state = new Map();
+  r.filter(x => x[0]).forEach(x => state.set(`${x[0]}\u0000${x[1]}\u0000${x[2]}`, { postId: String(x[0]), name: x[1], emoji: x[2], on: x[3] === "1" }));
+  const reactions = [...state.values()].filter(x => x.on);
+  const data = { posts, comments, reactions };
+  cacheSet("board", data);
+  return data;
+}
+async function addPost({ name, anonymous, text }){
+  const sheets = await client();
+  const id = newId();
+  await appendRows(sheets, "Posts", [[id, name, anonymous ? "1" : "", text, new Date().toISOString()]]);
+  cacheClear("board");
+  return id;
+}
+async function deletePost(id){
+  const row = await deleteRowById("Posts", "E", id);
+  cacheClear("board");
+  return row && { id: String(row[0]), name: row[1] };
+}
+async function getPostOwner(id){
+  const { posts } = await getBoard();
+  return posts.find(p => p.id === String(id)) || null;
+}
+async function addComment({ postId, name, anonymous, text }){
+  const sheets = await client();
+  const id = newId();
+  await appendRows(sheets, "Comments", [[id, String(postId), name, anonymous ? "1" : "", text, new Date().toISOString()]]);
+  cacheClear("board");
+  return id;
+}
+async function deleteComment(id){
+  const row = await deleteRowById("Comments", "F", id);
+  cacheClear("board");
+  return row && { id: String(row[0]), name: row[2] };
+}
+async function setReaction({ postId, name, emoji, on }){
+  const sheets = await client();
+  await appendRows(sheets, "Reactions", [[String(postId), name, emoji, on ? "1" : "0", new Date().toISOString()]]);
+  cacheClear("board");
+}
+
 module.exports = {
   getUsers, addUser, updateUser, removeUser, reorderUsers,
   getSubmissions, addSubmission,
@@ -680,4 +785,6 @@ module.exports = {
   getMemoTests, addMemoTest, markMemoTestSent, markMemoTestsSeen, deleteMemoTest,
   getGachaSets, saveGachaSets, addGachaSet, deleteGachaSet,
   getGachaItems, setGachaItems, getGachaTokens, setGachaTokens, addGachaLog, getGachaLog, deleteGachaLog, setGachaLogUsed,
+  getQuotes, addQuote, deleteQuote,
+  getBoard, addPost, deletePost, getPostOwner, addComment, deleteComment, setReaction,
 };

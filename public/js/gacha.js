@@ -32,6 +32,9 @@ function renderGachaState(){
   const total = sets.reduce((n, x) => n + x.tokens, 0);
   $("gacha-chip-count").textContent = total;
   $("btn-gacha").hidden = total < 1;
+  // 홈 성경책의 뽑기 책갈피에도 남은 기회 표시
+  const badge = $("bk-gacha-badge");
+  if (badge){ badge.textContent = total; badge.hidden = total < 1; }
   const s = curSetObj();
   tokens = s ? s.tokens : 0;
   $("gacha-left").textContent = tokens;

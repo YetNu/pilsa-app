@@ -15,7 +15,7 @@
 </head>
 <body>
 
-  <!-- ============ 상단 바 (로그인 후에만 표시) ============ -->
+  <!-- ============ 상단 바 — 이제 쓰지 않는다 (모든 이동은 홈 성경책의 책갈피로). 스크립트가 참조하는 단추들이 있어 숨긴 채 둔다 ============ -->
   <header class="topbar" id="topbar" hidden>
     <div class="topbar__left">
       <!-- 왼쪽 위 목록 단추 — 누르면 화면 목록이 펼쳐진다 -->
@@ -24,9 +24,8 @@
       </button>
       <span class="topbar__here" id="topbar-here"></span>
       <nav class="topbar__menu" id="topbar-menu" hidden>
-        <button class="topbar__btn" id="btn-status">현황</button>
-        <button class="topbar__btn" id="btn-mypilsa">필사</button>
-        <button class="topbar__btn" id="btn-memo">계시록 암기</button>
+        <button class="topbar__btn" id="btn-home">홈</button>
+        <button class="topbar__btn" id="btn-bible">성경</button>
         <button class="topbar__btn" id="btn-gacha-view">뽑기</button>
         <button type="button" class="topbar__btn topbar__theme" id="btn-theme" aria-pressed="false">다크 모드</button>
       </nav>
@@ -62,424 +61,502 @@
       </div>
     </section>
 
-    <!-- ============ 현황 (로그인 기본 화면) ============ -->
-    <section class="view" id="view-status" hidden>
-
-      <div class="tabs">
-        <button class="tabs__btn is-active" data-status-tab="pilsa">필사</button>
-        <button class="tabs__btn" data-status-tab="memo">암기</button>
-      </div>
-
-      <div id="status-pilsa">
-        <div class="week-box" id="status-week-box">
-          <div class="week-box__nav">
-            <button id="status-week-prev" class="week-arrow" aria-label="이전 주">‹</button>
-            <span id="status-week-range" class="week-range">이번 주</span>
-            <button id="status-week-next" class="week-arrow" aria-label="다음 주">›</button>
-          </div>
-          <table class="week-table" id="status-week-table">
-            <tbody>
-              <tr class="row-day"><th>요일</th></tr>
-              <tr class="row-rate"><th>달성률</th></tr>
-            </tbody>
-          </table>
-          <p class="status-week-avg" id="status-week-avg"></p>
-        </div>
-
-        <div class="status-list" id="status-list">
-          <!-- JS로 참여자 카드가 채워짐 -->
-        </div>
-      </div>
-
-      <div id="status-memo" hidden>
-        <div class="week-box">
-          <div class="week-box__nav">
-            <button id="memo-status-week-prev" class="week-arrow" aria-label="이전 주">‹</button>
-            <span id="memo-status-week-range" class="week-range">이번 주</span>
-            <button id="memo-status-week-next" class="week-arrow" aria-label="다음 주">›</button>
-          </div>
-          <table class="week-table" id="memo-status-week-table"><tbody></tbody></table>
-          <p class="status-week-avg" id="memo-status-week-avg"></p>
-        </div>
-
-        <div class="status-list" id="memo-status-list">
-          <!-- JS로 참여자 카드가 채워짐 -->
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ 내 필사 ============ -->
-    <section class="view" id="view-mypilsa" hidden>
-
-      <div class="week-box" id="week-box">
-        <div class="week-box__nav">
-          <button id="week-prev" class="week-arrow" aria-label="이전 주">‹</button>
-          <span id="week-range" class="week-range">이번 주</span>
-          <button id="week-next" class="week-arrow" aria-label="다음 주">›</button>
-        </div>
-
-        <div class="week-warning" id="week-warning" hidden>
-          ⚠ 아직 완료하지 않은 장이 있어요.
-          <button id="btn-jump-oldest" class="link-btn">이전 필사 바로가기</button>
-        </div>
-
-        <table class="week-table" id="week-table">
-          <tbody>
-            <tr class="row-day"><th>요일</th></tr>
-            <tr class="row-chapter"><th>필사</th></tr>
-            <tr class="row-done"><th>완료</th></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- 장 클릭 시 펼쳐지는 필사 패널 -->
-      <div class="pilsa-panel" id="pilsa-panel" hidden>
-        <!-- 화면을 내려도 장 제목과 원문이 함께 위쪽에 붙어 있는 영역 -->
-        <div class="pilsa-panel__sticky">
-          <h3 id="pilsa-panel__title"></h3>
-
-          <div class="pilsa-panel__textbox">
-            <div class="pilsa-panel__text" id="pilsa-panel__text">
-              <!-- 원문 (읽기 전용, 스크롤) -->
+    <!-- ============ 홈 (로그인 기본 화면) ============ -->
+    <section class="view" id="view-home" hidden>
+      <!-- 성경책 — 닫힌 표지 정면에 홈 사진·어록, 옆면에 큰 책갈피(구약 · 신약 · 암기 · 나눔 · 뽑기 · 설정).
+           책갈피를 누르면 표지가 넘어가며 펼쳐진다: 왼쪽 쪽 = 목차(그 묶음의 책), 오른쪽 쪽 = 고른 책의 장.
+           폰은 한 쪽만 — 목차를 먼저 보여 주고, 책을 고르면 장 쪽으로 넘어간다 -->
+      <div class="bk" id="bk">
+        <div class="bk__body" id="bk-body">
+          <span class="bk__ribbon" aria-hidden="true"></span>
+          <!-- 뒤표지 가죽 — 늘 책 밑에 깔려 있다 (펼치면 오른쪽 쪽을 받친다) -->
+          <span class="bk__case bk__case--r" aria-hidden="true"></span>
+          <!-- 오른쪽 쪽 -->
+          <div class="bk__page" id="bk-page" aria-hidden="true">
+            <!-- 폰에서만: 목차 (넓은 화면에서는 왼쪽 쪽에 같은 목차가 있다) -->
+            <div class="bk__pane bk__pane--toc" id="bk-toc-phone"></div>
+            <!-- 장 -->
+            <div class="bk__pane bk__pane--ch">
+              <div class="bk__page-head">
+                <button type="button" class="bk__back-toc" id="btn-bk-toc" aria-label="목차로">‹ 목차</button>
+                <h3 class="bk__page-title" id="bk-title"></h3>
+                <span class="bk__page-count" id="bk-count"></span>
+                <button type="button" class="bk__close" id="btn-bk-close" aria-label="책 덮기" title="책 덮기">✕</button>
+              </div>
+              <div class="bk__chapters" id="bk-chapters"></div>
+              <!-- 나눔 책갈피 — 넓은 화면은 글쓰기 칸이 왼쪽 쪽으로 옮겨 간다 (renderBookPages) -->
+              <div class="bk__board" id="bk-board" hidden>
+                <form class="board-compose" id="board-compose" autocomplete="off">
+                  <textarea id="board-compose-text" rows="3" maxlength="2000" placeholder="함께 나누고 싶은 이야기를 적어 주세요"></textarea>
+                  <div class="board-compose__foot">
+                    <label class="memo-keep-test board-anon">
+                      <input type="checkbox" id="board-compose-anon">
+                      <span class="memo-keep-test__switch" aria-hidden="true"></span>
+                      <span>익명</span>
+                    </label>
+                    <button type="submit" class="btn btn--accent" id="btn-board-post">올리기</button>
+                  </div>
+                </form>
+                <div class="board-list" id="board-list"></div>
+              </div>
+              <!-- 설정 책갈피 (JS로 채움) -->
+              <div class="bk__settings" id="bk-settings" hidden></div>
             </div>
           </div>
-        </div>
 
-        <div class="pilsa-panel__typing" id="typing-area">
-          <div class="verse-input-list" id="typing-area-list">
-            <!-- 절마다 하나씩 입력칸이 JS로 채워짐 -->
-          </div>
-        </div>
-
-        <p class="typing-hint">직접 타이핑만 가능해요 (복사·붙여넣기 불가). 절마다 이어서 입력하고, Enter를 누르면 다음 절로 넘어가요. 원문과 다른 단어는 주황색 글씨로 표시돼요.</p>
-
-        <div class="pilsa-panel__actions">
-          <button class="btn btn--ghost" id="btn-cancel">닫기</button>
-          <button class="btn btn--primary" id="btn-submit">제출하기</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ============ 계시록 암기 ============ -->
-    <section class="view" id="view-memo" hidden>
-
-      <!-- 1단계: 이번 주 암기 절 + 1~22장 박스 -->
-      <div id="memo-home">
-        <div class="week-box">
-          <div class="week-box__nav">
-            <button id="memo-week-prev" class="week-arrow" aria-label="이전 주">‹</button>
-            <span id="memo-week-range" class="week-range">이번 주</span>
-            <button id="memo-week-next" class="week-arrow" aria-label="다음 주">›</button>
-          </div>
-          <table class="week-table" id="memo-week-table"><tbody></tbody></table>
-          <p class="status-week-avg" id="memo-week-pct"></p>
-        </div>
-
-        <div class="memo-total-row">
-          <p class="memo-total" id="memo-total"></p>
-          <!-- 암기 테스트 — 장 박스와 같은 모양의 작은 박스 -->
-          <button type="button" class="memo-chapter-box memo-test-box" id="btn-memo-range" title="암기 테스트">
-            <svg class="memo-test-box__icon" viewBox="0 0 48 48" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="9" y="6" width="24" height="32" rx="3" fill="var(--card)"/>
-              <path d="M14 14h11M14 20h8M14 26h10"/>
-              <path class="memo-test-box__check" d="M15.5 32l2.5 2.5 5-5"/>
-              <g class="memo-test-box__pencil">
-                <path d="M36 12l5 5-14 14-6 1 1-6z" fill="var(--card)"/>
-                <path d="M33 15l5 5"/>
-              </g>
-            </svg>
-            <span class="memo-test-box__label" id="btn-memo-range-label">암기 테스트</span>
-          </button>
-          <!-- 내 결과 — 테스트 결과는 늘, 시험 결과는 낸 시험이 하나라도 있을 때 -->
-          <button type="button" class="memo-chapter-box memo-test-box" id="btn-memo-review" title="시험 결과" hidden>
-            <svg class="memo-test-box__icon" viewBox="0 0 48 48" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="8" y="6" width="28" height="36" rx="3" fill="var(--card)"/>
-              <path d="M14 16l3 3 6-6M14 30l7 7M21 30l-7 7M27 16h5M27 33h5"/>
-            </svg>
-            <span class="memo-test-box__label" id="btn-memo-review-label">시험 결과</span>
-          </button>
-        </div>
-        <div class="memo-grid" id="memo-chapter-grid">
-          <!-- JS로 1~22장 박스가 채워짐 -->
-        </div>
-      </div>
-
-      <!-- 2단계: 한 장의 절 목록 (체크박스 + 절) -->
-      <div id="memo-chapter" hidden>
-        <div class="memo-head">
-          <button class="btn btn--ghost btn-back" id="btn-memo-back-home">‹ 전체 장</button>
-          <h3 id="memo-chapter-title"></h3>
-          <span class="memo-head__count" id="memo-chapter-count"></span>
-          <button type="button" class="btn btn--ghost memo-keys-btn" id="btn-memo-keys" title="단축키 보기" aria-label="단축키 보기">⌨ 단축키</button>
-        </div>
-        <div class="memo-verse-list" id="memo-verse-list"></div>
-      </div>
-
-      <!-- 3단계: 한 절 보기 / 가리고 테스트 -->
-      <div id="memo-verse" hidden>
-        <div class="memo-head">
-          <button class="btn btn--ghost btn-back" id="btn-memo-back-chapter">‹ 절 목록</button>
-          <h3 id="memo-verse-title"></h3>
-          <!-- 제목 줄 오른쪽: (넘길 때 바로 테스트 켜기/끄기) + 앞뒤 절 이동 -->
-          <div class="memo-head__right">
-            <label class="memo-keep-test" title="테스트 중에 앞·뒤 절로 넘기면 본문을 보여주지 않고 바로 테스트로 시작해요">
-              <input type="checkbox" id="memo-keep-test">
-              <span class="memo-keep-test__switch" aria-hidden="true"></span>
-              <span>바로 테스트</span>
-            </label>
-            <div class="memo-verse-nav">
-              <button type="button" class="btn btn--ghost" id="btn-memo-prev">‹</button>
-              <button type="button" class="btn btn--ghost" id="btn-memo-next">›</button>
+          <!-- 표지 (앞면 = 사진·어록, 뒷면 = 펼친 왼쪽 쪽: 목차) -->
+          <div class="bk__cover" id="bk-cover">
+            <!-- 앞표지 안쪽 가죽 — 표지와 함께 넘어가 왼쪽 쪽을 받친다 -->
+            <span class="bk__case bk__case--l" aria-hidden="true"></span>
+            <div class="bk__front">
+              <span class="bk__emblem" aria-hidden="true"></span>
+              <figure class="bk__photo" id="home-hero">
+                <img id="home-photo" alt="" hidden>
+              </figure>
+              <blockquote class="bk__quote" id="home-quote" hidden>
+                <p class="bk__quote-text" id="home-quote-text"></p>
+                <footer class="bk__quote-foot">
+                  <cite id="home-quote-source"></cite>
+                  <button type="button" class="bk__quote-next" id="btn-quote-next" aria-label="다른 어록 보기" title="다른 어록 보기">↻</button>
+                </footer>
+              </blockquote>
             </div>
+            <div class="bk__back" id="bk-toc"></div>
           </div>
         </div>
 
-        <div class="pilsa-panel">
-          <div class="memo-verse-text" id="memo-verse-text"></div>
+        <!-- 크게 펼친 한 쪽 — 필사·암기는 성경책이 이 한 쪽으로 다가가 크게 보이며 그 안에서 한다 (showView가 .is-reading을 붙임) -->
+        <div class="bk__reader" id="bk-reader">
+          <!-- 금빛 테두리·넝쿨 — 내용과 따로 두어 스크롤해도 쪽 가장자리에 그대로 -->
+          <div class="bk__reader-frame" aria-hidden="true"></div>
+          <div class="bk__reader-page" id="bk-reader-page">
+          <!-- 스크롤은 테두리 안쪽에서만 (내용이 금빛 테두리 밖으로 나가 보이지 않게) -->
+          <div class="bk__reader-scroll" id="bk-reader-scroll">
+          <!-- ============ 성경 (창세기 ~ 요한계시록) ============ -->
+          <section class="view" id="view-bible" hidden>
 
-          <!-- 이 절 듣기 (본문을 보고 있을 때만 — 테스트 중에는 감춘다) -->
-          <div id="memo-verse-audio" hidden></div>
+            <!-- 1단계: 66권 목록 (책마다 몇 장 했는지) + 이번 주 배정 -->
+            <div id="bible-home">
+              <div class="week-box bible-week" id="bible-week" hidden>
+                <div class="bible-week__head">
+                  <span class="bible-week__title">이번 주 필사</span>
+                  <span class="bible-week__range" id="bible-week-range"></span>
+                  <span class="bible-week__count" id="bible-week-count"></span>
+                </div>
+                <div class="bible-week__chips" id="bible-week-chips"></div>
+              </div>
+              <p class="memo-total" id="bible-total"></p>
+              <div class="bible-list" id="bible-list"></div>
+            </div>
 
-          <div id="memo-test" hidden>
-            <textarea id="memo-test-input" class="typing-textarea" rows="4"
-              spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
-          </div>
+            <!-- 2단계: 한 권의 장 상자 -->
+            <div id="bible-book" hidden>
+              <div class="memo-head">
+                <button class="btn btn--ghost btn-back" id="btn-bible-back-home">‹ 목차</button>
+                <h3 id="bible-book-title"></h3>
+                <span class="memo-head__count" id="bible-book-count"></span>
+              </div>
+              <div class="memo-grid bible-grid" id="bible-chapter-grid"></div>
+            </div>
 
-          <div id="memo-result" hidden></div>
+            <!-- 3단계: 한 장 필사 -->
+            <div id="bible-chapter" hidden>
+              <div class="memo-head">
+                <button class="btn btn--ghost btn-back" id="btn-bible-back-book">‹ 장 목록</button>
+                <div class="memo-head__right">
+                  <div class="memo-verse-nav">
+                    <button type="button" class="btn btn--ghost" id="btn-bible-prev" aria-label="이전 장">‹</button>
+                    <button type="button" class="btn btn--ghost" id="btn-bible-next" aria-label="다음 장">›</button>
+                  </div>
+                </div>
+              </div>
 
-          <div class="pilsa-panel__actions memo-actions">
-            <label class="memo-done">
-              <input type="checkbox" id="memo-verse-check"> 암기 완료
-            </label>
-            <!-- 이 절 듣기 버튼 자리 (audio.js가 넣는다 — 배속·반복은 본문 아래 막대에) -->
-            <span class="memo-actions__play" id="memo-verse-play-slot"></span>
-            <span class="memo-actions__spacer"></span>
-            <!-- 본문을 가리고 외운 대로 써 보는 테스트 시작 (오른쪽 끝) -->
-            <button class="btn btn--primary" id="btn-memo-hide" hidden>테스트</button>
-            <!-- 테스트 중에는 같은 자리에 "본문 보기" (테스트 ↔ 본문 보기를 같은 자리에서 번갈아 누를 수 있게) -->
-            <button class="btn btn--primary" id="btn-memo-show" hidden>본문 보기</button>
-            <button class="btn btn--primary" id="btn-memo-grade" hidden>채점하기</button>
-            <button class="btn btn--primary" id="btn-memo-retry" hidden>다시하기</button>
-          </div>
-        </div>
+              <div class="pilsa-panel" id="pilsa-panel">
+                <!-- 화면을 내려도 장 제목과 원문이 함께 위쪽에 붙어 있는 영역 -->
+                <div class="pilsa-panel__sticky">
+                  <h3 id="pilsa-panel__title"></h3>
 
-      </div>
+                  <div class="pilsa-panel__textbox">
+                    <div class="pilsa-panel__text" id="pilsa-panel__text">
+                      <!-- 원문 (읽기 전용, 스크롤) -->
+                    </div>
+                  </div>
+                </div>
 
-      <!-- 내 결과: 암기 시험 / 암기 테스트를 골라 채점된 모습으로 (처음에는 지금 모드 쪽) -->
-      <div id="memo-review" hidden>
-        <div class="memo-head">
-          <button class="btn btn--ghost btn-back" id="btn-memo-review-back">‹ 전체 장</button>
-          <h3 id="memo-review-title">시험 결과</h3>
-          <!-- 다른 쪽 결과로 바꾸기 — 테스트 결과를 보고 있으면 "시험", 시험 결과를 보고 있으면 "테스트" (목록에서만 보임) -->
-          <button type="button" class="memo-review-switch" id="btn-memo-review-switch">시험</button>
-          <!-- 새로 들어온 기록을 다시 불러온다 (목록에서만 보임) -->
-          <button type="button" class="memo-review-refresh" id="btn-memo-review-refresh" aria-label="새로고침" title="새로고침">↻</button>
-        </div>
-        <div id="memo-review-list"></div>
-        <div class="pilsa-panel" id="memo-review-detail" hidden>
-          <div class="memo-range__head">
-            <h3 id="memo-review-detail-title"></h3>
-            <span class="memo-range__legend">
-              <span class="memo-range__legend-red">빨강</span> = 틀린 단어, <span class="memo-range__legend-orange">주황</span> = 띄어쓰기
-            </span>
-          </div>
-          <div class="verse-input-list" id="memo-review-rows"></div>
-          <p class="memo-range__summary" id="memo-review-summary"></p>
-        </div>
-      </div>
+                <div class="pilsa-panel__typing" id="typing-area">
+                  <div class="verse-input-list" id="typing-area-list">
+                    <!-- 절마다 하나씩 입력칸이 JS로 채워짐 -->
+                  </div>
+                </div>
 
-      <!-- 암기 테스트: 장과 절 범위를 골라, 필사하듯 절마다 입력칸에 외운 대로 쓰고 한꺼번에 채점 -->
-      <div id="memo-range" hidden>
-        <div class="memo-head">
-          <button class="btn btn--ghost btn-back" id="btn-memo-range-back">‹ 전체 장</button>
-          <h3 id="memo-range-title">암기 테스트</h3>
-          <!-- 제목 바로 오른쪽 옆 -->
-          <button type="button" class="btn btn--primary memo-range__start" id="btn-memo-range-start">테스트 시작</button>
-        </div>
+                <p class="typing-hint">직접 타이핑만 가능해요 (복사·붙여넣기 불가). 절마다 이어서 입력하고, Enter를 누르면 다음 절로 넘어가요. 원문과 다른 단어는 주황색 글씨로 표시돼요.</p>
 
-        <!-- 범위: 보통은 한 장 안에서. 장이 이어지는 날은 ＋로 다음 장 범위를 붙인다 (예: 9장 20~21절 + 10장 1~3절) -->
-        <div class="week-box memo-range__picker">
-          <div class="memo-range__parts" id="memo-range-parts"></div>
-          <div class="memo-range__picker-actions">
-            <button type="button" class="memo-range__add" id="btn-memo-range-add" aria-label="다른 장 범위 추가" title="다른 장 범위 추가">＋</button>
-          </div>
-        </div>
+                <div class="pilsa-panel__actions">
+                  <button class="btn btn--primary" id="btn-submit">제출하기</button>
+                </div>
+              </div>
+            </div>
+          </section>
 
-        <div class="pilsa-panel" id="memo-range-panel" hidden>
-          <div class="memo-range__head">
-            <h3 id="memo-range-panel-title"></h3>
-            <!-- 채점하면 제목 오른쪽에 표시 색 안내 -->
-            <span class="memo-range__legend" id="memo-range-legend" hidden>
-              <span class="memo-range__legend-red">빨강</span> = 틀린 단어, <span class="memo-range__legend-orange">주황</span> = 띄어쓰기
-            </span>
-          </div>
-          <div class="verse-input-list" id="memo-range-list"></div>
-          <p class="memo-range__summary" id="memo-range-summary" hidden></p>
-          <div class="pilsa-panel__actions">
-            <!-- 한 버튼이 상황에 따라 채점하기 / 제출하기 / 다시하기 -->
-            <button type="button" class="btn btn--primary" id="btn-memo-range-grade">채점하기</button>
-          </div>
-        </div>
-      </div>
-    </section>
+          <!-- ============ 계시록 암기 ============ -->
+          <section class="view" id="view-memo" hidden>
+
+            <!-- 1단계: 1~22장 박스 (이번 주에 외울 절이 든 장은 주황 테두리) -->
+            <div id="memo-home">
+              <button class="btn btn--ghost btn-back memo-back-bible" id="btn-memo-back-bible">‹ 닫기</button>
+              <div class="memo-total-row">
+                <p class="memo-total" id="memo-total"></p>
+                <!-- 암기 테스트 — 장 박스와 같은 모양의 작은 박스 -->
+                <button type="button" class="memo-chapter-box memo-test-box" id="btn-memo-range" title="암기 테스트">
+                  <svg class="memo-test-box__icon" viewBox="0 0 48 48" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="6" width="24" height="32" rx="3" fill="var(--card)"/>
+                    <path d="M14 14h11M14 20h8M14 26h10"/>
+                    <path class="memo-test-box__check" d="M15.5 32l2.5 2.5 5-5"/>
+                    <g class="memo-test-box__pencil">
+                      <path d="M36 12l5 5-14 14-6 1 1-6z" fill="var(--card)"/>
+                      <path d="M33 15l5 5"/>
+                    </g>
+                  </svg>
+                  <span class="memo-test-box__label" id="btn-memo-range-label">암기 테스트</span>
+                </button>
+                <!-- 내 결과 — 테스트 결과는 늘, 시험 결과는 낸 시험이 하나라도 있을 때 -->
+                <button type="button" class="memo-chapter-box memo-test-box" id="btn-memo-review" title="시험 결과" hidden>
+                  <svg class="memo-test-box__icon" viewBox="0 0 48 48" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="8" y="6" width="28" height="36" rx="3" fill="var(--card)"/>
+                    <path d="M14 16l3 3 6-6M14 30l7 7M21 30l-7 7M27 16h5M27 33h5"/>
+                  </svg>
+                  <span class="memo-test-box__label" id="btn-memo-review-label">시험 결과</span>
+                </button>
+              </div>
+              <div class="memo-grid" id="memo-chapter-grid">
+                <!-- JS로 1~22장 박스가 채워짐 -->
+              </div>
+            </div>
+
+            <!-- 2단계: 한 장의 절 목록 (체크박스 + 절) -->
+            <div id="memo-chapter" hidden>
+              <div class="memo-head">
+                <button class="btn btn--ghost btn-back" id="btn-memo-back-home">‹ 전체 장</button>
+                <h3 id="memo-chapter-title"></h3>
+                <span class="memo-head__count" id="memo-chapter-count"></span>
+                <button type="button" class="btn btn--ghost memo-keys-btn" id="btn-memo-keys" title="단축키 보기" aria-label="단축키 보기">⌨ 단축키</button>
+              </div>
+              <div class="memo-verse-list" id="memo-verse-list"></div>
+            </div>
+
+            <!-- 3단계: 한 절 보기 / 가리고 테스트 -->
+            <div id="memo-verse" hidden>
+              <div class="memo-head">
+                <button class="btn btn--ghost btn-back" id="btn-memo-back-chapter">‹ 절 목록</button>
+                <h3 id="memo-verse-title"></h3>
+                <!-- 제목 줄 오른쪽: (넘길 때 바로 테스트 켜기/끄기) + 앞뒤 절 이동 -->
+                <div class="memo-head__right">
+                  <label class="memo-keep-test" title="테스트 중에 앞·뒤 절로 넘기면 본문을 보여주지 않고 바로 테스트로 시작해요">
+                    <input type="checkbox" id="memo-keep-test">
+                    <span class="memo-keep-test__switch" aria-hidden="true"></span>
+                    <span>바로 테스트</span>
+                  </label>
+                  <div class="memo-verse-nav">
+                    <button type="button" class="btn btn--ghost" id="btn-memo-prev">‹</button>
+                    <button type="button" class="btn btn--ghost" id="btn-memo-next">›</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pilsa-panel">
+                <div class="memo-verse-text" id="memo-verse-text"></div>
+
+                <!-- 이 절 듣기 (본문을 보고 있을 때만 — 테스트 중에는 감춘다) -->
+                <div id="memo-verse-audio" hidden></div>
+
+                <div id="memo-test" hidden>
+                  <textarea id="memo-test-input" class="typing-textarea" rows="4"
+                    spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off"></textarea>
+                </div>
+
+                <div id="memo-result" hidden></div>
+
+                <div class="pilsa-panel__actions memo-actions">
+                  <label class="memo-done">
+                    <input type="checkbox" id="memo-verse-check"> 암기 완료
+                  </label>
+                  <!-- 이 절 듣기 버튼 자리 (audio.js가 넣는다 — 배속·반복은 본문 아래 막대에) -->
+                  <span class="memo-actions__play" id="memo-verse-play-slot"></span>
+                  <span class="memo-actions__spacer"></span>
+                  <!-- 본문을 가리고 외운 대로 써 보는 테스트 시작 (오른쪽 끝) -->
+                  <button class="btn btn--primary" id="btn-memo-hide" hidden>테스트</button>
+                  <!-- 테스트 중에는 같은 자리에 "본문 보기" (테스트 ↔ 본문 보기를 같은 자리에서 번갈아 누를 수 있게) -->
+                  <button class="btn btn--primary" id="btn-memo-show" hidden>본문 보기</button>
+                  <button class="btn btn--primary" id="btn-memo-grade" hidden>채점하기</button>
+                  <button class="btn btn--primary" id="btn-memo-retry" hidden>다시하기</button>
+                </div>
+              </div>
+
+            </div>
+
+            <!-- 내 결과: 암기 시험 / 암기 테스트를 골라 채점된 모습으로 (처음에는 지금 모드 쪽) -->
+            <div id="memo-review" hidden>
+              <div class="memo-head">
+                <button class="btn btn--ghost btn-back" id="btn-memo-review-back">‹ 전체 장</button>
+                <h3 id="memo-review-title">시험 결과</h3>
+                <!-- 다른 쪽 결과로 바꾸기 — 테스트 결과를 보고 있으면 "시험", 시험 결과를 보고 있으면 "테스트" (목록에서만 보임) -->
+                <button type="button" class="memo-review-switch" id="btn-memo-review-switch">시험</button>
+                <!-- 새로 들어온 기록을 다시 불러온다 (목록에서만 보임) -->
+                <button type="button" class="memo-review-refresh" id="btn-memo-review-refresh" aria-label="새로고침" title="새로고침">↻</button>
+              </div>
+              <div id="memo-review-list"></div>
+              <div class="pilsa-panel" id="memo-review-detail" hidden>
+                <div class="memo-range__head">
+                  <h3 id="memo-review-detail-title"></h3>
+                  <span class="memo-range__legend">
+                    <span class="memo-range__legend-red">빨강</span> = 틀린 단어, <span class="memo-range__legend-orange">주황</span> = 띄어쓰기
+                  </span>
+                </div>
+                <div class="verse-input-list" id="memo-review-rows"></div>
+                <p class="memo-range__summary" id="memo-review-summary"></p>
+              </div>
+            </div>
+
+            <!-- 암기 테스트: 장과 절 범위를 골라, 필사하듯 절마다 입력칸에 외운 대로 쓰고 한꺼번에 채점 -->
+            <div id="memo-range" hidden>
+              <div class="memo-head">
+                <button class="btn btn--ghost btn-back" id="btn-memo-range-back">‹ 전체 장</button>
+                <h3 id="memo-range-title">암기 테스트</h3>
+                <!-- 제목 바로 오른쪽 옆 -->
+                <button type="button" class="btn btn--primary memo-range__start" id="btn-memo-range-start">테스트 시작</button>
+              </div>
+
+              <!-- 범위: 보통은 한 장 안에서. 장이 이어지는 날은 ＋로 다음 장 범위를 붙인다 (예: 9장 20~21절 + 10장 1~3절) -->
+              <div class="week-box memo-range__picker">
+                <div class="memo-range__parts" id="memo-range-parts"></div>
+                <div class="memo-range__picker-actions">
+                  <button type="button" class="memo-range__add" id="btn-memo-range-add" aria-label="다른 장 범위 추가" title="다른 장 범위 추가">＋</button>
+                </div>
+              </div>
+
+              <div class="pilsa-panel" id="memo-range-panel" hidden>
+                <div class="memo-range__head">
+                  <h3 id="memo-range-panel-title"></h3>
+                  <!-- 채점하면 제목 오른쪽에 표시 색 안내 -->
+                  <span class="memo-range__legend" id="memo-range-legend" hidden>
+                    <span class="memo-range__legend-red">빨강</span> = 틀린 단어, <span class="memo-range__legend-orange">주황</span> = 띄어쓰기
+                  </span>
+                </div>
+                <div class="verse-input-list" id="memo-range-list"></div>
+                <p class="memo-range__summary" id="memo-range-summary" hidden></p>
+                <div class="pilsa-panel__actions">
+                  <!-- 한 버튼이 상황에 따라 채점하기 / 제출하기 / 다시하기 -->
+                  <button type="button" class="btn btn--primary" id="btn-memo-range-grade">채점하기</button>
+                </div>
+              </div>
+            </div>
+          </section>
 
     <!-- ============ 뽑기 ============ -->
-    <section class="view" id="view-gacha" hidden>
-      <div class="tabs">
-        <button class="tabs__btn is-active" data-gacha-tab="machine">뽑기</button>
-        <button class="tabs__btn" data-gacha-tab="mine">내가 뽑은 것</button>
+          <section class="view" id="view-gacha" hidden>
+            <button class="btn btn--ghost btn-back view-home-back" data-go-home>‹ 홈</button>
+            <div class="tabs">
+              <button class="tabs__btn is-active" data-gacha-tab="machine">뽑기</button>
+              <button class="tabs__btn" data-gacha-tab="mine">내가 뽑은 것</button>
+            </div>
+            <div id="gacha-host"></div>
+            <div id="gacha-mine-pane" hidden>
+              <div class="gacha-mine__sum" id="gacha-mine-sum"></div>
+              <ul class="gacha-cards" id="gacha-mine-log"></ul>
+            </div>
+          </section>
+      
+          <!-- ============ 관리자 ============ -->
+          <section class="view" id="view-admin" hidden>
+            <button class="btn btn--ghost btn-back view-home-back" data-go-home>‹ 홈</button>
+      
+            <div class="tabs">
+              <button class="tabs__btn is-active" data-admin-tab="members">전체 회원</button>
+              <button class="tabs__btn" data-admin-tab="home">홈</button>
+              <button class="tabs__btn" data-admin-tab="content">필사 설정</button>
+              <button class="tabs__btn" data-admin-tab="memoplan">암기 설정</button>
+              <button class="tabs__btn" data-admin-tab="memotests">암기 결과</button>
+              <button class="tabs__btn" data-admin-tab="gacha">뽑기</button>
+            </div>
+      
+            <!-- 전체 회원 (승인 대기 중인 새 가입자는 목록 맨 아래에서 바로 승인/거절) -->
+            <div class="admin-panel" id="admin-members"></div>
+            <!-- 홈: 맨 위 사진 + 어록 -->
+            <div class="admin-panel home-admin" id="admin-home" hidden>
+              <section>
+                <h4>홈 사진</h4>
+                <div class="home-admin__photo" id="home-admin-photo"><span class="form-note">사진이 없어요.</span></div>
+                <div class="home-admin__photo-actions">
+                  <label class="btn btn--primary home-admin__pick">사진 고르기
+                    <input type="file" id="home-admin-file" accept="image/*" hidden>
+                  </label>
+                  <button type="button" class="btn btn--ghost" id="btn-home-photo-delete" hidden>사진 지우기</button>
+                </div>
+                <p class="form-note" id="home-admin-photo-status">가로로 긴 사진이 잘 어울려요. 올리면 알맞은 크기로 줄여서 저장해요.</p>
+              </section>
+              <section>
+                <h4>어록</h4>
+                <p class="form-note">홈 화면을 열 때마다 여기 등록한 어록 중 하나가 무작위로 떠요.</p>
+                <form class="home-admin__quote-form" id="home-admin-quote-form" autocomplete="off">
+                  <textarea id="home-admin-quote-text" rows="3" maxlength="2000" placeholder="어록 내용"></textarea>
+                  <div class="home-admin__quote-row">
+                    <input type="text" id="home-admin-quote-source" maxlength="100" placeholder="출처 (선택 — 예: 요한복음 3:16)">
+                    <button type="submit" class="btn btn--primary">등록</button>
+                  </div>
+                </form>
+                <p class="form-note" id="home-admin-quote-status"></p>
+                <ul class="home-admin__quotes" id="home-admin-quotes"></ul>
+              </section>
+            </div>
+      
+            <div class="admin-panel" id="admin-content" hidden>
+              <div class="content-picker">
+                <label>책
+                  <select id="content-book"></select>
+                </label>
+                <label>장
+                  <input type="number" id="content-chapter" min="1" value="1">
+                </label>
+                <button class="btn btn--ghost" id="btn-content-prev" title="이전 장">‹ 이전 장</button>
+                <button class="btn btn--ghost" id="btn-content-next" title="다음 장">다음 장 ›</button>
+                <button class="btn btn--ghost" id="btn-content-load">다시 불러오기</button>
+              </div>
+              <textarea id="content-textarea" class="typing-textarea" rows="14"
+                placeholder="한 줄에 '절번호 내용'을 입력하세요.&#10;예) 1 예수 그리스도의 종 바울은 사도로 부르심을 받아..."></textarea>
+              <p class="form-note" id="content-status"></p>
+              <button class="btn btn--primary" id="btn-content-save">저장하기</button>
+      
+              <!-- 필사 배정: 달력에서 날짜를 눌러 그 날 배정을 빼거나 장 수를 늘린다 -->
+              <section class="assign-cal" id="pilsa-assign">
+                <h4 class="assign-cal__title">필사 배정</h4>
+                <p class="form-note">날짜를 누르면 그 날을 배정에서 빼거나, 하루에 장을 더 넣을 수 있어요. 빼면 다음 장부터 다음 날로 밀리고, 더 넣으면 다음 날 배정이 그만큼 당겨져요.</p>
+                <div class="assign-cal__nav">
+                  <button type="button" class="btn btn--ghost" data-cal-move="-1" aria-label="이전 달">‹</button>
+                  <span class="assign-cal__month"></span>
+                  <button type="button" class="btn btn--ghost" data-cal-move="1" aria-label="다음 달">›</button>
+                </div>
+                <div class="assign-cal__grid"></div>
+                <p class="form-note assign-cal__status"></p>
+              </section>
+            </div>
+            <div class="admin-panel" id="admin-memoplan" hidden>
+              <p class="form-note" id="memoplan-status"></p>
+      
+              <!-- 범위 암기 테스트 보호 켜기/끄기 (모든 회원에게 적용) -->
+              <div class="memoplan-strict">
+                <label class="memo-keep-test">
+                  <input type="checkbox" id="memo-strict">
+                  <span class="memo-keep-test__switch" aria-hidden="true"></span>
+                  <span>암기 테스트 보호</span>
+                </label>
+                <p class="form-note">켜 두면 범위 암기 테스트를 전체화면에서만 볼 수 있고, 다른 화면(앱·창)에 다녀오거나 분할 화면으로 바꾸면 채점 전에 쓴 답이 지워져요.</p>
+                <p class="form-note" id="memo-strict-status"></p>
+              </div>
+      
+              <!-- 시험 모드: 켜면 범위 암기 테스트가 "암기 시험"이 되어 결과가 기록되고, 친 사람은 바로 자기 결과를 본다 -->
+              <div class="memoplan-strict">
+                <label class="memo-keep-test">
+                  <input type="checkbox" id="memo-review-on">
+                  <span class="memo-keep-test__switch" aria-hidden="true"></span>
+                  <span>시험 모드</span>
+                </label>
+                <p class="form-note">켜 두면 "암기 테스트"가 "암기 시험"으로 바뀌고, 제출하면 바로 자기 채점 결과를 보면서 그 결과가 "시험 결과"에 기록돼요. 끄면 "암기 테스트"로 채점하고, 그 결과는 "테스트 결과"에 따로 기록돼요. 회원의 결과 목록에는 지금 모드의 기록만 보이고, 관리자는 "암기 결과"에서 시험·테스트를 나눠 모두 볼 수 있어요.</p>
+                <p class="form-note" id="memo-review-status"></p>
+              </div>
+      
+              <!-- 암기 배정: 달력에서 날짜를 눌러 그 날 배정을 빼거나 절 수를 늘린다 -->
+              <section class="assign-cal" id="memo-assign">
+                <h4 class="assign-cal__title">암기 배정</h4>
+                <p class="form-note">날짜를 누르면 그 날을 배정에서 빼거나, 하루에 절을 더 넣을 수 있어요. 빼면 다음 절부터 다음 날로 밀리고, 더 넣으면 다음 날 배정이 그만큼 당겨져요.</p>
+                <div class="assign-cal__nav">
+                  <button type="button" class="btn btn--ghost" data-cal-move="-1" aria-label="이전 달">‹</button>
+                  <span class="assign-cal__month"></span>
+                  <button type="button" class="btn btn--ghost" data-cal-move="1" aria-label="다음 달">›</button>
+                </div>
+                <div class="assign-cal__grid"></div>
+                <p class="form-note assign-cal__status"></p>
+              </section>
+            </div>
+      
+            <!-- 암기 결과: 시험/테스트 고르기 → 이름 → 그 사람의 기록 목록(지우기) → 채점된 결과 보기 -->
+            <div class="admin-panel" id="admin-memotests" hidden>
+              <div class="memo-admin__head">
+                <button type="button" class="btn btn--ghost btn-back" id="btn-memo-admin-back" hidden>‹ 이름</button>
+                <h4 id="memo-admin-title">암기 결과</h4>
+                <!-- 새로 들어온 기록을 다시 불러온다 (이름·목록에서 보임) -->
+                <button type="button" class="memo-review-refresh" id="btn-memo-admin-refresh" aria-label="새로고침" title="새로고침">↻</button>
+              </div>
+              <div class="memo-kind-toggle" id="memo-admin-kind" role="tablist">
+                <button type="button" role="tab" data-kind="exam">암기 시험</button>
+                <button type="button" role="tab" data-kind="practice">암기 테스트</button>
+              </div>
+              <div class="memo-admin-names" id="memo-admin-names"></div>
+              <div id="memo-admin-list" hidden></div>
+              <div id="memo-admin-detail" hidden>
+                <div class="memo-range__head">
+                  <h3 id="memo-admin-detail-title"></h3>
+                  <span class="memo-range__legend">
+                    <span class="memo-range__legend-red">빨강</span> = 틀린 단어, <span class="memo-range__legend-orange">주황</span> = 띄어쓰기
+                  </span>
+                </div>
+                <div class="verse-input-list" id="memo-admin-rows"></div>
+                <p class="memo-range__summary" id="memo-admin-summary"></p>
+              </div>
+            </div>
+      
+            <!-- 뽑기: 기계에 넣을 항목 + 회원별 뽑기 기회 + 뽑기 현황 -->
+            <div class="admin-panel gacha-admin" id="admin-gacha" hidden>
+              <section>
+                <h4>뽑기 설정</h4>
+                <!-- 뽑기 고르는 탭 — 고른 탭을 한 번 더 누르면 그 자리에서 이름을 고친다. 아래 상자는 그 뽑기의 항목 -->
+                <div class="gacha-sets" id="gacha-admin-sets" role="tablist"></div>
+                <div class="gacha-set-card">
+                  <div class="gacha-set-head">
+                    <span class="gacha-set-status" id="gacha-set-status" aria-live="polite"></span>
+                    <button type="button" class="gacha-set-delete" id="btn-gacha-set-delete" title="이 뽑기 삭제" aria-label="이 뽑기 삭제">삭제</button>
+                  </div>
+                  <div class="gacha-kind" role="radiogroup" aria-label="항목 종류">
+                    <label><input type="radio" name="gacha-kind" value="win" checked><span>당첨</span></label>
+                    <label><input type="radio" name="gacha-kind" value="pen"><span>벌칙</span></label>
+                    <label><input type="radio" name="gacha-kind" value="love"><span>사랑</span></label>
+                    <label><input type="radio" name="gacha-kind" value="lose"><span>꽝</span></label>
+                  </div>
+                  <form class="gacha-add" id="gacha-add-form" autocomplete="off">
+                    <input type="text" id="gacha-new-item" maxlength="40" placeholder="항목 입력 (쉼표로 여러 개)">
+                    <button type="submit" class="btn btn--primary">등록</button>
+                  </form>
+                  <ul class="gacha-items" id="gacha-items"></ul>
+                  <p class="form-note" id="gacha-items-status"></p>
+                </div>
+              </section>
+              <section>
+                <h4><span class="gacha-cur-set"></span> 기회</h4>
+                <p class="form-note">＋를 누르면 그 사람에게 이 뽑기의 기회가 하나 생기고, 이름 옆에 뽑기 아이콘이 떠요. 한 번 뽑을 때마다 하나씩 줄어요.</p>
+                <div class="gacha-tokens" id="gacha-tokens"></div>
+              </section>
+              <section>
+                <h4>뽑기 현황</h4>
+                <ul class="gacha-log" id="gacha-log"></ul>
+              </section>
+            </div>
+          </section>
+          </div>
+          </div>
+        </div>
+
+        <!-- 옆면 책갈피 -->
+        <nav class="bk__tabs" id="bk-tabs" aria-label="성경 책갈피">
+          <button type="button" class="bk__tab is-ot" data-bk-sec="ot">구약</button>
+          <button type="button" class="bk__tab is-nt" data-bk-sec="nt">신약</button>
+          <button type="button" class="bk__tab is-memo" data-bk-sec="memo">암기</button>
+          <button type="button" class="bk__tab is-board" data-bk-sec="board">나눔</button>
+          <button type="button" class="bk__tab is-gacha" data-bk-go="gacha">뽑기<span class="bk__tab-badge" id="bk-gacha-badge" hidden></span></button>
+          <button type="button" class="bk__tab is-settings" data-bk-sec="settings">설정</button>
+        </nav>
       </div>
-      <div id="gacha-host"></div>
-      <div id="gacha-mine-pane" hidden>
-        <div class="gacha-mine__sum" id="gacha-mine-sum"></div>
-        <ul class="gacha-cards" id="gacha-mine-log"></ul>
-      </div>
+
     </section>
 
-    <!-- ============ 관리자 ============ -->
-    <section class="view" id="view-admin" hidden>
-
-      <div class="tabs">
-        <button class="tabs__btn is-active" data-admin-tab="members">전체 회원</button>
-        <button class="tabs__btn" data-admin-tab="content">필사 설정</button>
-        <button class="tabs__btn" data-admin-tab="memoplan">암기 설정</button>
-        <button class="tabs__btn" data-admin-tab="memotests">암기 결과</button>
-        <button class="tabs__btn" data-admin-tab="gacha">뽑기</button>
-      </div>
-
-      <!-- 전체 회원 (승인 대기 중인 새 가입자는 목록 맨 아래에서 바로 승인/거절) -->
-      <div class="admin-panel" id="admin-members"></div>
-      <div class="admin-panel" id="admin-content" hidden>
-        <div class="content-picker">
-          <label>책
-            <select id="content-book"></select>
-          </label>
-          <label>장
-            <input type="number" id="content-chapter" min="1" value="1">
-          </label>
-          <button class="btn btn--ghost" id="btn-content-prev" title="이전 장">‹ 이전 장</button>
-          <button class="btn btn--ghost" id="btn-content-next" title="다음 장">다음 장 ›</button>
-          <button class="btn btn--ghost" id="btn-content-load">다시 불러오기</button>
-        </div>
-        <textarea id="content-textarea" class="typing-textarea" rows="14"
-          placeholder="한 줄에 '절번호 내용'을 입력하세요.&#10;예) 1 예수 그리스도의 종 바울은 사도로 부르심을 받아..."></textarea>
-        <p class="form-note" id="content-status"></p>
-        <button class="btn btn--primary" id="btn-content-save">저장하기</button>
-
-        <!-- 필사 배정: 달력에서 날짜를 눌러 그 날 배정을 빼거나 장 수를 늘린다 -->
-        <section class="assign-cal" id="pilsa-assign">
-          <h4 class="assign-cal__title">필사 배정</h4>
-          <p class="form-note">날짜를 누르면 그 날을 배정에서 빼거나, 하루에 장을 더 넣을 수 있어요. 빼면 다음 장부터 다음 날로 밀리고, 더 넣으면 다음 날 배정이 그만큼 당겨져요.</p>
-          <div class="assign-cal__nav">
-            <button type="button" class="btn btn--ghost" data-cal-move="-1" aria-label="이전 달">‹</button>
-            <span class="assign-cal__month"></span>
-            <button type="button" class="btn btn--ghost" data-cal-move="1" aria-label="다음 달">›</button>
-          </div>
-          <div class="assign-cal__grid"></div>
-          <p class="form-note assign-cal__status"></p>
-        </section>
-      </div>
-      <div class="admin-panel" id="admin-memoplan" hidden>
-        <p class="form-note" id="memoplan-status"></p>
-
-        <!-- 범위 암기 테스트 보호 켜기/끄기 (모든 회원에게 적용) -->
-        <div class="memoplan-strict">
-          <label class="memo-keep-test">
-            <input type="checkbox" id="memo-strict">
-            <span class="memo-keep-test__switch" aria-hidden="true"></span>
-            <span>암기 테스트 보호</span>
-          </label>
-          <p class="form-note">켜 두면 범위 암기 테스트를 전체화면에서만 볼 수 있고, 다른 화면(앱·창)에 다녀오거나 분할 화면으로 바꾸면 채점 전에 쓴 답이 지워져요.</p>
-          <p class="form-note" id="memo-strict-status"></p>
-        </div>
-
-        <!-- 시험 모드: 켜면 범위 암기 테스트가 "암기 시험"이 되어 결과가 기록되고, 친 사람은 바로 자기 결과를 본다 -->
-        <div class="memoplan-strict">
-          <label class="memo-keep-test">
-            <input type="checkbox" id="memo-review-on">
-            <span class="memo-keep-test__switch" aria-hidden="true"></span>
-            <span>시험 모드</span>
-          </label>
-          <p class="form-note">켜 두면 "암기 테스트"가 "암기 시험"으로 바뀌고, 제출하면 바로 자기 채점 결과를 보면서 그 결과가 "시험 결과"에 기록돼요. 끄면 "암기 테스트"로 채점하고, 그 결과는 "테스트 결과"에 따로 기록돼요. 회원의 결과 목록에는 지금 모드의 기록만 보이고, 관리자는 "암기 결과"에서 시험·테스트를 나눠 모두 볼 수 있어요.</p>
-          <p class="form-note" id="memo-review-status"></p>
-        </div>
-
-        <!-- 암기 배정: 달력에서 날짜를 눌러 그 날 배정을 빼거나 절 수를 늘린다 -->
-        <section class="assign-cal" id="memo-assign">
-          <h4 class="assign-cal__title">암기 배정</h4>
-          <p class="form-note">날짜를 누르면 그 날을 배정에서 빼거나, 하루에 절을 더 넣을 수 있어요. 빼면 다음 절부터 다음 날로 밀리고, 더 넣으면 다음 날 배정이 그만큼 당겨져요.</p>
-          <div class="assign-cal__nav">
-            <button type="button" class="btn btn--ghost" data-cal-move="-1" aria-label="이전 달">‹</button>
-            <span class="assign-cal__month"></span>
-            <button type="button" class="btn btn--ghost" data-cal-move="1" aria-label="다음 달">›</button>
-          </div>
-          <div class="assign-cal__grid"></div>
-          <p class="form-note assign-cal__status"></p>
-        </section>
-      </div>
-
-      <!-- 암기 결과: 시험/테스트 고르기 → 이름 → 그 사람의 기록 목록(지우기) → 채점된 결과 보기 -->
-      <div class="admin-panel" id="admin-memotests" hidden>
-        <div class="memo-admin__head">
-          <button type="button" class="btn btn--ghost btn-back" id="btn-memo-admin-back" hidden>‹ 이름</button>
-          <h4 id="memo-admin-title">암기 결과</h4>
-          <!-- 새로 들어온 기록을 다시 불러온다 (이름·목록에서 보임) -->
-          <button type="button" class="memo-review-refresh" id="btn-memo-admin-refresh" aria-label="새로고침" title="새로고침">↻</button>
-        </div>
-        <div class="memo-kind-toggle" id="memo-admin-kind" role="tablist">
-          <button type="button" role="tab" data-kind="exam">암기 시험</button>
-          <button type="button" role="tab" data-kind="practice">암기 테스트</button>
-        </div>
-        <div class="memo-admin-names" id="memo-admin-names"></div>
-        <div id="memo-admin-list" hidden></div>
-        <div id="memo-admin-detail" hidden>
-          <div class="memo-range__head">
-            <h3 id="memo-admin-detail-title"></h3>
-            <span class="memo-range__legend">
-              <span class="memo-range__legend-red">빨강</span> = 틀린 단어, <span class="memo-range__legend-orange">주황</span> = 띄어쓰기
-            </span>
-          </div>
-          <div class="verse-input-list" id="memo-admin-rows"></div>
-          <p class="memo-range__summary" id="memo-admin-summary"></p>
-        </div>
-      </div>
-
-      <!-- 뽑기: 기계에 넣을 항목 + 회원별 뽑기 기회 + 뽑기 현황 -->
-      <div class="admin-panel gacha-admin" id="admin-gacha" hidden>
-        <section>
-          <h4>뽑기 설정</h4>
-          <!-- 뽑기 고르는 탭 — 고른 탭을 한 번 더 누르면 그 자리에서 이름을 고친다. 아래 상자는 그 뽑기의 항목 -->
-          <div class="gacha-sets" id="gacha-admin-sets" role="tablist"></div>
-          <div class="gacha-set-card">
-            <div class="gacha-set-head">
-              <span class="gacha-set-status" id="gacha-set-status" aria-live="polite"></span>
-              <button type="button" class="gacha-set-delete" id="btn-gacha-set-delete" title="이 뽑기 삭제" aria-label="이 뽑기 삭제">삭제</button>
-            </div>
-            <div class="gacha-kind" role="radiogroup" aria-label="항목 종류">
-              <label><input type="radio" name="gacha-kind" value="win" checked><span>당첨</span></label>
-              <label><input type="radio" name="gacha-kind" value="pen"><span>벌칙</span></label>
-              <label><input type="radio" name="gacha-kind" value="love"><span>사랑</span></label>
-              <label><input type="radio" name="gacha-kind" value="lose"><span>꽝</span></label>
-            </div>
-            <form class="gacha-add" id="gacha-add-form" autocomplete="off">
-              <input type="text" id="gacha-new-item" maxlength="40" placeholder="항목 입력 (쉼표로 여러 개)">
-              <button type="submit" class="btn btn--primary">등록</button>
-            </form>
-            <ul class="gacha-items" id="gacha-items"></ul>
-            <p class="form-note" id="gacha-items-status"></p>
-          </div>
-        </section>
-        <section>
-          <h4><span class="gacha-cur-set"></span> 기회</h4>
-          <p class="form-note">＋를 누르면 그 사람에게 이 뽑기의 기회가 하나 생기고, 이름 옆에 뽑기 아이콘이 떠요. 한 번 뽑을 때마다 하나씩 줄어요.</p>
-          <div class="gacha-tokens" id="gacha-tokens"></div>
-        </section>
-        <section>
-          <h4>뽑기 현황</h4>
-          <ul class="gacha-log" id="gacha-log"></ul>
-        </section>
-      </div>
-    </section>
 
   </main>
 
