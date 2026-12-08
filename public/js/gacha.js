@@ -44,6 +44,7 @@ function renderGachaState(){
   const box = $("gacha-sets");
   box.hidden = choices.length < 2;
   box.innerHTML = choices.map(x => `<button type="button" class="gacha__set-btn${x.id === curSet ? " is-active" : ""}" data-set="${esc(x.id)}">${esc(x.name)} <b>${x.tokens}</b></button>`).join("");
+  renderPrizes();
 }
 // 기계에 넣을 뽑기를 정한다 — 주어진 번호가 없으면 기회가 남은 첫 뽑기
 function useSet(id){
@@ -112,6 +113,7 @@ function syncMachine(){
     if (!S) resize();
     buildBalls(!balls.length);
   }
+  renderPrizes();
 }
 
 /* ---------- 공 물리 ---------- */
@@ -486,6 +488,7 @@ function closeReveal(){
   busy = false; current = null; $("gacha-mix").disabled = false;
   $("gacha-mini").className = "gc-mini";
   syncMachine();
+  if (gachaBothPages() && viewOn){ loadMyGacha(); loadRecentGacha(); } // 오른쪽 쪽의 뽑기 결과에 방금 뽑은 것도 바로
 }
 $("gacha-reveal-close").addEventListener("click", () => { closeReveal(); $("gacha-pull").focus(); });
 $("gacha-again").addEventListener("click", () => { closeReveal(); setTimeout(() => { if (!$("gacha-pull").disabled) pull(); }, 350); });
@@ -560,17 +563,72 @@ async function loadAdminGacha(){
 window.loadAdminGacha = loadAdminGacha;
 
 /* ---------- 뽑기 화면 탭: 뽑기 / 내가 뽑은 것 ---------- */
+// 넓은 화면은 두 쪽에 함께 (왼쪽 = 뽑기, 오른쪽 = 뽑기 결과), 폰은 위 단추로 하나씩
+const gachaBothPages = () => !window.matchMedia("(max-width: 600px)").matches;
 function showGachaTab(tab){
+  const both = gachaBothPages();
   document.querySelectorAll("[data-gacha-tab]").forEach(b => b.classList.toggle("is-active", b.dataset.gachaTab === tab));
-  $("gacha-host").hidden = tab !== "machine";
-  $("gacha-mine-pane").hidden = tab !== "mine";
-  if (tab === "machine"){ resize(); syncMachine(); }
-  if (tab === "mine") loadMyGacha();
+  $("gacha-host").hidden = !both && tab !== "machine";
+  $("gacha-prize-pane").hidden = !both && tab !== "prize";
+  $("gacha-mine-pane").hidden = !both && tab !== "mine";
+  renderPrizes();
+  if (both || tab === "prize") loadRecentGacha();
+  if (both || tab === "mine") loadMyGacha(); // 결과 목록을 먼저 — 기계 쪽에서 문제가 나도 목록은 뜨게
+  if (both || tab === "machine"){ resize(); syncMachine(); }
 }
 document.querySelectorAll("[data-gacha-tab]").forEach(b => b.addEventListener("click", () => { if (!busy) showGachaTab(b.dataset.gachaTab); }));
 
+// 뽑기 상품 — 지금 기계에 든 항목을 종류별로 (당첨 → 벌칙 → 사랑 → 꽝). 같은 항목이 여럿이면 ×개수
+function renderPrizes(){
+  const box = $("gacha-prizes");
+  if (!box) return;
+  const s = curSetObj();
+  $("gacha-prize-set").textContent = s && sets.length > 1 ? `${s.name}에 든 것` : "";
+  if (!items.length){ box.innerHTML = `<p class="gacha-cards__empty">아직 뽑기 상품이 없어요.</p>`; return; }
+  box.innerHTML = TYPE_ORDER.map(t => {
+    const counts = new Map();
+    items.filter(it => (it.type || "win") === t).forEach(it => counts.set(it.text, (counts.get(it.text) || 0) + 1));
+    if (!counts.size) return "";
+    const total = [...counts.values()].reduce((a, b) => a + b, 0);
+    return `<section class="gacha-prize is-${t}">
+      <h4 class="gacha-prize__head"><i aria-hidden="true"></i>${TYPE_LABEL[t]}<small>${total}개</small></h4>
+      <ul class="gacha-prize__list">${[...counts].map(([text, n]) =>
+        `<li><span>${esc(text)}</span>${n > 1 ? `<b>×${n}</b>` : ""}</li>`).join("")}</ul>
+    </section>`;
+  }).join("");
+}
+
 // 카드 한 장에 하나씩 — 종류 색 띠 + 크게 쓴 내용, 아래에 날짜·뽑기 이름. 관리자가 "사용"으로 표시한 건 흐리게
 const fmtAt = iso => { const d = new Date(iso); return isNaN(d) ? "" : `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+// 최근 뽑기 — 모두가 뽑은 것 최근 20개: 종류 점 · 누가 · 무엇 · 언제
+const agoText = iso => {
+  const d = new Date(iso); if (isNaN(d)) return "";
+  const m = Math.round((Date.now() - d) / 60000);
+  if (m < 1) return "방금"; if (m < 60) return `${m}분 전`;
+  const h = Math.round(m / 60); if (h < 24) return `${h}시간 전`;
+  const day = Math.round(h / 24); if (day < 7) return `${day}일 전`;
+  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+};
+async function loadRecentGacha(){
+  const list = $("gacha-recent");
+  if (!list) return;
+  if (!list.children.length) list.innerHTML = `<li class="form-note">불러오는 중…</li>`;
+  try {
+    const { log } = await api("/gacha?recent=1");
+    list.innerHTML = !log.length ? `<li class="gacha-cards__empty">아직 아무도 뽑지 않았어요.</li>`
+      : log.map(l => `
+      <li class="gacha-row is-${l.type}" title="${esc(l.setName || "")} · ${esc(fmtAt(l.at))}">
+        <i class="gacha-row__dot" aria-hidden="true"></i>
+        <span class="gacha-recent__who">${esc(l.who)}</span>
+        <span class="gacha-row__text">${esc(l.text)}</span>
+        <span class="gacha-row__fill" aria-hidden="true"></span>
+        <span class="gacha-row__at">${agoText(l.at)}</span>
+      </li>`).join("");
+  } catch (err){
+    list.innerHTML = `<li class="gacha-cards__empty">불러오지 못했어요. ${esc(err.message || "")}</li>`;
+  }
+}
+
 async function loadMyGacha(){
   const list = $("gacha-mine-log"), sum = $("gacha-mine-sum");
   sum.innerHTML = "";
@@ -579,18 +637,22 @@ async function loadMyGacha(){
     const { log } = await api("/gacha?mine=1");
     if (!log.length){ list.innerHTML = `<li class="gacha-cards__empty">아직 뽑은 게 없어요.</li>`; return; }
     const n = t => log.filter(l => l.type === t).length;
+    // 목차처럼 한 줄에 하나씩 — 종류 점 · 내용 · 점선 · 날짜 (쓴 것은 흐리게 ✓)
     sum.innerHTML = `<span class="gacha-mine__total">모두 <b>${log.length}</b>번</span>`
-      + TYPE_ORDER.filter(n).map(t => `<span class="gacha-mine__pill is-${t}">${TYPE_LABEL[t]} <b>${n(t)}</b></span>`).join("");
-    // 뽑기 이름별로 묶어서 — 이름을 크게 제목으로, 그 아래 카드 (최근에 뽑은 뽑기가 위로)
+      + TYPE_ORDER.filter(n).map(t => `<span class="gacha-mine__kind is-${t}"><i></i>${TYPE_LABEL[t]} <b>${n(t)}</b></span>`).join("");
     const groups = new Map();
     log.forEach(l => { const k = l.setName || "뽑기"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); });
+    const shortAt = iso => { const d = new Date(iso); return isNaN(d) ? "" : `${d.getMonth() + 1}월 ${d.getDate()}일`; };
     list.innerHTML = [...groups].map(([name, ls]) => `
-      <li class="gacha-cards__group"><h3 class="gacha-group__title">${esc(name)}<small>${ls.length}번</small></h3></li>`
+      <li class="gacha-rows__group"><span>${esc(name)}</span><small>${ls.length}번</small></li>`
       + ls.map(l => `
-      <li class="gacha-card is-${l.type}${l.used ? " is-used" : ""}">
-        <div class="gacha-card__top">${typeTag(l.type)}${l.used ? `<span class="gacha-card__used">사용함 ✓</span>` : ""}</div>
-        <p class="gacha-card__text">${esc(l.text)}</p>
-        <p class="gacha-card__meta">${fmtAt(l.at)}</p>
+      <li class="gacha-row is-${l.type}${l.used ? " is-used" : ""}" title="${esc(TYPE_LABEL[l.type] || "")} · ${esc(fmtAt(l.at))}${l.used ? " · 사용함" : ""}">
+        <i class="gacha-row__dot" aria-hidden="true"></i>
+        <span class="gacha-row__text">${esc(l.text)}</span>
+        <span class="gacha-row__kind">${esc(TYPE_LABEL[l.type] || "")}</span>
+        <span class="gacha-row__fill" aria-hidden="true"></span>
+        <span class="gacha-row__at">${shortAt(l.at)}</span>
+        <span class="gacha-row__used" aria-label="${l.used ? "사용함" : ""}">${l.used ? "✓" : ""}</span>
       </li>`).join("")).join("");
   } catch (err){
     list.innerHTML = `<li class="gacha-cards__empty">불러오지 못했어요. ${esc(err.message || "")}</li>`;

@@ -6,7 +6,6 @@
     "dev": "netlify dev"
   },
   "dependencies": {
-    "@netlify/blobs": "^8.2.0",
     "bcryptjs": "^2.4.3",
     "google-auth-library": "^9.14.1",
     "googleapis": "^140.0.1",

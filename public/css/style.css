@@ -298,19 +298,6 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 /* ===========================================================
    현황 페이지
    =========================================================== */
-.status-list{ display:flex; flex-direction:column; gap:18px; }
-.status-card{
-  background: var(--card); border:1px solid var(--rule); border-radius: var(--radius);
-  padding: 16px 18px;
-}
-.status-card__head{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:10px; }
-.status-card__name{ font-family:var(--serif); font-size:1.05rem; }
-.status-card__nick{ color:var(--gold); font-size:.75rem; margin-left:6px; }
-.status-card__pct{
-  font-size:.85rem; color:var(--ink-soft);
-  width: 96px; flex-shrink:0; text-align:left;
-}
-.status-card__pct-num{ font-family:var(--mono); font-size:.95rem; color:var(--ink); }
 
 /* ===========================================================
    표(그리드) 박스 — 요일 / 필사 / 완료여부
@@ -319,62 +306,23 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
   background: var(--card); border:1px solid var(--rule); border-radius: var(--radius);
   padding: 14px 16px 18px; margin-bottom: 22px;
 }
-.week-box__nav{ display:flex; align-items:center; justify-content:center; gap:16px; margin-bottom:10px; }
+
 /* 주 이동 화살표 — 상단 메뉴·뒤로 가기처럼 바탕·그림자 없이, 마우스를 올리면 옅은 회색 동그라미 */
-.week-arrow{
-  background: transparent; border:none; border-radius:50%; box-shadow:none;
-  width:32px; height:32px; cursor:pointer; font-size:1.15rem; line-height:1; color: var(--ink-soft);
-  transition: background .15s, color .15s;
-}
-.week-arrow:hover{ background: rgba(var(--ink-rgb),.07); color: var(--ink); }
+
 .week-range{ font-family: var(--mono); font-size:.85rem; color:var(--ink-soft); min-width:120px; text-align:center; }
 
-.week-warning{
-  background: rgba(var(--red-rgb),.08); border:1px solid var(--red-ink);
-  color: var(--red-ink); font-size:.82rem; padding:8px 12px; border-radius: var(--radius);
-  margin-bottom:12px;
-}
-
-.week-table, .status-card table{
-  width:100%; border-collapse:collapse; table-layout:fixed;
-}
-.week-table th, .week-table td, .status-card td{
-  border: 1px solid var(--rule-soft);
-  padding: 8px 4px;
-  text-align:center;
-  font-size:.78rem;
-}
 /* 표도 모서리를 둥글게 — border-collapse:collapse 상태에서는 border-radius가 안 먹어서
    separate로 바꾸고, 칸 테두리는 오른쪽/아래쪽만 그려 선이 두 겹이 되지 않게 한다 */
-.week-table, .status-card table{
-  border-collapse:separate; border-spacing:0;
-  border:1px solid var(--rule-soft); border-radius: var(--radius-sm); overflow:hidden;
-}
-.week-table th, .week-table td, .status-card th, .status-card td{
-  border:0 solid var(--rule-soft); border-width:0 1px 1px 0;
-}
-.week-table tr > :last-child, .status-card tr > :last-child{ border-right-width:0; }
-.week-table tr:last-child > *, .status-card tr:last-child > *{ border-bottom-width:0; }
-.status-card th{ padding: 8px 4px; font-size:.78rem; }
-.week-table tr th:first-child{
-  background: var(--head-bg); color: var(--head-fg); font-family:var(--serif); font-weight:600;
-  width: 56px;
-}
+
 /* 현황의 "필사"/"암기" 줄 (누를 수 없는 안내용). 배정이 없어 "-"만 있는 주에도 두 줄 높이를 유지해서
    주나 탭을 넘겨도 박스 크기가 변하지 않게 한다 */
-.row-label td{ color: var(--ink); font-weight:500; line-height:1.35; height: calc(2.7em + 17px); } /* 두 줄 + 위아래 여백 */
-.row-rate td{ font-family: var(--mono); color: var(--ink); }
+ /* 두 줄 + 위아래 여백 */
+
 .status-week-avg{
   text-align:right; font-size:.85rem; color:var(--ink-soft); margin: 10px 2px 0;
   line-height:1.5rem; min-height:1.5rem; /* 문구가 바뀌어도(달성률 ↔ 안내) 높이는 그대로 */
 }
 .status-week-avg__num{ font-family: var(--mono); font-size:.95rem; color:var(--ink); }
-
-.row-chapter td{ cursor:pointer; color: var(--ink); font-weight:500; line-height:1.35; }
-.row-chapter td:hover{ background: rgba(var(--accent-rgb),.12); }
-.row-chapter td.is-locked{ color:var(--ink-soft); cursor:not-allowed; background:repeating-linear-gradient(45deg, transparent 0 6px, rgba(var(--ink-rgb),.08) 6px 12px); }
-.row-done td.is-done{ color: var(--green-ink); font-weight:700; }
-.row-done td.is-fail{ color: var(--red-ink); font-weight:700; }
 
 /* ===========================================================
    필사 패널 (본문 + 타이핑)
@@ -444,7 +392,7 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
   border:1px solid var(--rule-soft); border-radius: var(--radius);
 }
 /* 입력 중인 칸은 둥근 테두리 자체가 주황색으로 바뀐다 (네모난 포커스 외곽선은 따로 그리지 않음) */
-.verse-input-row__box:focus-within{ border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+.is-engaged .verse-input-row__box:focus-within{ border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); } /* 직접 누르거나 치기 시작한 뒤부터 (app.js is-engaged) */
 .verse-input-row__textarea:focus-visible, .typing-textarea:focus-visible{ outline:none; }
 .verse-input-row__overlay,
 .verse-input-row__textarea{
@@ -497,7 +445,6 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 /* ===========================================================
    계시록 암기
    =========================================================== */
-.status-card__pct--memo{ width:auto; text-align:right; }
 
 .memo-total{ font-size:.85rem; color:var(--ink-soft); margin: 0 2px 12px; }
 .memo-grid{ display:grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap:10px; }
@@ -555,10 +502,6 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 .memo-verse-item.is-done .memo-verse-item__btn{ color: var(--green-ink); }
 /* 마우스를 올리면 절 글자 쪽만이 아니라 체크박스 주변까지 칸 전체가 주황빛으로 */
 .memo-verse-item:hover{ background: rgba(var(--accent-rgb),.12); }
-.memo-badge{
-  font-family: var(--sans); font-size:.65rem; color: var(--on-accent); background: var(--gold);
-  border-radius: 999px; padding: 1px 7px; white-space:nowrap;
-}
 
 .memo-verse-text, .memo-result__text{
   font-family: var(--serif); font-size:1.05rem; line-height:1.9;
@@ -775,10 +718,8 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 .memo-admin-row .memo-review-item{ flex:1; min-width:0; }
 .memo-admin-del{ flex:none; width:32px; height:32px; margin-top:8px; border:0; border-radius:50%; background:transparent; color: var(--ink-soft); cursor:pointer; font-size:1.1rem; line-height:1; }
 .memo-admin-del:hover{ background: var(--rule-soft); color: var(--red-ink); }
-.memo-admin-state{ font-size:.72rem; font-weight:600; color: var(--ink-soft); border:1px solid var(--rule); border-radius:999px; padding:1px 7px; margin-left:4px; }
+
 .memoplan-strict .memo-keep-test{ font-size:.92rem; color: var(--ink); font-weight:600; }
-.memoplan-reviewer{ display:flex; align-items:center; gap:8px; margin-top:10px; font-size:.88rem; color: var(--ink-soft); }
-.memoplan-reviewer select{ border:none; border-bottom:1px solid var(--rule); background:transparent; padding:5px 2px; font-size:16px; color: var(--ink); outline:none; min-width:140px; }
 
 /* 채점 보기 목록 (채점자 전용) */
 .memo-review-item{
@@ -985,9 +926,9 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
    반응형
    =========================================================== */
 @media (max-width:480px){
-  .week-table th, .week-table td{ font-size:.68rem; padding:6px 2px; }
+  
   /* 좁은 화면에서는 긴 책 이름(데살로니가전서 등)이 칸 안에서 네 줄까지 접히므로 그 높이로 고정 */
-  .row-label td{ height: calc(5.4em + 13px); }
+  
   main{ padding: 20px 12px 70px; }
   /* 상단 버튼이 늘어나서(계시록 암기) 좁은 화면에서는 버튼을 촘촘하게 */
   .topbar{ padding: 8px 10px; column-gap:6px; }
@@ -1007,11 +948,6 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 }
 
 /* 하루에 여러 장·절이 배정된 칸 — 하나씩 따로 눌러 연다 */
-td.is-multi{ padding:2px !important; }
-.week-multi{ display:block; padding:3px 2px; border-radius:6px; cursor:pointer; line-height:1.25; }
-.week-multi + .week-multi{ margin-top:2px; border-top:1px dashed var(--rule); }
-.week-multi:hover{ background: rgba(var(--ink-rgb),.06); }
-.week-multi.is-done{ color: var(--ink-soft); }
 
 /* ---------- 관리자: 배정 달력 ---------- */
 .assign-cal{ margin-top:28px; padding-top:18px; border-top:1px solid var(--rule); }
@@ -1043,6 +979,18 @@ button.assign-cal__day:hover{ border-color: var(--ink-soft); }
 }
 /* 날짜 하나 바꾸는 창 */
 .assign-day__now{ margin:-4px 0 14px; color: var(--ink-soft); font-size:.9rem; }
+.assign-day__now:empty{ display:none; }
+.assign-day__pick{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.assign-day__ref{ border:1px solid var(--rule); background:transparent; border-radius:999px; padding:4px 12px; font-size:.85rem; color: var(--ink-soft); cursor:pointer; }
+.assign-day__ref.is-on{ background: var(--ink); border-color: var(--ink); color: var(--bg, #fff); }
+.assign-day__text{ max-height: min(46vh, 420px); overflow-y:auto; margin-bottom:16px; padding:12px 14px; border:1px solid var(--rule-soft); border-radius:10px;
+  background: rgba(var(--accent-rgb),.04); font-family: var(--serif); line-height:1.75; font-size:.95rem; }
+.assign-day__text-title{ margin:0 0 .5em; font-size:1rem; }
+.assign-day__v{ margin:0 0 .35em; }
+.assign-day__v b{ font-family: var(--mono); font-size:.75em; color: var(--gold); margin-right:4px; }
+.assign-day__edit-title{ margin:0 0 8px; font-size:.82rem; color: var(--ink-soft); font-weight:600; }
+.modal-box.assign-day{ width: min(94vw, 560px); max-width: none; }
+.assign-cal__day.is-view{ cursor:pointer; }
 .assign-day__opts{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .assign-day__opt{
   padding:12px 8px; border:1px solid var(--rule); border-radius:10px; background: var(--paper); color: var(--ink);
@@ -1078,8 +1026,7 @@ button.assign-cal__day:hover{ border-color: var(--ink-soft); }
 
 /* ---------- 나눔 게시판 ---------- */
 .board{ margin-top: 34px; }
-.board__title{ font-size:1.15rem; display:flex; align-items:center; gap:8px; margin-bottom:12px; }
-.board__title::before{ content:""; width:4px; height:1.05em; border-radius:2px; background: var(--gold); }
+
 .board-compose{
   background: var(--card); border-radius: var(--radius); box-shadow: var(--btn-shadow);
   padding: 14px 14px 10px;
@@ -1232,19 +1179,15 @@ button.assign-cal__day:hover{ border-color: var(--ink-soft); }
    =========================================================== */
 .home-admin{ display:flex; flex-direction:column; gap:26px; }
 .home-admin h4{ margin: 0 0 8px; }
-.home-admin__photo{
-  border:1px dashed var(--rule); border-radius: var(--radius-sm); overflow:hidden;
-  aspect-ratio: 16 / 9; max-width: 420px; display:grid; place-items:center; background: rgba(var(--ink-rgb),.03);
-}
-.home-admin__photo img{ width:100%; height:100%; object-fit:cover; display:block; }
-.home-admin__photo-actions{ display:flex; gap:8px; margin-top:10px; }
-.home-admin__pick{ display:inline-block; }
+
 .home-admin__quote-form textarea{
   width:100%; border:1px solid var(--rule); border-radius: var(--radius-sm); padding:10px 12px;
   font: inherit; font-size:.92rem; background: var(--card); color: var(--ink); resize:vertical;
 }
-.home-admin__quote-row{ display:flex; gap:8px; margin-top:8px; }
-.home-admin__quote-row input{
+.home-admin__quote-row{ display:flex; gap:8px; margin-top:8px; align-items:flex-end; }
+.home-admin__quote-row textarea{ flex:1; min-width:0; }
+.home-admin__quote-form > input{ width:100%; }
+.home-admin__quote-form > input, .home-admin__quote-row input{
   flex:1; min-width:0; border:1px solid var(--rule); border-radius: var(--radius-sm); padding: 8px 12px;
   font: inherit; font-size:.88rem; background: var(--card); color: var(--ink);
 }
@@ -1362,13 +1305,12 @@ body.is-home #view-home{ padding-top:0; }
 .bk__quote{ margin:0; text-align:center; max-width: 100%; }
 .bk__quote-text{
   margin:0; font-family: var(--serif); font-size:.95rem; line-height:1.75; white-space:pre-line; word-break: keep-all;
-  display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden;
+  /* 길어도 …로 자르지 않고 다 보여 준다 — 표지에 안 들어가면 app.js fitHomeQuote가 글씨를 줄인다 */
 }
 .bk__quote-foot{ display:flex; align-items:center; justify-content:center; gap:6px; margin-top:4px; font-size:.78rem; color: var(--bk-cream-soft); }
 .bk__quote-foot cite{ font-style:normal; }
 .bk__quote-next{ border:none; background:transparent; color: inherit; cursor:pointer; width:26px; height:26px; border-radius:50%; }
 .bk__quote-next:hover{ background: rgba(255,255,255,.1); color: var(--bk-cream); }
-.bk--white .bk__front{ box-shadow: 0 14px 34px rgba(0,0,0,.16), inset 0 0 0 1px rgba(0,0,0,.06); }
 .bk--white .bk__photo{ box-shadow: 0 4px 12px rgba(0,0,0,.15); background: rgba(200,155,85,.1); }
 .bk__quote.is-swap .bk__quote-text{ animation: quoteIn .45s ease; }
 @keyframes quoteIn{ from{ opacity:0; transform: translateY(6px); } to{ opacity:1; transform:none; } }
@@ -1391,7 +1333,7 @@ body.is-home #view-home{ padding-top:0; }
 .bk-toc__stats b{ color: var(--gold); font-size:1.05rem; }
 .bk-toc__stats .memo-chapter-box__bar{ flex-basis:100%; }
 .bk-toc__note{ margin: 6px 0 12px; font-size:.82rem; line-height:1.6; color: var(--ink-soft); }
-.bk-toc__memo-open{ align-self:flex-start; }
+
 .bk-toc__list{
   flex:1; min-height:0; overflow-y:auto; list-style:none; margin:0 -6px; padding: 2px 6px 4px;
   display:flex; flex-direction:column; gap:1px;
@@ -1474,15 +1416,13 @@ body.is-home #view-home{ padding-top:0; }
 .bk__reader-page{
   min-height: var(--bk-h); padding: 26px 28px 34px 36px;
   background: var(--bk-paper); color: var(--ink); border-radius: 3px 10px 10px 3px;
-  box-shadow: inset 16px 0 20px -16px rgba(0,0,0,.28),
-              2px 2px 0 var(--bk-paper-edge), 4px 4px 0 var(--bk-paper), 5px 5px 0 var(--bk-paper-edge);
+  box-shadow: inset 16px 0 20px -16px rgba(0,0,0,.28), var(--bk-stack-r);
 }
 .bk.is-reading .bk__tabs{ position:sticky; top:16px; }
 @keyframes bkZoomIn{ from{ transform: scale(.6); opacity:0; } to{ transform:none; opacity:1; } }
 /* 필사·암기에서 돌아올 때 — 두 쪽으로 다시 물러난다 */
-.bk.is-leaving .bk__body{ animation: bkZoomOut .45s cubic-bezier(.3,.1,.2,1); }
-@keyframes bkZoomOut{ from{ transform: scale(1.12); opacity:0; } to{ transform:none; opacity:1; } }
-@media (prefers-reduced-motion: reduce){ .bk.is-reading .bk__reader, .bk.is-leaving .bk__body{ animation:none; } }
+
+@media (prefers-reduced-motion: reduce){ .bk.is-reading .bk__reader { animation:none; } }
 @media (max-width: 600px){
   .bk.is-reading .bk__tabs{ display:none; } /* 폰은 쓸 자리가 좁아 책갈피를 접는다 — 각 화면의 "‹" 단추로 돌아간다 */
   .bk.is-reading .bk__reader{ padding: 5px 6px 7px 5px; border-radius: 5px 12px 12px 5px; }
@@ -1512,7 +1452,9 @@ body.is-home #view-home{ padding-top:0; }
 .bk-toc__list:hover::-webkit-scrollbar-thumb, .bk__chapters:hover::-webkit-scrollbar-thumb, .bk__board:hover::-webkit-scrollbar-thumb{ background: rgba(var(--ink-rgb),.3); }
 
 /* 옆면 책갈피 — 구약 · 신약 · 암기 셋만, 리본처럼 */
-.bk__tabs{ flex:none; display:flex; flex-direction:column; align-items:flex-start; gap: clamp(8px, 1.4vh, 16px); margin-top: clamp(22px, 5vh, 64px); margin-left:-8px; z-index:0; } /* 책 뒤에 끼워 둔 것처럼 — 표지보다 뒤 */
+.bk__tabs{ flex:none; display:flex; flex-direction:column; align-items:flex-start; gap: clamp(8px, 1.4vh, 16px);
+  /* 맨 위 ✕(뒤로가기) 책갈피까지 종이 안쪽에서 나오게 — ✕ 높이 + 간격 + 위 여백만큼 내린다 */
+  margin-top: calc(clamp(26px, 4.2vh, 34px) + 6px + clamp(16px, 3vh, 34px)); margin-left:-8px; z-index:0; } /* 책 뒤에 끼워 둔 것처럼 — 표지보다 뒤 */
 .bk__tab{
   position:relative; width: var(--bk-tab-w); padding: clamp(12px, 2vh, 22px) 0 clamp(14px, 2.3vh, 26px) 5px; border:none; cursor:pointer;
   writing-mode: vertical-rl; text-orientation: upright;
@@ -1556,7 +1498,6 @@ body.is-home #view-home{ padding-top:0; }
   .bk__tab.is-on{ width:45px; }
 }
 
-
 /* ===========================================================
    성경책 모양 — 참고 이미지: 복숭아빛 가죽 · 바느질 · 금박 모서리 · 십자가 햇살 · 언덕,
    펼치면 크림 종이 · 금빛 넝쿨 모서리 · 겹친 책장 단면 · 아래로 늘어진 리본
@@ -1564,17 +1505,27 @@ body.is-home #view-home{ padding-top:0; }
    =========================================================== */
 .bk{
   --bk-h: max(520px, calc(100dvh - 84px)); /* 아래 리본·책장 단면 자리만큼 뺀다 */
-  --bk-leather: #F0A16B; --bk-leather-2: #DD8147; --bk-stitch: rgba(255,238,214,.9);
+  --bk-leather: #EC9254; --bk-leather-2: #D46F35; --bk-stitch: rgba(255,238,214,.9);
   --bk-gold: #F6D59C; --bk-cream: #FFF8EF; --bk-cream-soft: rgba(255,248,239,.85); --bk-foil: rgba(255,228,184,.9);
   --bk-paper: #FCF7EE; --bk-paper-edge: #E8DCC6; --bk-shade: 120,80,40;
-  --bk-hills: url(../img/bk-hills.svg);
+  /* 펼친 책의 겹겹이 쌓인 책장 단면 (종이 1px + 단면 선 1px) × 4장 = 8px. 책갈피는 이 가운데(4px)에서 나온다 */
+  --bk-stack-end: #D8C6A8;
+  --bk-edge-paper: #FBF4E6; --bk-edge-line: #D6C29E; /* 덮은 책의 책장 단면 (세 책 공통) */
+  --bk-stack-r: 1px 0 0 var(--bk-paper-edge), 2px 1px 0 var(--bk-paper), 3px 1px 0 var(--bk-paper-edge), 4px 2px 0 var(--bk-paper),
+                5px 2px 0 var(--bk-paper-edge), 6px 3px 0 var(--bk-paper), 7px 3px 0 var(--bk-paper-edge), 8px 4px 0 var(--bk-stack-end),
+                /* 아래 단면은 책등까지 이어지게 — 가운데 아래에 가죽이 파여 보이지 않게 */
+                0 1px 0 var(--bk-paper-edge), 0 2px 0 var(--bk-paper), 0 3px 0 var(--bk-paper-edge), 0 4px 0 var(--bk-stack-end);
+  --bk-stack-l: -1px 0 0 var(--bk-paper-edge), -2px 1px 0 var(--bk-paper), -3px 1px 0 var(--bk-paper-edge), -4px 2px 0 var(--bk-paper),
+                -5px 2px 0 var(--bk-paper-edge), -6px 3px 0 var(--bk-paper), -7px 3px 0 var(--bk-paper-edge), -8px 4px 0 var(--bk-stack-end),
+                0 1px 0 var(--bk-paper-edge), 0 2px 0 var(--bk-paper), 0 3px 0 var(--bk-paper-edge), 0 4px 0 var(--bk-stack-end);
+  --bk-hills: url(../img/bk-hills.svg?v=2);
   /* 안의 글자·칸은 책 높이에 맞춰 커진다 (책이 크면 크게) */
   font-size: clamp(15px, calc(var(--bk-h) * .021), 21px);
 }
 .bk.bk--white{
   --bk-leather: #FCF8F1; --bk-leather-2: #EFE6D7; --bk-stitch: rgba(201,156,88,.75);
   --bk-gold: #C99C58; --bk-cream: #5A4630; --bk-cream-soft: rgba(90,70,48,.72); --bk-foil: rgba(201,156,88,.8);
-  --bk-hills: url(../img/bk-hills-page.svg);
+  --bk-hills: url(../img/bk-hills-page.svg?v=2);
 }
 
 /* ---------- 닫힌 표지 ---------- */
@@ -1586,9 +1537,11 @@ body.is-home #view-home{ padding-top:0; }
     linear-gradient(90deg, rgba(90,40,10,.30) 0, rgba(90,40,10,.12) 16px, rgba(255,255,255,.22) 20px, transparent 30px),
     radial-gradient(90% 60% at 60% 22%, rgba(255,255,255,.25), transparent 70%),
     linear-gradient(160deg, var(--bk-leather), var(--bk-leather-2));
-  box-shadow: 0 18px 40px rgba(140,70,20,.25), 0 4px 10px rgba(0,0,0,.08), inset 0 0 0 1px rgba(255,255,255,.14);
+  /* 표지 그림자 — 책 색마다 그림자 색만 다르다 (--bk-cover-shadow). 덮어쓰지 않아야 책장 단면이 모든 책에 남는다 */
+  --bk-cover-shadow: 0 18px 40px rgba(140,70,20,.25), 0 4px 10px rgba(0,0,0,.08), inset 0 0 0 1px rgba(255,255,255,.14);
+  box-shadow: var(--bk-cover-shadow);
 }
-.bk--white .bk__front{ box-shadow: 0 18px 40px rgba(120,90,50,.18), inset 0 0 0 1px rgba(0,0,0,.05); }
+.bk--white .bk__front{ --bk-cover-shadow: 0 18px 40px rgba(120,90,50,.18), inset 0 0 0 1px rgba(0,0,0,.05); }
 /* 금박 테두리 + 바깥쪽 바느질 + 네 모서리 장식 */
 .bk__front::before{
   inset: 16px 16px 16px 34px; border:none; border-radius: 4px 12px 12px 4px;
@@ -1651,15 +1604,15 @@ body.is-home #view-home{ padding-top:0; }
 /* ---------- 펼친 쪽: 크림 종이 · 금빛 테두리와 넝쿨 · 책등 쪽 그늘 · 겹친 책장 ---------- */
 .bk__page, .bk__back{ border:none; z-index:1; }
 .bk__page{
-  padding: 8% 8% 6% 8.5%; border-radius: 2px 8px 8px 2px;
-  background: linear-gradient(90deg, rgba(var(--bk-shade),.18), rgba(var(--bk-shade),.05) 5%, transparent 14%), var(--bk-paper);
-  box-shadow: 1px 1px 0 var(--bk-paper-edge), 2px 2px 0 var(--bk-paper), 3px 3px 0 var(--bk-paper-edge), 4px 4px 0 var(--bk-paper), 5px 5px 0 #D8C6A8;
+  padding: 8% 8% 6% 8.5%; border-radius: 0 8px 8px 0; /* 책등 쪽은 모서리 없이 — 두 쪽이 한 장처럼 붙게 */
+  background: linear-gradient(90deg, rgba(var(--bk-shade),.12), rgba(var(--bk-shade),.04) 5%, transparent 14%), var(--bk-paper);
+  box-shadow: var(--bk-stack-r);
 }
 .bk__back{
-  padding: 8% 8.5% 6% 8%; border-radius: 8px 2px 2px 8px;
-  background: url(../img/bk-hills-faint.svg) center bottom / 100% auto no-repeat,
-              linear-gradient(270deg, rgba(var(--bk-shade),.18), rgba(var(--bk-shade),.05) 5%, transparent 14%), var(--bk-paper);
-  box-shadow: -1px 1px 0 var(--bk-paper-edge), -2px 2px 0 var(--bk-paper), -3px 3px 0 var(--bk-paper-edge), -4px 4px 0 var(--bk-paper), -5px 5px 0 #D8C6A8;
+  padding: 8% 8.5% 6% 8%; border-radius: 8px 0 0 8px;
+  background: url(../img/bk-hills-faint.svg?v=2) center bottom / 100% auto no-repeat,
+              linear-gradient(270deg, rgba(var(--bk-shade),.12), rgba(var(--bk-shade),.04) 5%, transparent 14%), var(--bk-paper);
+  box-shadow: var(--bk-stack-l);
 }
 .bk__page::before, .bk__back::before, .bk__reader-page::before{
   content:""; position:absolute; inset: 3.2%; pointer-events:none; z-index:0; border-radius:3px;
@@ -1694,7 +1647,7 @@ body.is-home #view-home{ padding-top:0; }
 .bk.is-reading .bk__reader{
   padding: 14px 16px 16px 14px; border-radius: 10px 20px 20px 10px;
   background: radial-gradient(90% 60% at 50% 20%, rgba(255,255,255,.18), transparent 70%), linear-gradient(160deg, var(--bk-leather), var(--bk-leather-2));
-  outline: 2px dashed var(--bk-stitch); outline-offset: -7px;
+  outline: 2px dashed var(--bk-stitch); outline-offset: -5px; /* 책장 단면(8px)과 겹치지 않게 */
   box-shadow: 0 20px 44px rgba(var(--bk-shade),.22);
 }
 .bk__reader-page{
@@ -1753,7 +1706,7 @@ body.is-home #view-home{ padding-top:0; }
   box-shadow: 0 30px 70px rgba(0,0,0,.35), 0 8px 20px rgba(0,0,0,.18);
 }
 .bk.is-reading .bk__reader-page{ min-height: calc(var(--bk-h) - 30px); }
-.bk.is-leaving .bk__body{ animation:none; }
+
 @media (max-width: 600px){
   .bk.is-reading .bk__reader{ width: 100%; }
 }
@@ -1888,7 +1841,8 @@ body.is-home #view-home{ padding-top:0; }
 .bk__leaf .bk__leaf-back{ transform: rotateY(180deg); }
 .bk__leaf-shade{
   position:absolute; inset:0; pointer-events:none; opacity:0;
-  background: linear-gradient(90deg, rgba(var(--bk-shade),.22), rgba(var(--bk-shade),.06) 40%, transparent 70%);
+  /* 책등(이음매)에서는 그늘이 0에서 시작 — 넘기는 종이와 옆 화면이 같은 그림으로 이어질 때(뽑기 등) 가운데 턱이 지지 않게 */
+  background: linear-gradient(90deg, transparent, rgba(var(--bk-shade),.16) 12%, rgba(var(--bk-shade),.06) 40%, transparent 70%);
 }
 /* 읽는 쪽은 자리·폭이 바로 바뀐다 (움직임은 넘기는 한 장이 맡는다) */
 .bk.is-reading .bk__reader{ transition:none !important; }
@@ -2030,7 +1984,8 @@ body.is-home #view-home{ padding-top:0; }
   .bk__body::before{ display:none; }
   .bk__case{
     display:block; position:absolute; pointer-events:none;
-    background: radial-gradient(90% 70% at 50% 30%, rgba(255,255,255,.18), transparent 70%), linear-gradient(160deg, var(--bk-leather), var(--bk-leather-2));
+    /* 위→아래로만 짙어지게 — 왼쪽·오른쪽 가죽이 책등에서 같은 색으로 이어진다 (대각선이면 가운데서 색이 끊겨 두 장처럼 보인다) */
+    background: linear-gradient(180deg, color-mix(in srgb, var(--bk-leather) 88%, #fff), var(--bk-leather) 35%, var(--bk-leather-2));
   }
   .bk__case::before{ content:""; position:absolute; inset:7px; border: 2px dashed var(--bk-stitch); }
   /* 뒤표지 — 앞표지와 같은 크기로 늘 그 자리에 (커지거나 올라오지 않는다). 덮었을 땐 앞표지 바로 밑 */
@@ -2038,13 +1993,15 @@ body.is-home #view-home{ padding-top:0; }
     z-index:0; top:-14px; bottom:-16px; right:-16px; width: calc(var(--bk-w) + 16px);
     border-radius: 0 20px 20px 0; box-shadow: 0 20px 44px rgba(var(--bk-shade),.22);
   }
-  .bk__case--r::before{ border-left:none; border-radius: 0 13px 13px 0; left:0; }
+  .bk__case--r::before{ border-left:none; border-radius: 0 13px 13px 0; left:0; right:5px; }
+  /* 덮었을 때 뒤표지 판의 왼쪽 모서리도 앞표지처럼 둥글게 — 직각 모서리가 앞표지 뒤로 삐져나와 보이지 않게 */
+  .bk:not(.is-open) .bk__case--r{ border-radius: 14px 20px 20px 14px; } /* 오른쪽 바느질은 책장 단면(8px) 밖으로 */
   /* 앞표지(바깥) = 뒤표지와 같은 판 — 책장보다 위·아래·바깥으로 조금 크다. 넘기면 안쪽 가죽(.bk__case--l)이 왼쪽 쪽을 감싼다.
      덮었을 땐 아래·오른쪽으로 책장 단면과 뒤표지가 살짝 비친다 */
   .bk__front{
-    top:-14px; bottom:-16px; right:-16px; border-radius: 6px 20px 20px 6px;
-    box-shadow: 1px 1px 0 var(--bk-paper-edge), 2px 2px 0 var(--bk-paper), 3px 3px 0 var(--bk-paper-edge), 4px 4px 0 var(--bk-paper),
-                6px 6px 0 var(--bk-leather-2), 0 22px 40px rgba(140,70,20,.22);
+    top:-14px; bottom:-16px; right:-16px; border-radius: 14px 20px 20px 14px; /* 책등 쪽(왼쪽) 위·아래도 둥글게 */
+    /* 덮었을 때 책장 단면(흰 줄)은 그리지 않는다 — 펴고 덮는 동안 책갈피와 겹쳐 보였다 */
+    box-shadow: var(--bk-cover-shadow);
   }
   .bk__body::after{ display:none; }
   /* 앞표지 안쪽 — 표지 뒷면(왼쪽 쪽)과 같은 면, 1px 뒤에. 바깥쪽(펼치면 왼쪽)으로만 넘친다 */
@@ -2061,18 +2018,46 @@ body.is-home #view-home{ padding-top:0; }
   .bk__ribbon{ transition: left var(--bk-turn) var(--bk-ease); }
   /* 오른쪽 쪽 여백은 책 폭(%)이 아니라 한 쪽 폭 기준으로 고정 — 펼치고 덮는 동안 책 폭이 변해도
      여백·장 번호 칸 배열이 그대로 (예전에는 % 여백이라 5칸 ↔ 7칸으로 계속 다시 배열됐다) */
-  .bk__page{ padding: calc(var(--bk-w) * .16) calc(var(--bk-w) * .16) calc(var(--bk-w) * .12) calc(var(--bk-w) * .17); }
+  /* 왼쪽 쪽(목차)과 거울처럼 같은 여백 — 두 쪽의 제목·선이 같은 높이에 온다 */
+  .bk__page{ padding: calc(var(--bk-w) * .08) calc(var(--bk-w) * .08) calc(var(--bk-w) * .06) calc(var(--bk-w) * .085); }
   /* 책갈피 — 장식 없이 단순하게, 펼쳤든 덮었든 같은 모양:
      책장 끝에서 바로 나와 표지 가죽 앞에 얹힌다 (가죽만큼 조금 길게) */
   .bk__tabs{ position:relative; }
   /* 덮었을 때는 앞표지 뒤(책장 사이)에서 나온다 — 표지 위에 얹히지 않게.
      펼칠 때는 표지가 조금 넘어간 뒤(.25s) 가죽 앞으로 올라오고, 덮을 때는 바로 표지 뒤로 */
-  .bk .bk__tabs{ z-index:0; margin-left: 0; transition: z-index 0s; }
-  .bk.is-open .bk__tabs{ z-index:2; transition: z-index 0s .25s; }
-  .bk__tab{ width: calc(var(--bk-tab-w) + 12px); padding-left: 12px; }
-  .bk__tab:hover{ width: calc(var(--bk-tab-w) + 16px); }
-  .bk__tab.is-on{ width: calc(var(--bk-tab-w) + 20px); }
+  /* margin-left도 같이 적어 둔다 — 빠지면 펼칠 때 책갈피가 단번에 제자리로 튀어(표지 위로 겹쳤다가) 떨어져 보였다 */
+  .bk .bk__tabs{ z-index:0; margin-left: 0; transition: margin-left var(--bk-turn) var(--bk-ease), transform .56s cubic-bezier(.3,.1,.2,1), z-index 0s; }
+  .bk.is-open .bk__tabs{ z-index:2; transition: margin-left var(--bk-turn) var(--bk-ease), transform .56s cubic-bezier(.3,.1,.2,1), z-index 0s .25s; }
+  /* 덮은 책 — 책갈피는 앞표지 끝에서 바로, 책장 사이에서 나온다 (뒤표지 가죽에 붙은 것처럼 보이지 않게).
+     표지의 그림자(종이 단면·뒤표지)보다 앞에 두고, 표지 끝(책장 오른쪽 +16px)에서 시작해 약 25px 보인다 */
+  .bk:not(.is-open):not(.is-reading) .bk__tabs{ z-index:3; margin-left:16px;
+    transition: margin-left var(--bk-turn) var(--bk-ease), z-index 0s var(--bk-turn); } /* 덮을 때는 표지가 다 덮인 뒤에 앞으로 */
+  .bk__tab{ width: calc(var(--bk-tab-w) - 18px); padding-left: 0;
+    background-image: linear-gradient(90deg, rgba(0,0,0,.18), rgba(0,0,0,0) 6px); } /* 왼쪽 끝 그늘 — 책장 사이에서 나온 느낌 */
+  .bk__tab:hover{ width: calc(var(--bk-tab-w) - 14px); }
+  .bk__tab.is-on{ width: calc(var(--bk-tab-w) - 10px); }
+  /* 펼친 책 — 책갈피는 오른쪽 쪽 종이 끝에서 바로 나온다 (가죽 위에 붙은 것처럼 보이지 않게).
+     겹친 책장 단면(8px)의 가운데에서 시작해 가죽(16px)을 덮고, 가죽 밖으로 약 25px 보인다.
+     ✕(뒤로가기) 단추도 같은 규칙 — 책갈피와 늘 같은 길이 */
+  :is(.bk.is-open, .bk.is-reading) .bk__tabs{ margin-left: 4px; } /* 겹친 책장(8px)의 가운데 — 위 2장 밑, 아래 2장 위 */
+  :is(.bk.is-open, .bk.is-reading) :is(.bk__tab, .bk__goback){ width: calc(var(--bk-tab-w) - 6px); padding-left: 12px;
+    background-image: linear-gradient(90deg, rgba(0,0,0,.16), rgba(0,0,0,0) 7px); } /* 왼쪽 끝 그늘 — 책장 사이에서 나온 느낌 */
+  :is(.bk.is-open, .bk.is-reading) :is(.bk__tab, .bk__goback):hover{ width: calc(var(--bk-tab-w) - 2px); }
+  :is(.bk.is-open, .bk.is-reading) .bk__tab.is-on{ width: calc(var(--bk-tab-w) + 2px); }
+  /* 책갈피 자리 폭은 늘 같게 — 책갈피가 나오고 들어가도 책은 제자리 (책갈피만 옆으로 나온다) */
+  .bk__tabs{ width: calc(var(--bk-tab-w) + 10px); }
 }
+/* 펼친 책 — 책갈피·✕(뒤로가기)는 책 속으로 거의 들어가 끝만 얇게 보이고, 마우스를 올리면 나온다.
+   (마우스가 없는 화면은 늘 나와 있다. 키보드로 고를 때도 나온다) */
+@media (min-width: 601px) and (hover: hover){
+  .bk__tab, .bk__goback{ transition: width .28s cubic-bezier(.3,.1,.2,1), color .2s, filter .15s, box-shadow .18s, opacity .3s, background-color .25s; }
+  .bk__goback svg{ transition: opacity .2s; }
+  :is(.bk.is-open, .bk.is-reading) .bk__tabs:not(:hover):not(:has(:focus-visible)) :is(.bk__tab, .bk__goback){ width: 22px; color: transparent; box-shadow: 1px 1px 4px rgba(0,0,0,.12); }
+  :is(.bk.is-open, .bk.is-reading) .bk__tabs:not(:hover):not(:has(:focus-visible)) .bk__tab.is-on{ width: 28px; }
+  :is(.bk.is-open, .bk.is-reading) .bk__tabs:not(:hover):not(:has(:focus-visible)) .bk__goback svg{ opacity:0; }
+  :is(.bk.is-open, .bk.is-reading) .bk__tabs:not(:hover):not(:has(:focus-visible)) .bk__tab-badge{ transform: scale(.75); }
+}
+
 
 /* 책 안의 필사·암기 단추 — 암기 화면 단추(암기 완료)와 같은 모양: 테두리 없이 옅은 바탕, 작고 차분한 글씨.
    (필사의 "닫기"는 위 "‹ 장 목록"과 겹쳐서 없앴다) */
@@ -2091,3 +2076,511 @@ body.is-home #view-home{ padding-top:0; }
 /* 책갈피를 누른 뒤 생기던 빨간(주황) 포커스 테두리 없애기 — 키보드로 옮길 때만 살짝 밝게 */
 .bk__tab:focus, .bk__tab:focus-visible{ outline:none; }
 .bk__tab:focus-visible{ filter: brightness(1.08); }
+
+/* 표지 사진이 있을 때 — 십자가는 숨기고, 사진은 표지 위쪽 절반에 금박 테두리 안으로 (사방에 조금씩 여백).
+   말씀은 그 아래 절반에 */
+.bk__front:has(.bk__photo:not(.is-empty)){
+  --ph-gap: 12px; --fr-t: 16px; --fr-r: 16px; --fr-l: 34px; /* 금박 테두리(::before) 자리 */
+  padding-top: calc((var(--bk-h) + 30px) * .5 + 18px);
+}
+.bk__front:has(.bk__photo:not(.is-empty)) .bk__emblem{ display:none; }
+/* 금박 테두리·모서리 넝쿨은 사진 위에 얹어 사진 모서리를 꾸민다 */
+.bk__front:has(.bk__photo:not(.is-empty))::before, .bk__front:has(.bk__photo:not(.is-empty))::after{ z-index:1; }
+.bk__front:has(.bk__photo:not(.is-empty)) .bk__photo{
+  position:absolute; z-index:0; margin:0; width:auto; aspect-ratio:auto;
+  top: calc(var(--fr-t) + var(--ph-gap)); left: calc(var(--fr-l) + var(--ph-gap)); right: calc(var(--fr-r) + var(--ph-gap));
+  height: calc((var(--bk-h) + 30px) * .5 - var(--fr-t) - var(--ph-gap));
+  border: 2px solid var(--bk-gold); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.22);
+}
+@media (max-width: 600px){
+  .bk__front:has(.bk__photo:not(.is-empty)){ --fr-t: 12px; --fr-r: 12px; --fr-l: 26px; --ph-gap: 10px; padding-top: calc(var(--bk-h) * .5 + 14px); }
+  .bk__front:has(.bk__photo:not(.is-empty)) .bk__photo{ height: calc(var(--bk-h) * .5 - var(--fr-t) - var(--ph-gap)); }
+}
+
+/* 표지 말씀 — 아래 언덕 그림과 겹쳐도 잘 읽히게, 글 뒤에 표지색을 옅게 번지듯 깔고 글자 그림자를 조금 진하게 */
+.bk__front .bk__quote{
+  position:relative; z-index:1; padding: .55em 1em .45em; border-radius: 16px;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--bk-leather-2) 78%, transparent) 60%, color-mix(in srgb, var(--bk-leather-2) 0%, transparent));
+  /* 배경은 연하게 — 표지색이 살짝만 깔리게 */
+  background: color-mix(in srgb, var(--bk-leather-2) 28%, transparent);
+  box-shadow: 0 0 18px 10px color-mix(in srgb, var(--bk-leather-2) 28%, transparent);
+}
+.bk__front .bk__quote-text{ text-shadow: 0 1px 2px rgba(90,40,10,.45); }
+.bk--white .bk__front .bk__quote-text{ text-shadow: 0 0 6px rgba(255,255,255,.9); }
+
+/* 표지 말씀과 출처 사이 ── ✝ ── — 금박 테두리와 같은 금빛 가는 선 사이에 작은 십자가 */
+.bk__quote-rule{
+  display:flex; align-items:center; justify-content:center; gap:.55em;
+  margin: .55em auto .1em; width: min(11em, 70%);
+  color: var(--bk-gold); font-size: .8em; line-height:1;
+}
+.bk__quote-rule[hidden]{ display:none; }
+.bk__quote-rule::before, .bk__quote-rule::after{ content:""; flex:1; height:1px; background: currentColor; opacity:.75; }
+.bk__front:has(.bk__photo:not(.is-empty)) .bk__quote-rule{ color: var(--bk-gold); }
+
+/* 출처를 가운데로 — 오른쪽 새로고침(↻)과 같은 폭의 빈 자리를 왼쪽에 둬서 출처가 구분선 십자가 아래 정가운데에 온다 */
+.bk__quote-foot:has(.bk__quote-next:not([hidden]))::before{ content:""; flex:none; width:26px; }
+
+/* 책 안 화면(오른쪽 쪽·두 쪽 합침)의 금빛 테두리를 왼쪽 쪽 테두리와 같은 자리·크기로 —
+   왼쪽은 책장 크기의 3.2% 안쪽, 모서리 넝쿨은 테두리 폭의 22% */
+@media (min-width: 601px){
+  .bk__reader-frame{
+    inset: calc(var(--rd-h, 640px) * .032) calc(var(--bk-w) * .032);
+    background-size: calc(var(--bk-w) * .94 * .22), calc(var(--bk-w) * .94 * .22), calc(var(--bk-w) * .94 * .22), calc(var(--bk-w) * .94 * .22);
+  }
+}
+
+/* 계시록 책갈피 — 오른쪽 책장에 따로 장 목록·제목·닫기를 두지 않는다 (암기 첫 화면이 그 자리에 놓인다) */
+.bk.is-memo-sec .bk__page .bk__page-head, .bk.is-memo-sec .bk__page .bk__back-toc{ visibility:hidden; }
+
+/* 책을 펼치는 동안 오른쪽 책장 위에 미리 놓아 두는 화면 모습 (다 펼쳐지면 진짜 화면으로 바뀐다) */
+.bk__open-ghost{ inset:0; z-index:3; }
+
+/* 계시록 책갈피도 다른 책갈피처럼 — 옅은 바탕에 같은 계열의 진한 글자 */
+.bk__tab.is-memo{ background:#E89A8C; color:#5E1A12; }
+
+/* 어록 등록: 출처 칸 옆에 등록 단추, 어록 내용은 아래 한 줄 전체 */
+.home-admin__quote-row--top{ margin-top:0; align-items:center; }
+.home-admin__quote-row--top input{ flex:1; min-width:0; }
+.home-admin__quote-form > textarea{ display:block; width:100%; margin-top:8px; box-sizing:border-box; }
+
+/* ===== 하나뿐인 "뒤로" 단추 — 책 오른쪽 위에 꽂힌 빨간 책갈피 (✕) ===== */
+#bk .btn-back, #bk .bk__close, #bk .bk__back-toc, #bk .view-home-back{ display:none !important; }
+/* 구약 책갈피 바로 위에 작은 책갈피로 — 구약 자리는 그대로 두고 그 위 빈자리에 얹는다 */
+.bk__goback{
+  position:absolute; z-index:3; left:0; top: calc(-1 * clamp(26px, 4.2vh, 34px) - 6px);
+  width: calc(var(--bk-tab-w) - 10px); height: clamp(26px, 4.2vh, 34px); padding: 0 0 0 8px; /* 펼친 책의 책갈피와 같은 길이 */
+  display:flex; align-items:center; justify-content:center;
+  border:none; cursor:pointer; border-radius: 0 8px 8px 0;
+  color:#fff; background:#C9443A; box-shadow: 2px 2px 6px rgba(0,0,0,.15);
+  transition: width .18s, filter .15s, opacity .3s;
+}
+.bk__goback svg{ width:14px; height:14px; }
+.bk__goback:hover{ width: calc(var(--bk-tab-w) - 6px); filter: brightness(1.06); }
+.bk__goback:focus, .bk__goback:focus-visible{ outline:none; }
+/* 책이 덮여 있을 때는 없다 */
+.bk:not(.is-open) .bk__goback{ opacity:0; pointer-events:none; transition: opacity .15s; }
+/* 크게 펼친 쪽(필사·암기 등) 위에도 보이게 책갈피 묶음을 맨 앞으로 */
+.bk.is-open .bk__tabs{ z-index:7; }
+@media (max-width: 600px){
+  /* 폰은 필사·암기 중에 책갈피를 접지만, 이 단추만은 남긴다 */
+  .bk.is-reading .bk__tabs{ display:flex; width:0; }
+  .bk.is-reading .bk__tabs .bk__tab{ display:none; }
+  .bk__goback{ width:39px; height:20px; top:-24px; padding-left:5px; }
+  .bk__goback:hover{ width:39px; }
+}
+
+/* ===== 검정 성경책 — 검은 가죽에 금박 ===== */
+.bk.bk--black{
+  --bk-leather: #34302C; --bk-leather-2: #161412; --bk-stitch: rgba(214,178,110,.7);
+  --bk-gold: #D9B46E; --bk-cream: #F4E6CC; --bk-cream-soft: rgba(244,230,204,.75); --bk-foil: rgba(217,180,110,.75);
+}
+.bk--black .bk__front{ --bk-cover-shadow: 0 18px 40px rgba(0,0,0,.4), 0 4px 10px rgba(0,0,0,.2), inset 0 0 0 1px rgba(255,255,255,.08); }
+.bk--black .bk__ribbon{ background: linear-gradient(90deg, #7A1F1F, #A8322E 45%, #6E1B1B); }
+.bk-set__color.is-black::before{ background: linear-gradient(160deg, #3A3531, #121110); }
+
+/* 계시록 첫 화면 — "‹ 닫기" 줄이 빠진 만큼 내용을 조금 내린다 (아래 여백이 넉넉해서) */
+#bk-reader-page #memo-home{ padding-top: calc(var(--rd-h, 640px) * .055); }
+
+/* 오른쪽 쪽 제목 줄도 왼쪽 목차 제목 줄과 같은 모양 (글자·간격·선) */
+.bk__page-head{ gap:8px; padding-bottom:8px; }
+.bk__page-title{ font-family: var(--serif); letter-spacing:.2em; }
+.bk__page-count{ font-family: inherit; }
+
+/* ===== 창(본문 보기·범위 고르기·단축키 등)도 성경책 종이처럼 — 크림색 종이, 금빛 테두리, 명조 제목 ===== */
+.modal-overlay .modal-box{
+  color-scheme: light; color:#2E2418;
+  --card:#FFFDF8; --ink:#2E2418; --ink-soft:#8A7A64; --rule: rgba(212,162,94,.45); --rule-soft: rgba(212,162,94,.25);
+  --gold:#C2702E; --accent-rgb: 194,112,46; --ink-rgb: 46,36,24;
+  --primary-bg:#FFFDF8; --primary-fg:#2E2418; --primary-hover:#FBF1E2;
+  background:
+    linear-gradient(rgba(255,255,255,.35), rgba(255,255,255,0)),
+    #FBF6EC;
+  border: 1px solid rgba(212,162,94,.55);
+  box-shadow: 0 18px 50px rgba(60,35,10,.28), inset 0 0 0 6px #FBF6EC, inset 0 0 0 7px rgba(212,162,94,.4);
+}
+.modal-overlay{ background: rgba(60,40,20,.38); }
+.modal-overlay .modal-box__title{ font-family: var(--serif); color:#2E2418; }
+.modal-overlay .modal-close{ color:#8A7A64; }
+.modal-overlay .modal-close:hover{ color:#2E2418; background: rgba(212,162,94,.15); }
+.modal-overlay .modal-box .btn{ background: rgba(255,255,255,.7); color:#2E2418; border:1px solid rgba(212,162,94,.5); box-shadow:none; }
+.modal-overlay .modal-box .btn:hover{ background:#FBEBD6; border-color: rgba(194,112,46,.55); transform:none; }
+.modal-overlay .modal-box .btn--primary, .modal-overlay .modal-box .btn--accent{ background:#C2702E; color:#fff; border-color:#C2702E; }
+.modal-overlay .modal-box .btn--primary:hover, .modal-overlay .modal-box .btn--accent:hover{ background:#AE5F22; border-color:#AE5F22; }
+/* 본문 보기 — 절 번호는 금빛 */
+.modal-box--text .source-row > :first-child { color:#B8873F; }
+.modal-box--text .source-row__text{ color:#2E2418; }
+.modal-box--text .memo-chapter-text .source-row.is-playable:hover .source-row__text{ background: rgba(212,162,94,.14); }
+.modal-box--text .memo-chapter-text .source-row.is-playing .source-row__text{ background: rgba(212,162,94,.26); }
+
+/* 책장을 넘기는 동안 책등 자리를 종이로 메운다 (가운데 흰 줄 방지) */
+/* 넘기는 종이·남은 쪽 그림보다 밑에 깔려, 둘 사이 틈으로만 보인다 (그림 위에 줄을 긋지 않게) */
+/* 책 아래로 늘어진 리본은 없앤다 */
+.bk__ribbon{ display:none !important; }
+
+/* ===== 검정 성경책 — 안쪽 종이·글자도 어둡게 (어두운 종이에 따뜻한 밝은 글자, 금빛 장식은 그대로) ===== */
+.bk.bk--black, :root[data-theme] .bk.bk--black{
+  color-scheme: dark; color:#ECE2D0;
+  --bk-paper:#25211D; --bk-paper-edge:#3A332B; --bk-shade: 0,0,0; --bk-stack-end:#4A4036;
+  --paper:#1E1B18; --card:#2D2823; --ink:#ECE2D0; --ink-soft:#A89B87; --rule: rgba(217,180,110,.28); --rule-soft: rgba(217,180,110,.16);
+  --gold:#E08A45; --on-accent:#1E1B18; --red-ink:#E57F72; --green-ink:#62B07F;
+  --primary-bg:#2D2823; --primary-fg:#ECE2D0; --primary-hover:#38312A;
+  --head-bg:#2D2823; --head-fg:#D8CCB8; --focus:#E08A45;
+  --ink-rgb: 236,226,208; --accent-rgb: 224,138,69; --red-rgb: 229,127,114; --green-rgb: 98,176,127;
+  --btn-shadow: 0 1px 2px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.35);
+  --btn-shadow-hover: 0 2px 4px rgba(0,0,0,.55), 0 6px 14px rgba(0,0,0,.4);
+}
+/* 검정 책도 테두리·넝쿨 장식·바느질 선은 다른 책과 같은 모양·같은 진하기 (색만 검정 책의 금빛) */
+/* 왼쪽 쪽 아래 언덕 그림도 어두운 종이에 스며들게 */
+.bk--black .bk__back{
+  background: url(../img/bk-hills-dark.svg?v=5) center bottom / 100% auto no-repeat,
+              linear-gradient(270deg, rgba(var(--bk-shade),.18), rgba(var(--bk-shade),.05) 5%, transparent 14%), var(--bk-paper);
+}
+/* 검정 표지 아래 언덕도 안쪽 종이와 같은 그림·같은 색감으로 (회색 대신 어두운 갈색) */
+/* 검정 책 언덕 — 어두운 갈색 언덕에, 나무·십자가는 주황·흰색 책과 같은 색으로 */
+.bk.bk--black{ --bk-hills: url(../img/bk-hills-dark.svg?v=5); }
+
+/* ===== 뽑기 — 넓은 화면은 두 쪽: 왼쪽 쪽 = 뽑기, 오른쪽 쪽 = 뽑기 결과 (다른 화면처럼 제목 줄 + 같은 여백) ===== */
+.gacha-spread__head{ display:none; }
+@media (min-width: 601px){
+  #bk-reader-page #view-gacha .gacha-tabs{ display:none; }
+  /* 두 쪽의 글 자리 = 목차 쪽과 같은 여백 (바깥 .08 · 책등 쪽 .085 — 한 쪽 폭 기준) */
+  #bk-reader-page #view-gacha .gacha-spread{
+    display:grid; grid-template-columns: 1fr 1fr; column-gap: calc(var(--bk-w) * .17); align-items:start;
+    margin: calc(var(--bk-w) * .08 - 37px) calc(var(--bk-w) * -.02 - 13.5px) 0;
+  }
+  #bk-reader-page #view-gacha .gacha-spread__page{ min-width:0; }
+  #bk-reader-page #view-gacha .gacha-spread__head{ display:flex; margin-bottom: 1.1em; }
+  /* 소리·뽑기 고르기 줄은 제목 아래 오른쪽 */
+  #bk-reader-page #view-gacha .gacha__head{ margin-top:0; }
+  /* 오른쪽 쪽 = 상품 + 내가 뽑은 것, 길면 이 쪽만 굴린다 */
+  #bk-reader-page #view-gacha .gacha-spread__right{ max-height: calc(var(--rd-h, 640px) - var(--bk-w) * .14 - 40px); overflow-y:auto; padding-right:4px; }
+  #bk-reader-page #view-gacha .gacha-spread__subhead{ display:flex; }
+}
+
+/* ===== 뽑기 상품 — 종류별 묶음 (색 점 + 이름 + 개수, 아래 항목 칩) ===== */
+.gacha-spread__subhead{ display:none; margin: 1.6em 0 .8em; padding-bottom:.35em; border-bottom:1px solid var(--rule-soft);
+  font-weight:700; color: var(--ink); }
+.gacha-spread__subhead.is-always{ display:flex; }
+.gacha-recent__who{ flex:none; max-width:30%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; color: var(--ink); }
+.gacha-recent .gacha-row__text{ max-width:45%; }
+.gacha-recent .gacha-row.is-lose .gacha-row__text{ color: var(--ink-soft); }
+.gacha-prize__set{ margin:0 0 .8em; font-size:.88em; color: var(--ink-soft); }
+.gacha-prize__set:empty{ display:none; }
+.gacha-prize{ margin-bottom: 1em; }
+.gacha-prize__head{ display:flex; align-items:center; gap:6px; margin:0 0 .45em; font-size:.95em; color: var(--ink); }
+.gacha-prize__head i{ width:9px; height:9px; border-radius:50%; background: var(--gk-win); }
+.gacha-prize.is-pen .gacha-prize__head i{ background: var(--gk-pen); }
+.gacha-prize.is-love .gacha-prize__head i{ background: var(--gk-love); }
+.gacha-prize.is-lose .gacha-prize__head i{ background: var(--gk-lose); }
+.gacha-prize__head small{ font-weight:400; font-size:.82em; color: var(--ink-soft); }
+.gacha-prize__list{ list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
+.gacha-prize__list li{ display:inline-flex; align-items:center; gap:5px; padding:.3em .75em; border-radius:999px; font-size:.9em; color: var(--ink);
+  background: rgba(var(--accent-rgb),.06); border:1px solid var(--rule-soft); border-left: 3px solid var(--gk-win); }
+.gacha-prize.is-pen .gacha-prize__list li{ border-left-color: var(--gk-pen); }
+.gacha-prize.is-love .gacha-prize__list li{ border-left-color: var(--gk-love); }
+.gacha-prize.is-lose .gacha-prize__list li{ border-left-color: var(--gk-lose); color: var(--ink-soft); }
+.gacha-prize__list b{ font-size:.85em; color: var(--ink-soft); }
+
+/* ===== 뽑기 결과 — 목차처럼 한 줄 목록 (종류 점 · 내용 · 점선 · 날짜, 쓴 것은 흐리게 ✓) ===== */
+#view-gacha{ --gk-win: #C0533B; --gk-pen: #6B5843; --gk-love: #C0607A; --gk-lose: #A8977E; }
+.bk--black #view-gacha{ --gk-win: #E07A5F; --gk-pen: #B9A88E; --gk-love: #E08AA0; --gk-lose: #8C7F6C; }
+#view-gacha .gacha-mine__sum{ gap: 4px 14px; margin-bottom: 1.1em; font-size:.9em; color: var(--ink-soft); }
+#view-gacha .gacha-mine__total{ font-size:1em; margin-right:2px; }
+#view-gacha .gacha-mine__total b{ font-size:1em; }
+.gacha-mine__kind{ display:inline-flex; align-items:center; gap:5px; }
+.gacha-mine__kind b{ color: var(--ink); font-weight:700; }
+.gacha-mine__kind i, .gacha-row__dot{ width:8px; height:8px; border-radius:50%; flex:none; background: var(--gk-win); }
+.gacha-mine__kind.is-pen i, .gacha-row.is-pen .gacha-row__dot{ background: var(--gk-pen); }
+.gacha-mine__kind.is-love i, .gacha-row.is-love .gacha-row__dot{ background: var(--gk-love); }
+.gacha-mine__kind.is-lose i, .gacha-row.is-lose .gacha-row__dot{ background: var(--gk-lose); }
+.gacha-rows{ list-style:none; margin:0; padding:0; }
+.gacha-rows__group{ display:flex; align-items:baseline; gap:8px; margin: 1.2em 0 .35em; padding-bottom:.3em; border-bottom:1px solid var(--rule-soft);
+  font-family: var(--serif); font-weight:700; font-size:1.02em; color: var(--ink); }
+.gacha-rows__group:first-child{ margin-top:0; }
+.gacha-rows__group small{ font-family: inherit; font-weight:400; font-size:.78em; color: var(--ink-soft); }
+.gacha-row{ display:flex; align-items:center; gap:.6em; padding:.42em .6em; border-radius:8px; }
+.gacha-row:hover{ background: rgba(var(--accent-rgb),.06); }
+.gacha-row__text{ flex:none; max-width:60%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color: var(--ink); }
+.gacha-row__kind{ flex:none; font-size:.75em; color: var(--ink-soft); }
+.gacha-row__fill{ flex:1; min-width:12px; border-bottom: 1px dotted rgba(var(--ink-rgb),.25); }
+.gacha-row__at{ flex:none; font-size:.8em; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.gacha-row__used{ flex:none; width:1em; text-align:center; font-weight:700; color: var(--green-ink); }
+.gacha-row.is-used .gacha-row__text{ color: var(--ink-soft); text-decoration: line-through; text-decoration-color: rgba(var(--ink-rgb),.35); }
+.gacha-row.is-used .gacha-row__dot{ opacity:.45; }
+
+/* ===== 뽑기 기계 — 성경책에 어울리게: 상아색 몸체 + 낡은 황동 테·뚜껑·손잡이 (주황 플라스틱 느낌 대신) ===== */
+#bk-reader-page #view-gacha .gc-scope{
+  --gc-pink:#E6CD98; --gc-pink-2:#CDAA68; --gc-pink-3:#A9843F; --gc-pink-dark:#7E5E2B;
+  --gc-shell:#FBF5E6; --gc-shell-2:#F0E2C2; --gc-shell-3:#B89A63;
+  --gc-accent:#B07A35; --gc-accent-deep:#8E5E22; --gc-line: rgba(196,160,98,.45); --gc-muted: var(--ink-soft); --gc-fg: var(--ink);
+}
+#bk-reader-page #view-gacha .gc-lid{
+  background: linear-gradient(180deg,#F3E3BE 0%,var(--gc-pink) 55%,var(--gc-pink-2) 100%);
+  box-shadow: 0 8px 14px rgba(110,80,30,.22), inset 0 -5px 0 rgba(150,110,45,.35), inset 0 3px 0 rgba(255,250,235,.7);
+}
+#bk-reader-page #view-gacha .gc-lid::before{ background: linear-gradient(#F3E3BE, var(--gc-pink-2)); }
+#bk-reader-page #view-gacha .gc-dome{ filter: drop-shadow(0 8px 18px rgba(110,80,30,.18)); }
+#bk-reader-page #view-gacha .gc-glass{
+  background: radial-gradient(circle at 50% 42%, rgba(255,255,255,.5), rgba(250,242,225,.32) 62%, rgba(226,205,160,.42) 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(180,145,80,.6), inset 0 0 0 5px rgba(255,251,240,.85), inset 0 0 26px rgba(205,170,105,.32);
+}
+#bk-reader-page #view-gacha .gc-plate{ box-shadow: inset 0 2px 0 rgba(255,250,235,.55), 0 3px 5px rgba(110,80,30,.25); }
+#bk-reader-page #view-gacha .gc-base{
+  background: linear-gradient(180deg,#FFFBF1 0%,var(--gc-shell) 45%,var(--gc-shell-2) 100%);
+  box-shadow: inset 0 3px 0 #FFFDF6, inset 0 0 0 2px rgba(196,160,98,.35), inset -14px -12px 26px rgba(190,155,95,.18), 0 22px 30px rgba(90,60,25,.2);
+}
+#bk-reader-page #view-gacha .gc-floor{ background: radial-gradient(ellipse, rgba(90,60,25,.28), transparent 70%); }
+#bk-reader-page #view-gacha .gc-pull{
+  background: radial-gradient(circle at 40% 35%, #FFFDF6, var(--gc-shell) 60%, var(--gc-shell-2));
+  box-shadow: 0 0 0 5px #F5EAD2, 0 0 0 7px var(--gc-pink-2), 0 0 16px 6px rgba(205,165,90,.4), inset 0 -4px 8px rgba(170,135,75,.22);
+  font-family: var(--serif); font-weight:700; color: var(--gc-pink-dark);
+}
+#bk-reader-page #view-gacha .gc-pull::before{ background:#E2D0A8; box-shadow: inset 0 2px 2px rgba(100,70,30,.3); }
+#bk-reader-page #view-gacha .gc-pull:hover{ box-shadow: 0 0 0 5px #F5EAD2, 0 0 0 7px var(--gc-pink-2), 0 0 22px 9px rgba(205,165,90,.55), inset 0 -4px 8px rgba(170,135,75,.22); }
+#bk-reader-page #view-gacha .gc-pull:active, #bk-reader-page #view-gacha .gc-pull.press{ box-shadow: 0 0 0 5px #F5EAD2, 0 0 0 7px var(--gc-pink-3), 0 0 10px 4px rgba(205,165,90,.35), inset 0 4px 10px rgba(170,135,75,.38); }
+#bk-reader-page #view-gacha .gc-pull.ready{ animation: gc-glow-brass 2.2s ease-in-out infinite; }
+@keyframes gc-glow-brass{ 50%{ box-shadow: 0 0 0 5px #F5EAD2, 0 0 0 7px var(--gc-pink-2), 0 0 26px 11px rgba(205,165,90,.6), inset 0 -4px 8px rgba(170,135,75,.22); } }
+#bk-reader-page #view-gacha .gc-chute__frame{ box-shadow: inset 0 2px 0 rgba(255,250,235,.6), 0 2px 4px rgba(110,80,30,.25); }
+#bk-reader-page #view-gacha .gc-chute__hole{ background: linear-gradient(180deg,#8A6A3A 0%,#B8955C 55%,#D9BE8A 100%); box-shadow: inset 0 10px 14px rgba(60,40,15,.4); }
+/* 아래 단추들(섞기·소리)도 책 단추처럼 */
+#bk-reader-page #view-gacha .gacha__mix, #bk-reader-page #view-gacha .gacha__mute, #bk-reader-page #view-gacha .gacha__set-btn{
+  background: transparent; border:1px solid var(--rule); color: var(--ink);
+}
+#bk-reader-page #view-gacha .gacha__mix:hover, #bk-reader-page #view-gacha .gacha__mute:hover{ background: rgba(var(--accent-rgb),.08); }
+#bk-reader-page #view-gacha .gacha__left b{ color: var(--gold); }
+
+
+/* 뽑기 — 왼쪽 쪽(뽑기 기계) 아래에도 목차 쪽과 같은 언덕 그림 */
+@media (min-width: 601px){
+  .bk.is-reading.is-wide #bk-reader-page:has(#view-gacha:not([hidden])){
+    background: url(../img/bk-hills-faint.svg?v=2) left bottom / 50% auto no-repeat, var(--bk-paper);
+  }
+  .bk.bk--black.is-reading.is-wide #bk-reader-page:has(#view-gacha:not([hidden])){
+    background: url(../img/bk-hills-dark.svg?v=5) left bottom / 50% auto no-repeat, var(--bk-paper);
+  }
+}
+/* 검정 책 — 상아색 기계가 어두운 종이 위에서 너무 튀지 않게 한 톤 낮춘다 */
+.bk--black #bk-reader-page #view-gacha .gc-machine{ filter: brightness(.8) sepia(.18) saturate(.9); }
+
+/* 뽑기 — 두 쪽을 합친 화면이지만 테두리는 왼쪽 쪽·오른쪽 쪽에 따로 (다른 화면의 두 쪽처럼).
+   틀 자체는 왼쪽 쪽 테두리, ::after가 같은 크기로 오른쪽 쪽 테두리 */
+@media (min-width: 601px){
+  .bk.is-wide .bk__reader:has(#view-gacha:not([hidden])) > .bk__reader-frame{
+    --fm: calc(var(--bk-w) * .032);
+    right: calc(50% + var(--fm));
+  }
+  .bk.is-wide .bk__reader:has(#view-gacha:not([hidden])) > .bk__reader-frame::after,
+  .bk__reader-frame.is-copy.is-split::after{
+    content:""; position:absolute; top:0; bottom:0; width:100%;
+    left: calc(100% + 2 * var(--bk-w) * .032);
+    border-radius: inherit; box-shadow: inherit; background: inherit; background-size: inherit;
+  }
+}
+
+/* 계시록 한 장의 절 목록 — 구약·신약 장 칸(.bk__ch)과 같은 크기·모양, 제목은 다른 화면 제목 높이에 */
+@media (min-width: 601px){
+  #bk-reader-page #memo-chapter{ padding-top: calc(var(--rd-h, 640px) * .055); } /* 계시록 첫 화면(#memo-home)과 같은 높이 */
+}
+#bk-reader-page .memo-verse-list{ grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap:6px; margin-top:14px; }
+#bk-reader-page .memo-verse-item{
+  position:relative; height:38px; box-sizing:border-box; align-items:center;
+  border:1px solid var(--bk-paper-edge); border-radius:8px; background: transparent;
+}
+#bk-reader-page .memo-verse-item input[type="checkbox"]{
+  position:absolute; left:4px; top:4px; width:11px; height:11px; margin:0;
+}
+#bk-reader-page .memo-verse-item__btn{ padding:0 0 0 6px; height:100%; font-size:.92rem; justify-content:center; }
+#bk-reader-page .memo-verse-item.is-done{ border-color: var(--green-ink); background: rgba(var(--green-rgb),.1); }
+
+/* 책 안에서는 --card가 투명이라 입력칸 뒤 줄무늬가 비쳐 보였다 — 줄무늬 없이 종이 그대로 */
+#bk-reader-page .typing-textarea{ background: transparent; }
+
+/* ===== 검정 책 — 책 안 화면(필사·암기·관리자)에 남아 있던 밝은 종이용 색을 어두운 종이에 맞게 =====
+   선은 바랜 금빛, 글자는 따뜻한 밝은 색, 칸은 종이보다 살짝 밝은 갈색 */
+.bk--black .bk__reader-page{
+  --rule: rgba(217,180,110,.3); --rule-soft: rgba(217,180,110,.18);
+  --head-bg: rgba(224,138,69,.12); --head-fg: #D8CCB8;
+}
+.bk--black .bk__reader-page .pilsa-panel__textbox{ background: rgba(255,240,215,.04); }
+.bk--black .bk__reader-page .verse-input-row__box{ background: rgba(255,240,215,.05); }
+.bk--black .bk__reader-page .btn--primary:not(:disabled){ color: #F0A262; }
+/* 뽑기 설정 */
+.bk--black #bk-reader-page .gacha-admin{
+  --gk-win: #C0533B; --gk-pen: #6B5843; --gk-love: #B85C76; --gk-lose: #7E705E;
+  --gk-box: rgba(217,180,110,.06); --gk-chip: rgba(255,240,215,.06);
+}
+.bk--black #bk-reader-page .gacha-set-chip{ color: #A89B87; }
+.bk--black #bk-reader-page .gacha-set-chip:hover{ color: #ECE2D0; }
+.bk--black #bk-reader-page .gacha-set-chip.is-active{ color: #ECE2D0; box-shadow: inset 0 2px 0 rgba(217,180,110,.5); }
+.bk--black #bk-reader-page .gacha-kind span{ color: #A89B87; }
+.bk--black #bk-reader-page .gacha-add input{ color: #ECE2D0; }
+.bk--black #bk-reader-page .gacha-add input::placeholder{ color: #8C7F6C; }
+.bk--black #bk-reader-page .gacha-set-card .gacha-items li{ color: #ECE2D0; }
+.bk--black #bk-reader-page .gacha-items button{ color: #8C7F6C; }
+.bk--black #bk-reader-page .gacha-items button:hover{ background: rgba(217,180,110,.14); color: #ECE2D0; }
+.bk--black #bk-reader-page .gacha-token-row,
+.bk--black #bk-reader-page .gacha-token-row__name{ color: #ECE2D0; }
+.bk--black #bk-reader-page .gacha-token-row button{ color: #A89B87; }
+.bk--black #bk-reader-page .gacha-token-row.has-tokens{ background: rgba(224,138,69,.14); border-color: rgba(224,138,69,.45); }
+.bk--black #bk-reader-page .gacha-token-row.has-tokens .gacha-token-row__count{ color: #F0A262; }
+.bk--black #bk-reader-page .gacha-step{ background: rgba(255,240,215,.08); color: #ECE2D0; box-shadow:none; }
+/* 암기 시험/테스트 고르기 */
+.bk--black #bk-reader-page .memo-kind-toggle{ background: rgba(217,180,110,.06); }
+.bk--black #bk-reader-page .memo-kind-toggle button{ color: #A89B87; }
+.bk--black #bk-reader-page .memo-kind-toggle button:hover{ color: #ECE2D0; }
+.bk--black #bk-reader-page .memo-kind-toggle button.is-active{ background: #C2A577; color: #1E1B18; }
+.bk--black #bk-reader-page .memo-kind-toggle small{ color: #8C7F6C; }
+.bk--black #bk-reader-page .memo-kind-toggle button.is-active small{ color: rgba(30,27,24,.7); }
+
+/* 장 칸 — 한 줄에 5개, 크게 키운 정사각형 */
+.bk__chapters{ grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .6em; }
+.bk__ch{ height:auto; aspect-ratio: 1 / 1; font-size: 1.25em; border-radius: .6em; }
+.bk__ch.is-memo{ height:auto; }
+/* 계시록 절 칸도 장 칸과 같은 크기의 정사각형 (넓게 펼친 화면이라 한 줄에 더 많이 들어간다) */
+@media (min-width: 601px){
+  #bk-reader-page .memo-verse-list{ grid-template-columns: repeat(auto-fill, minmax(calc((var(--bk-w) * .835 - 2.4em) / 5), 1fr)); gap:.6em; }
+  #bk-reader-page .memo-verse-item{ height:auto; aspect-ratio: 1 / 1; border-radius:.6em; }
+  #bk-reader-page .memo-verse-item__btn{ font-size:1.25em; padding:0; }
+  #bk-reader-page .memo-verse-item input[type="checkbox"]{ left:8px; top:8px; width:14px; height:14px; }
+}
+
+/* ✕ 책갈피가 뒤로가기로 바뀐 모습 — 빨강 대신 책 장식과 같은 바랜 금빛 갈색, ✕ 대신 ‹ */
+.bk__goback .bk__goback-back{ display:none; }
+.bk__goback.is-back{ background:#9A7444; transition: width .18s, filter .15s, opacity .3s, background-color .25s; }
+.bk__goback.is-back .bk__goback-x{ display:none; }
+.bk__goback.is-back .bk__goback-back{ display:block; width:16px; height:16px; }
+
+/* 책 안 단추 — 눌렀을 때(단축키로 옮겼을 때 포함) 주황 테두리가 생기지 않게 */
+#bk button:focus, #bk button:focus-visible{ outline:none; }
+#bk .btn:focus-visible{ box-shadow:none; }
+/* 필사·한 절·범위·결과 화면도 계시록 첫 화면·절 목록과 같은 높이에서 시작 — 위 모서리 넝쿨과 단추가 겹치지 않게 */
+@media (min-width: 601px){
+  #bk-reader-page #bible-chapter, #bk-reader-page #memo-verse,
+  #bk-reader-page #memo-range, #bk-reader-page #memo-review{ padding-top: calc(var(--rd-h, 640px) * .055); }
+}
+/* 뒤로가기 책갈피 — 되돌아가는 화살표(↶), 성경 표지와 어울리는 짙은 녹청색(다른 책갈피와 겹치지 않는 색) */
+.bk__goback.is-back{ background:#3F6B62; }
+.bk__goback.is-back .bk__goback-back{ width:17px; height:17px; }
+
+/* ===== 테두리 넝쿨과 내용이 겹치지 않게 =====
+   책장 테두리 = 쪽 크기의 3.2% 안쪽, 모서리 넝쿨의 가로·세로 줄기 굵기 ≈ 넝쿨 크기(테두리 폭의 22%)의 19%.
+   스크롤되는 목록·내용이 그 아래 줄기 밑으로 들어가지 않게, 스크롤 영역을 줄기 위·아래에서 끝낸다 */
+@media (min-width: 601px){
+  .bk{ --vine-band: calc(var(--bk-w) * .94 * .22 * .19 + 4px); }
+  .bk__page{ padding-bottom: calc(var(--bk-h) * .032 + var(--vine-band)); }
+  .bk__back{ padding-bottom: calc(var(--bk-h) * .032 + var(--vine-band)) !important; }
+  .bk.is-reading .bk__reader-page{
+    padding: calc(var(--rd-h, 640px) * .032 + var(--vine-band)) 15px !important;
+  }
+  .bk__reader-scroll{ padding-top: 0; padding-bottom: 0; }
+  /* 위 여백이 늘어난 만큼, 화면마다 더해 두었던 윗여백은 그만큼 줄여 내용 높이는 그대로 */
+  #bk-reader-page #memo-home, #bk-reader-page #memo-chapter, #bk-reader-page #bible-chapter,
+  #bk-reader-page #memo-verse, #bk-reader-page #memo-range, #bk-reader-page #memo-review{
+    padding-top: max(0px, calc(var(--rd-h, 640px) * .055 + 22px + 15px - var(--rd-h, 640px) * .032 - var(--vine-band)));
+  }
+}
+
+/* ===== 암기 완료 — 초록 대신 신약·구약 "완료" 장 칸처럼 금빛 ===== */
+#bk-reader-page .memo-verse-item.is-done{ border: 2px solid var(--gold); background: rgba(var(--accent-rgb),.13); }
+#bk-reader-page .memo-verse-item.is-done .memo-verse-item__btn{ color: var(--gold); font-weight:700; }
+#bk-reader-page .memo-verse-item input[type="checkbox"], #bk-reader-page .memo-done input{ accent-color: var(--gold); }
+#bk-reader-page #memo-verse .memo-done:has(input:checked){ color: var(--gold); background: rgba(var(--accent-rgb),.13); }
+
+/* ===== 책 안 필사·암기 글씨 크게 (원문·입력칸·결과 글상자는 같은 크기·줄 높이를 지켜 줄바꿈 자리가 같다) ===== */
+@media (min-width: 601px){
+  #bk-reader-page .source-row__text, #bk-reader-page .verse-input-row__textarea,
+  #bk-reader-page .memo-range__result .memo-result__text, #bk-reader-page .verse-input-row__source{ font-size:18px; line-height:30px; }
+  #bk-reader-page .source-row .verse-input-row__num{ line-height:30px; }
+  #bk-reader-page .verse-input-row__num{ font-size:.9rem; }
+  #bk-reader-page .pilsa-panel__text{ max-height: 240px; } /* 정확히 8줄 (30px × 8) */
+  #bk-reader-page .memo-range__typed.is-empty{ min-height: calc(30px + 18px + 2px); }
+  #bk-reader-page .pilsa-panel__sticky h3{ font-size: 1.4rem; }
+}
+/* 책 안 필사 — 입력칸 상자 높이를 화면 높이가 아니라 책장 높이에 맞춰, 아래 넝쿨 위에서 끝나게 */
+@media (min-width: 601px){
+  #bk-reader-page .pilsa-panel__typing{ max-height: max(160px, calc(var(--rd-h, 640px) - 560px)); }
+}
+
+/* 필사 — 이전·다음 장 단추는 장 제목과 같은 줄 오른쪽 */
+.pilsa-panel__titlebar{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+.pilsa-panel__titlebar h3{ margin:0; }
+.pilsa-panel__titlebar .memo-verse-nav{ flex:none; }
+/* 책 안에서는 위 줄(숨긴 돌아가기 단추만 남음)이 자리를 차지하지 않게 — 내용이 제목 줄부터 시작 */
+#bk-reader-page #bible-chapter > .memo-head{ margin:0; height:0; overflow:hidden; }
+
+/* ===== 한 절 화면 — 구절에 테두리 (책장 위에 떠 있지 않게, 필사 원문 상자와 같은 결) ===== */
+#bk-reader-page #memo-verse-text{
+  position:relative; border:1px solid var(--rule); border-radius: var(--radius);
+  padding: 18px 22px 20px; margin-top:4px;
+  background: rgba(var(--accent-rgb),.04);
+}
+/* 테스트 중(넓은 화면) — 구절 상자는 그대로 두고 종이를 덮어 가린다. 입력창은 그 아래에 */
+#memo-verse-text::after{
+  content:"✝  말씀을 덮어 두었어요"; position:absolute; inset:0; border-radius: inherit;
+  display:flex; align-items:center; justify-content:center;
+  font-family: var(--serif); font-size:.95rem; letter-spacing:.12em; color: var(--ink-soft);
+  background:
+    repeating-linear-gradient(135deg, rgba(var(--accent-rgb),.05) 0 8px, transparent 8px 16px),
+    var(--bk-paper, var(--card));
+  box-shadow: inset 0 0 0 1px var(--rule);
+  opacity:0; visibility:hidden; transition: opacity .25s ease, visibility 0s linear .25s;
+  pointer-events:none;
+}
+#memo-verse-text.is-covered::after{ opacity:1; visibility:visible; transition: opacity .25s ease, visibility 0s; }
+#memo-verse-text.is-covered{ user-select:none; }
+#memo-verse #memo-test, #memo-verse #memo-result{ margin-top:14px; }
+
+/* ===== 표지 십자가 — 금박 십자가 + 가운데에서 은은하게 퍼지는 빛 =====
+   .bk__emblem 상자는 크기·자리만. ::after = 금박 십자가 (cross-mask.svg 모양으로 금빛을 오려낸 것),
+   ::before = 뒤에서 퍼지는 빛 (둥근 빛무리 + 가는 빛줄기, 천천히 숨 쉬듯 밝아졌다 어두워진다).
+   빛의 중심 = 가로대와 세로대가 만나는 곳 (그림 높이의 30.5%) */
+.bk__emblem{
+  position:relative; background:none; overflow:visible;
+  --cr-grad: linear-gradient(160deg, #FFF6DE 0%, #F2CE86 22%, var(--bk-gold) 45%, #B8863F 72%, #E3B96E 100%);
+  --cr-glow: 255, 236, 196;   /* 빛 색 (주황 책: 크림빛) */
+  --cr-glow-a: .7;
+}
+.bk__emblem::after{
+  content:""; position:absolute; inset:0; z-index:1;
+  background: var(--cr-grad);
+  -webkit-mask: url(../img/cross-mask.svg?v=3) center / contain no-repeat;
+          mask: url(../img/cross-mask.svg?v=3) center / contain no-repeat;
+}
+.bk__emblem::before{
+  content:""; position:absolute; z-index:0; pointer-events:none;
+  /* 십자가 상자의 2.2배 정사각형. 가운데(50%)가 빛 중심(높이 30.5%)에 오게 -60%보다 19.5% 더 위로 */
+  left:-60%; right:-60%; top:-79.5%; height:220%;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255,250,235,.9) 0, rgba(255,250,235,0) 6%),
+    radial-gradient(circle at 50% 50%, rgba(var(--cr-glow), var(--cr-glow-a)) 0, rgba(var(--cr-glow), calc(var(--cr-glow-a) * .45)) 9%, rgba(var(--cr-glow), 0) 34%),
+    repeating-conic-gradient(from 3deg at 50% 50%, rgba(var(--cr-glow), 0) 0deg, rgba(var(--cr-glow), .55) 1.2deg, rgba(var(--cr-glow), 0) 3deg, rgba(var(--cr-glow), 0) 9deg),
+    repeating-conic-gradient(from 7deg at 50% 50%, rgba(var(--cr-glow), 0) 0deg, rgba(var(--cr-glow), .35) .8deg, rgba(var(--cr-glow), 0) 2deg, rgba(var(--cr-glow), 0) 13deg);
+  -webkit-mask: radial-gradient(circle at 50% 50%, #000 0, rgba(0,0,0,.55) 14%, transparent 36%);
+          mask: radial-gradient(circle at 50% 50%, #000 0, rgba(0,0,0,.55) 14%, transparent 36%);
+  animation: crGlow 5s ease-in-out infinite;
+}
+@keyframes crGlow{ 0%,100%{ opacity:.75; } 50%{ opacity:1; } }
+@media (prefers-reduced-motion: reduce){ .bk__emblem::before{ animation:none; } }
+.bk--white .bk__emblem{ --cr-grad: linear-gradient(160deg, #F0D7A2 0%, #D9B06A 30%, #C99C58 50%, #9C7134 76%, #C99C58 100%); --cr-glow: 236, 196, 120; --cr-glow-a: .45; }
+.bk--black .bk__emblem{ --cr-grad: linear-gradient(160deg, #FFF3D6 0%, #F0D79E 25%, #C9A56A 50%, #8E6B3A 76%, #D6B57A 100%); --cr-glow: 255, 214, 140; --cr-glow-a: .6; }
+/* 십자가 크기 — 표지 폭의 44% (로그인 표지·덮인 책 같은 크기) */
+.bk__front:has(.bk__photo.is-empty) .bk__emblem{ width: 44%; }
+
+/* 로고 살짝 위로 */
+.bk__front:has(.bk__photo.is-empty) .bk__emblem{ margin-top: 3vh; }
+
+/* 로그인 표지 "충•효" 글자는 빼고 십자가만 (제목은 화면 읽기 프로그램용으로만 남긴다) */
+.bk__front .auth-card__title{ position:absolute !important; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.bk--auth .bk__front .bk__emblem{ margin-bottom: 1.4em; }
+/* (예전) 로그인 표지 "충•효" — 로고와 같은 금빛 */
+.bk__front .auth-card__title{
+  background: linear-gradient(160deg, #FFF1D2 0%, var(--bk-gold) 38%, #B8863F 70%, var(--bk-gold) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  text-shadow: none; filter: drop-shadow(0 1px 1.5px rgba(80,40,10,.25));
+}
+.bk--white .bk__front .auth-card__title{ background-image: linear-gradient(160deg, #E6C487 0%, #C99C58 40%, #9C7134 75%, #C99C58 100%); filter:none; }
+.bk--black .bk__front .auth-card__title{ background-image: linear-gradient(160deg, #F0DDB2 0%, #C9A56A 40%, #8E6B3A 75%, #C9A56A 100%); }
+
+/* 절 화면 제목 줄의 "바로 테스트" 스위치는 숨김 — 켜고 끄기는 설정 화면에서 (기본: 켬) */
+.memo-keep-test--head{ display:none !important; }

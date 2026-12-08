@@ -174,8 +174,9 @@ const OLD_TESTAMENT = [
   ["오바댜", 1], ["요나", 4], ["미가", 7], ["나훔", 3], ["하박국", 3],
   ["스바냐", 3], ["학개", 2], ["스가랴", 14], ["말라기", 4],
 ].map(([book, chapters]) => ({ book, chapters }));
-const BIBLE_BOOKS = [...OLD_TESTAMENT, ...MORE_NT_BOOKS, ...EPISTLES, { book: REVELATION.book, chapters: REVELATION.verses.length }];
-/* 필사할 수 있는 책 (66권 전부) */
+/* 필사 목록(구약·신약 책갈피)에는 요한계시록을 넣지 않는다 — 요한계시록은 계시록 책갈피에서 암기만 */
+const BIBLE_BOOKS = [...OLD_TESTAMENT, ...MORE_NT_BOOKS, ...EPISTLES];
+/* 필사할 수 있는 책 (요한계시록을 뺀 65권) */
 const PILSA_FREE_BOOKS = BIBLE_BOOKS;
 function isPilsaChapter(book, chapter){
   const b = PILSA_FREE_BOOKS.find(x => x.book === book);
@@ -186,22 +187,8 @@ function chapterSequenceIndex(book, chapter){
   return CHAPTER_SEQUENCE.findIndex(a => a.book === book && a.chapter === chapter);
 }
 
-/* 홈 성경책 옆면 책갈피에 쓰는 약칭 (개역 성경 관례) */
-const BOOK_ABBR = {
-  창세기:"창", 출애굽기:"출", 레위기:"레", 민수기:"민", 신명기:"신", 여호수아:"수", 사사기:"삿", 룻기:"룻",
-  사무엘상:"삼상", 사무엘하:"삼하", 열왕기상:"왕상", 열왕기하:"왕하", 역대상:"대상", 역대하:"대하", 에스라:"스",
-  느헤미야:"느", 에스더:"에", 욥기:"욥", 시편:"시", 잠언:"잠", 전도서:"전", 아가:"아", 이사야:"사", 예레미야:"렘",
-  예레미야애가:"애", 에스겔:"겔", 다니엘:"단", 호세아:"호", 요엘:"욜", 아모스:"암", 오바댜:"옵", 요나:"욘", 미가:"미",
-  나훔:"나", 하박국:"합", 스바냐:"습", 학개:"학", 스가랴:"슥", 말라기:"말",
-  마태복음:"마", 마가복음:"막", 누가복음:"눅", 요한복음:"요", 사도행전:"행", 로마서:"롬", 고린도전서:"고전",
-  고린도후서:"고후", 갈라디아서:"갈", 에베소서:"엡", 빌립보서:"빌", 골로새서:"골", 데살로니가전서:"살전",
-  데살로니가후서:"살후", 디모데전서:"딤전", 디모데후서:"딤후", 디도서:"딛", 빌레몬서:"몬", 히브리서:"히",
-  야고보서:"약", 베드로전서:"벧전", 베드로후서:"벧후", 요한1서:"요일", 요한2서:"요이", 요한3서:"요삼", 유다서:"유",
-  요한계시록:"계",
-};
-
 /* 관리자 본문 입력의 책 목록 — 성경 순서 그대로 (창세기 → … → 요한계시록(암기용)) */
-const CONTENT_BOOKS = BIBLE_BOOKS;
+const CONTENT_BOOKS = [...BIBLE_BOOKS, { book: REVELATION.book, chapters: REVELATION.verses.length }];
 
 function isValidRevelationVerse(chapter, verse){
   return Number.isInteger(chapter) && Number.isInteger(verse)
@@ -218,14 +205,6 @@ REVELATION.verses.forEach((count, i) => {
   for (let v = 1; v <= count; v++) REVELATION_SEQUENCE.push({ chapter: i + 1, verse: v });
 });
 
-/* 날짜(YYYY-MM-DD)를 "평일만 센 일련번호"로 바꾼다 — 월~금은 하루에 1씩 늘고,
-   토·일은 다음 월요일과 같은 번호가 된다. 두 날짜의 번호 차이가 곧 그 사이 평일 수.
-   (시간대에 따라 하루가 밀리지 않도록 연/월/일을 UTC로 직접 계산) */
-function weekdaySerial(dateStr){
-  const [y, m, d] = dateStr.split("-").map(Number);
-  const mondayBased = Math.round(Date.UTC(y, m - 1, d) / 86400000) + 3; // 1970-01-01은 목요일
-  return Math.floor(mondayBased / 7) * 5 + Math.min(mondayBased % 7, 5);
-}
 function isWeekend(dateStr){
   const [y, m, d] = dateStr.split("-").map(Number);
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();

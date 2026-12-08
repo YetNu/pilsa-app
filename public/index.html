@@ -48,7 +48,7 @@
     <!-- ============ 로그인 / 회원가입 ============ -->
     <section class="view" id="view-auth">
       <div class="auth-card">
-        <h1 class="auth-card__title">사랑</h1>
+        <h1 class="auth-card__title">충•효</h1>
 
         <form id="form-login" class="auth-form">
           <label>이름<input type="text" id="login-name" required autocomplete="username"></label>
@@ -110,11 +110,13 @@
             <span class="bk__case bk__case--l" aria-hidden="true"></span>
             <div class="bk__front">
               <span class="bk__emblem" aria-hidden="true"></span>
-              <figure class="bk__photo" id="home-hero">
+              <figure class="bk__photo is-empty" id="home-hero"><!-- 처음엔 사진 없음 — 새로고침하자마자 빈 사진 틀 대신 로고가 보이게 (홈 사진은 쓰지 않는다) -->
                 <img id="home-photo" alt="" hidden>
               </figure>
               <blockquote class="bk__quote" id="home-quote" hidden>
                 <p class="bk__quote-text" id="home-quote-text"></p>
+                <!-- 말씀과 출처 사이 구분선 ── ✝ ── (출처가 있을 때만) -->
+                <span class="bk__quote-rule" id="home-quote-rule" aria-hidden="true">✝</span>
                 <footer class="bk__quote-foot">
                   <cite id="home-quote-source"></cite>
                   <button type="button" class="bk__quote-next" id="btn-quote-next" aria-label="다른 어록 보기" title="다른 어록 보기">↻</button>
@@ -163,18 +165,19 @@
             <div id="bible-chapter" hidden>
               <div class="memo-head">
                 <button class="btn btn--ghost btn-back" id="btn-bible-back-book">‹ 장 목록</button>
-                <div class="memo-head__right">
-                  <div class="memo-verse-nav">
-                    <button type="button" class="btn btn--ghost" id="btn-bible-prev" aria-label="이전 장">‹</button>
-                    <button type="button" class="btn btn--ghost" id="btn-bible-next" aria-label="다음 장">›</button>
-                  </div>
-                </div>
               </div>
 
               <div class="pilsa-panel" id="pilsa-panel">
                 <!-- 화면을 내려도 장 제목과 원문이 함께 위쪽에 붙어 있는 영역 -->
                 <div class="pilsa-panel__sticky">
-                  <h3 id="pilsa-panel__title"></h3>
+                  <!-- 장 제목 줄 — 오른쪽에 이전·다음 장 단추 -->
+                  <div class="pilsa-panel__titlebar">
+                    <h3 id="pilsa-panel__title"></h3>
+                    <div class="memo-verse-nav">
+                      <button type="button" class="btn btn--ghost" id="btn-bible-prev" aria-label="이전 장">‹</button>
+                      <button type="button" class="btn btn--ghost" id="btn-bible-next" aria-label="다음 장">›</button>
+                    </div>
+                  </div>
 
                   <div class="pilsa-panel__textbox">
                     <div class="pilsa-panel__text" id="pilsa-panel__text">
@@ -251,7 +254,7 @@
                 <h3 id="memo-verse-title"></h3>
                 <!-- 제목 줄 오른쪽: (넘길 때 바로 테스트 켜기/끄기) + 앞뒤 절 이동 -->
                 <div class="memo-head__right">
-                  <label class="memo-keep-test" title="테스트 중에 앞·뒤 절로 넘기면 본문을 보여주지 않고 바로 테스트로 시작해요">
+                  <label class="memo-keep-test memo-keep-test--head" hidden title="테스트 중에 앞·뒤 절로 넘기면 본문을 보여주지 않고 바로 테스트로 시작해요">
                     <input type="checkbox" id="memo-keep-test">
                     <span class="memo-keep-test__switch" aria-hidden="true"></span>
                     <span>바로 테스트</span>
@@ -355,14 +358,31 @@
     <!-- ============ 뽑기 ============ -->
           <section class="view" id="view-gacha" hidden>
             <button class="btn btn--ghost btn-back view-home-back" data-go-home>‹ 홈</button>
-            <div class="tabs">
+            <!-- 폰: 위 단추로 하나씩 / 넓은 화면: 왼쪽 쪽 = 뽑기, 오른쪽 쪽 = 뽑기 상품 (그 아래 내 뽑기 결과) -->
+            <div class="tabs gacha-tabs">
               <button class="tabs__btn is-active" data-gacha-tab="machine">뽑기</button>
-              <button class="tabs__btn" data-gacha-tab="mine">내가 뽑은 것</button>
+              <button class="tabs__btn" data-gacha-tab="prize">뽑기 상품</button>
+              <button class="tabs__btn" data-gacha-tab="mine">뽑기 결과</button>
             </div>
-            <div id="gacha-host"></div>
-            <div id="gacha-mine-pane" hidden>
-              <div class="gacha-mine__sum" id="gacha-mine-sum"></div>
-              <ul class="gacha-cards" id="gacha-mine-log"></ul>
+            <div class="gacha-spread">
+              <div class="gacha-spread__page">
+                <div class="bk-toc__head gacha-spread__head"><h3>뽑기</h3></div>
+                <div id="gacha-host"></div>
+              </div>
+              <div class="gacha-spread__page gacha-spread__right">
+                <div class="bk-toc__head gacha-spread__head"><h3>뽑기 상품</h3></div>
+                <div id="gacha-prize-pane" hidden>
+                  <p class="gacha-prize__set" id="gacha-prize-set"></p>
+                  <div class="gacha-prizes" id="gacha-prizes"></div>
+                  <div class="gacha-spread__subhead is-always">최근 뽑기</div>
+                  <ul class="gacha-rows gacha-recent" id="gacha-recent"></ul>
+                </div>
+                <div class="gacha-spread__subhead">내가 뽑은 것</div>
+                <div id="gacha-mine-pane" hidden>
+                  <div class="gacha-mine__sum" id="gacha-mine-sum"></div>
+                  <ul class="gacha-rows" id="gacha-mine-log"></ul>
+                </div>
+              </div>
             </div>
           </section>
       
@@ -381,28 +401,18 @@
       
             <!-- 전체 회원 (승인 대기 중인 새 가입자는 목록 맨 아래에서 바로 승인/거절) -->
             <div class="admin-panel" id="admin-members"></div>
-            <!-- 홈: 맨 위 사진 + 어록 -->
+            <!-- 홈: 어록 -->
             <div class="admin-panel home-admin" id="admin-home" hidden>
-              <section>
-                <h4>홈 사진</h4>
-                <div class="home-admin__photo" id="home-admin-photo"><span class="form-note">사진이 없어요.</span></div>
-                <div class="home-admin__photo-actions">
-                  <label class="btn btn--primary home-admin__pick">사진 고르기
-                    <input type="file" id="home-admin-file" accept="image/*" hidden>
-                  </label>
-                  <button type="button" class="btn btn--ghost" id="btn-home-photo-delete" hidden>사진 지우기</button>
-                </div>
-                <p class="form-note" id="home-admin-photo-status">가로로 긴 사진이 잘 어울려요. 올리면 알맞은 크기로 줄여서 저장해요.</p>
-              </section>
               <section>
                 <h4>어록</h4>
                 <p class="form-note">홈 화면을 열 때마다 여기 등록한 어록 중 하나가 무작위로 떠요.</p>
                 <form class="home-admin__quote-form" id="home-admin-quote-form" autocomplete="off">
-                  <textarea id="home-admin-quote-text" rows="3" maxlength="2000" placeholder="어록 내용"></textarea>
-                  <div class="home-admin__quote-row">
+                  <!-- 출처 + 등록을 한 줄에, 그 아래 어록 내용 -->
+                  <div class="home-admin__quote-row home-admin__quote-row--top">
                     <input type="text" id="home-admin-quote-source" maxlength="100" placeholder="출처 (선택 — 예: 요한복음 3:16)">
                     <button type="submit" class="btn btn--primary">등록</button>
                   </div>
+                  <textarea id="home-admin-quote-text" rows="3" maxlength="2000" placeholder="어록 내용"></textarea>
                 </form>
                 <p class="form-note" id="home-admin-quote-status"></p>
                 <ul class="home-admin__quotes" id="home-admin-quotes"></ul>
@@ -546,10 +556,16 @@
 
         <!-- 옆면 책갈피 -->
         <nav class="bk__tabs" id="bk-tabs" aria-label="성경 책갈피">
-          <button type="button" class="bk__tab is-ot" data-bk-sec="ot">구약</button>
-          <button type="button" class="bk__tab is-nt" data-bk-sec="nt">신약</button>
-          <button type="button" class="bk__tab is-memo" data-bk-sec="memo">암기</button>
-          <button type="button" class="bk__tab is-board" data-bk-sec="board">나눔</button>
+          <!-- ✕ 책갈피 — 누르면 바로 책을 덮는다. 절 목록·한 절 화면처럼 앞 단계가 있는 화면에서는
+               ‹ 뒤로가기 책갈피로 바뀌어(색·모양) 한 단계 뒤로 간다 -->
+          <button type="button" class="bk__goback" id="bk-goback" aria-label="책 덮기" title="책 덮기">
+            <svg class="bk__goback-x" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+            <svg class="bk__goback-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+          </button>
+          <button type="button" class="bk__tab is-ot" data-bk-sec="ot">구약<span class="bk__tab-badge" id="bk-badge-ot" hidden></span></button>
+          <button type="button" class="bk__tab is-nt" data-bk-sec="nt">신약<span class="bk__tab-badge" id="bk-badge-nt" hidden></span></button>
+          <button type="button" class="bk__tab is-memo" data-bk-sec="memo">암기<span class="bk__tab-badge" id="bk-badge-memo" hidden></span></button>
+          <button type="button" class="bk__tab is-board" data-bk-sec="board">나눔<span class="bk__tab-badge" id="bk-badge-board" hidden></span></button>
           <button type="button" class="bk__tab is-gacha" data-bk-go="gacha">뽑기<span class="bk__tab-badge" id="bk-gacha-badge" hidden></span></button>
           <button type="button" class="bk__tab is-settings" data-bk-sec="settings">설정</button>
         </nav>
@@ -630,6 +646,10 @@
       <button type="button" class="modal-close" id="btn-assign-day-close" aria-label="닫기">✕</button>
       <h2 class="modal-box__title" id="assign-day-title"></h2>
       <p class="assign-day__now" id="assign-day-now"></p>
+      <!-- 배정된 본문 확인 — 필사는 장이 여럿이면 단추로 골라 본다 -->
+      <div class="assign-day__pick" id="assign-day-pick" hidden></div>
+      <div class="assign-day__text" id="assign-day-text" hidden></div>
+      <p class="assign-day__edit-title" id="assign-day-edit-title">이 날 배정 바꾸기</p>
       <div class="assign-day__opts" id="assign-day-opts"></div>
       <button type="button" class="btn btn--ghost assign-day__reset" id="btn-assign-day-reset" hidden>기본대로 되돌리기</button>
     </div>

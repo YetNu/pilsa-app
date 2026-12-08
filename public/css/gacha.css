@@ -259,9 +259,6 @@
 .gacha-log time{ color: var(--ink-soft); white-space:nowrap; }
 .gacha-log b{ white-space:nowrap; }
 
-.gacha-log--mine li{ padding:9px 2px; }
-.gacha-mine__used{ flex:none; font-size:.72rem; font-weight:700; color: var(--green-ink); white-space:nowrap; }
-
 /* ---------- 뽑기 화면 (다른 화면과 같은 틀 안에) ---------- */
 #view-gacha .gacha{ position:static; inset:auto; z-index:auto; overflow:visible; background:transparent; padding:0; }
 #view-gacha .gacha__title, #view-gacha .gacha__close{ display:none; } /* 제목·닫기 없이 — 다른 화면처럼 위 목록으로 옮긴다 */
@@ -273,10 +270,7 @@
 .gacha-mine__sum:empty{ display:none; }
 .gacha-mine__total{ font-size:.95rem; color: var(--ink-soft); margin-right:4px; }
 .gacha-mine__total b{ color: var(--ink); font-size:1.1rem; }
-.gacha-mine__pill{ font-size:.85rem; font-weight:600; padding:4px 12px; border-radius:999px; color:#fff; background:#ec5a6f; }
-.gacha-mine__pill.is-pen{ background:#2b2530; }
-.gacha-mine__pill.is-love{ background:#ff6fae; }
-.gacha-mine__pill.is-lose{ background:#8a8590; }
+
 .gacha-cards{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:10px; }
 .gacha-card{
   --c:#ec5a6f;
@@ -288,22 +282,13 @@
 .gacha-card.is-pen{ --c:#2b2530; }
 .gacha-card.is-love{ --c:#ff6fae; }
 .gacha-card.is-lose{ --c:#8a8590; }
-.gacha-card__top{ display:flex; align-items:center; justify-content:space-between; gap:6px; }
-.gacha-card__text{ margin:0; flex:1; font-family: var(--gc-display, inherit); font-size:1.25rem; line-height:1.3; color: var(--ink); word-break:keep-all; overflow-wrap:anywhere; }
-.gacha-card__meta{ margin:0; font-size:.75rem; color: var(--ink-soft); }
-.gacha-card__used{ font-size:.72rem; font-weight:700; color: var(--green-ink); white-space:nowrap; }
+
 .gacha-card.is-used{ background: var(--paper); box-shadow:none; }
-.gacha-card.is-used .gacha-card__text{ color: var(--ink-soft); text-decoration: line-through; }
+
 .gacha-cards__empty{ grid-column:1 / -1; padding:30px 0; text-align:center; color: var(--ink-soft); }
-@media (max-width:480px){ .gacha-cards{ grid-template-columns:1fr 1fr; gap:8px; } .gacha-card__text{ font-size:1.1rem; } }
+@media (max-width:480px){ .gacha-cards{ grid-template-columns:1fr 1fr; gap:8px; }  }
 /* 내가 뽑은 것 — 뽑기 이름 제목 */
-.gacha-cards__group{ grid-column:1 / -1; margin-top:14px; }
-.gacha-cards__group:first-child{ margin-top:0; }
-.gacha-group__title{
-  margin:0; display:flex; align-items:baseline; gap:8px; padding-bottom:6px; border-bottom:2px solid var(--ink);
-  font-family:'Jua', var(--serif), sans-serif; font-weight:400; font-size:1.6rem; color: var(--ink); line-height:1.2;
-}
-.gacha-group__title small{ font-family: inherit; font-size:.55em; color: var(--ink-soft); }
+
 /* 뽑기 고르는 단추와 소리 단추를 한 줄에, 같은 높이로 */
 #view-gacha .gacha__head{ align-items:center; }
 #view-gacha .gacha__sets{ flex:1; width:auto; min-width:0; }
