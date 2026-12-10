@@ -564,7 +564,7 @@ window.loadAdminGacha = loadAdminGacha;
 
 /* ---------- 뽑기 화면 탭: 뽑기 / 내가 뽑은 것 ---------- */
 // 넓은 화면은 두 쪽에 함께 (왼쪽 = 뽑기, 오른쪽 = 뽑기 결과), 폰은 위 단추로 하나씩
-const gachaBothPages = () => !window.matchMedia("(max-width: 600px)").matches;
+const gachaBothPages = () => !window.matchMedia("(max-width: 799.98px)").matches; // 책이 두 쪽으로 펼쳐질 때 (style.css와 같은 기준)
 function showGachaTab(tab){
   const both = gachaBothPages();
   document.querySelectorAll("[data-gacha-tab]").forEach(b => b.classList.toggle("is-active", b.dataset.gachaTab === tab));

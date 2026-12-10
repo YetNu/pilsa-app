@@ -76,7 +76,7 @@ function showView(id){
   // 필사·암기는 펼친 책의 오른쪽 쪽에서 — 암기 첫 화면은 그 쪽 자리 그대로,
   // 장·테스트·필사는 책이 왼쪽으로 밀리며 오른쪽 쪽이 커진다 (돌아갈 때는 거꾸로)
   const wasReading = bkEl.classList.contains("is-reading");
-  if (inBook && !wasReading) enterReader();
+  if (inBook && !wasReading) enterReader(!!turnSnap); // 책장을 넘기면 폰의 커지는 움직임은 하지 않는다
   else if (!inBook && wasReading) leaveReader();
   // 덮인 책을 지금 펼쳤으면 — 표지가 다 넘어가 두 쪽이 자리 잡은 뒤에 그 위에 내용을 놓는다
   if (opening && inBook){
@@ -170,8 +170,44 @@ function updateReader(){ if (elOf("bk").classList.contains("is-reading")) placeR
    앞으로: 앞면 = 지금 오른쪽 쪽, 뒷면 = 새 왼쪽 쪽. 넘기는 동안 왼쪽엔 지금 왼쪽 쪽이 그대로 깔려 있다.
    뒤로:   뒷면 = 지금 왼쪽 쪽, 앞면 = 새 오른쪽 쪽. 넘기는 동안 오른쪽엔 지금 오른쪽 쪽이 그대로 깔려 있다.
    새 화면은 처음부터 마지막 배치로 그려 두고 그 위를 덮었다 걷는 것이라, 다 넘긴 뒤 배치가 바뀌거나 튀지 않는다 */
+// 폰(한 쪽만 보일 때)도 넘긴다 — 앞으로 = 지금 쪽이 왼쪽으로 넘어가며 새 쪽이 드러나고,
+// 뒤로 = 새 쪽이 왼쪽에서 넘어와 지금 쪽을 덮는다 (runPhoneTurn)
 function canTurn(){
-  return !isPhoneBook() && elOf("bk").classList.contains("is-open") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return elOf("bk").classList.contains("is-open") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+// 폰에서 지금 보이는 한 쪽 — 필사·암기 중이면 크게 펼친 쪽, 아니면 책장(목차·장)
+function phonePageEl(){ return elOf("bk").classList.contains("is-reading") ? elOf("bk-reader-page") : elOf("bk-page"); }
+function capturePhone(){
+  const el = phonePageEl(); if (!el.offsetWidth) return null;
+  const r = el.getBoundingClientRect(), b = elOf("bk").getBoundingClientRect();
+  const part = pagePart(el, 0);
+  // 목차/장 중 어느 칸이 보이는지는 책의 상태(.is-step-ch)로 정해지므로, 본뜬 쪽에는 지금 모습을 못 박는다
+  const src = el.querySelectorAll(".bk__pane"), dst = part.querySelectorAll(".bk__pane");
+  src.forEach((s, i) => dst[i] && dst[i].style.setProperty("display", getComputedStyle(s).display, "important"));
+  part._rect = { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height };
+  return { phone: part };
+}
+function runPhoneTurn(before, reverse){
+  const after = captureView();
+  const leafPart = reverse ? after && after.phone : before.phone;
+  if (!leafPart) return;
+  const bk = elOf("bk");
+  const place = (el, r) => { Object.assign(el.style, { left: r.x + "px", top: r.y + "px", width: r.w + "px", height: r.h + "px" }); bk.appendChild(el); };
+  // 뒤로 넘길 때는 넘어오는 새 쪽 밑에 예전 쪽을 깔아 둔다 (앞으로 넘길 때는 밑에 실제 새 쪽이 있다)
+  if (reverse){ before.phone.classList.add("bk__under"); place(before.phone, before.phone._rect); before.phone._applyScroll(); }
+  const leaf = document.createElement("div"); leaf.className = "bk__leaf bk__leaf--phone"; leaf.setAttribute("aria-hidden", "true");
+  leafPart.classList.add("bk__leaf-front"); leaf.appendChild(leafPart);
+  const shade = document.createElement("i"); shade.className = "bk__leaf-shade"; leaf.appendChild(shade);
+  place(leaf, leafPart._rect); leaf.style.transformOrigin = "0 50%"; leafPart._applyScroll();
+  // 책등(왼쪽 끝)을 축으로 — 앞으로는 눕혀 있던 쪽이 일어서며 왼쪽으로 사라지고, 뒤로는 그 반대
+  const frames = [{ transform: "perspective(4000px) rotateY(0deg)" }, { transform: "perspective(4000px) rotateY(-92deg)" }];
+  const opt = { duration: 480, easing: reverse ? "cubic-bezier(.25,.6,.35,1)" : "cubic-bezier(.55,0,.75,.45)", fill: "forwards" };
+  const anim = leaf.animate(reverse ? frames.slice().reverse() : frames, opt);
+  shade.animate(reverse ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], opt);
+  const token = turnToken;
+  let ended = false;
+  const done = () => { if (ended) return; ended = true; if (token === turnToken) stopTurn(); };
+  anim.finished.then(done, done); setTimeout(done, 600);
 }
 // 한 쪽 크기의 본뜬 조각 — el을 복사해 shift만큼 옮겨 담는다 (두 쪽짜리 화면은 왼쪽 반 / 오른쪽 반)
 // 책 안 화면(읽는 쪽)의 지금 모습을 책장에 붙일 조각으로 본뜬다 — 표지를 펼치거나 덮는 동안 그 화면이 그대로 보이게.
@@ -227,6 +263,7 @@ function pagePart(el, shift){
 // 지금 보이는 두 쪽 { left, right }
 function captureView(){
   if (!canTurn()) return null;
+  if (isPhoneBook()) return capturePhone();
   const bk = elOf("bk"), pw = elOf("bk-page").offsetWidth;
   if (!pw) return null;
   const reading = bk.classList.contains("is-reading");
@@ -253,6 +290,7 @@ function scheduleTurn(before, reverse){
 }
 function runTurn(before, reverse){
   stopTurn();
+  if (before && before.phone){ runPhoneTurn(before, reverse); return; }
   const after = captureView();
   if (!before || !after) return;
   const bk = elOf("bk"), page = elOf("bk-page"), p = offsetIn(page, bk), pw = page.offsetWidth, ph = page.offsetHeight;
@@ -326,17 +364,39 @@ function runTurn(before, reverse){
   anim.finished.then(done, done); setTimeout(done, 820); // 화면이 안 그려져 멈춰 있어도 0.8초 뒤엔 마친다
 }
 
-function enterReader(){
+function enterReader(turning){
   const bk = elOf("bk");
   readerLeaving = false;
   placeReader(readerWide()); bk.classList.add("is-reading");
-  if (isPhoneBook()) flipReaderPhone();
+  // 폰도 다른 화면과 같은 방식 — 책장 넘김만 쓴다 (예전엔 넘기면서 책 전체가 흐려졌다 커지는 효과가 겹쳐 책이 사라졌다 생기는 듯 보였다)
 }
 function leaveReader(){
   const bk = elOf("bk");
   bk.classList.remove("is-reading", "is-wide"); elOf("bk-reader").removeAttribute("style");
   elOf("bk-body").style.transform = elOf("bk-tabs").style.transform = "";
   readerLeaving = false;
+}
+// 표지의 산 그림이 늘 표지 아래 끝까지 — 좁고 긴 표지(가장 좁은 폰)에서는 그림이 표지 끝에 못 미쳐 아래에 종이색 띠가 보였다.
+// 모자랄 때만 그림 상자를 그만큼 길게 한다 (그림은 위 가운데 기준으로 커지므로 산 꼭대기는 십자가 발에 그대로)
+function fitCoverMount(){
+  const front = document.querySelector(".bk__front"), mount = front && front.querySelector(".bk__mount");
+  const emblem = mount && mount.parentElement;
+  if (!mount || !front.offsetWidth || !emblem.offsetWidth) return;
+  // 표지가 펼쳐져 돌아가 있어도 맞게 — 화면 위치(getBoundingClientRect) 대신 돌지 않은 크기(offset)로 잰다
+  const pageTop = n => { let t = 0; for (let el = n; el; el = el.offsetParent) t += el.offsetTop; return t; };
+  const top = pageTop(emblem) - pageTop(front) - front.clientTop; // 표지 안쪽 위에서 십자가 상자까지
+  const foot = top + emblem.offsetHeight * .95;              // 산 꼭대기 = 십자가 발 (CSS top:95%)
+  const base = emblem.offsetWidth * 3.72;                    // CSS height:372% (상자 폭 기준 — 정사각형 상자)
+  const need = front.clientHeight - foot + 2;
+  mount.style.height = need > base ? need + "px" : "";
+}
+{
+  const front = document.querySelector(".bk__front");
+  // 크기가 바뀔 때마다 바로 맞춘다 (산 그림 상자 높이만 바꾸므로 표지 크기는 그대로 — 되풀이되지 않는다)
+  if (front && window.ResizeObserver){ const ro = new ResizeObserver(() => fitCoverMount()); ro.observe(front); ro.observe(front.querySelector(".bk__emblem")); }
+  window.addEventListener("resize", fitCoverMount);
+  window.addEventListener("load", fitCoverMount);
+  fitCoverMount();
 }
 // 폰 — 한 쪽이 화면을 채우며 살짝 커진다
 function flipReaderPhone(){
@@ -833,8 +893,10 @@ function revealTypingRow(row, pin){
     const vv = window.visualViewport;
     const viewTop = vv ? vv.offsetTop : 0;
     const viewHeight = vv ? vv.height : window.innerHeight;
-    const topLimit = viewTop + TOP_MARGIN;
-    const bottomLimit = viewTop + viewHeight - 10;
+    const sc = scrollBoxOf(row), br = sc === window ? null : sc.getBoundingClientRect();
+    // 책 안에서 스크롤되는 칸이면 그 칸의 보이는 범위 안으로 맞춘다
+    const topLimit = br ? Math.max(viewTop + 8, br.top + 8) : viewTop + TOP_MARGIN;
+    const bottomLimit = br ? Math.min(viewTop + viewHeight - 10, br.bottom - 8) : viewTop + viewHeight - 10;
     const rect = row.getBoundingClientRect();
     if (!pin && rect.top >= topLimit - 4 && rect.bottom <= bottomLimit) return; // 이미 다 보이면 그대로 둔다
 
@@ -843,7 +905,7 @@ function revealTypingRow(row, pin){
     const hiddenBelow = (rect.bottom - delta) - bottomLimit;
     if (hiddenBelow > 0) delta += hiddenBelow;
     if (Math.abs(delta) < 6) return;
-    window.scrollBy({ top: delta, behavior: "smooth" });
+    sc.scrollBy({ top: delta, behavior: "smooth" });
   };
   clearTimeout(revealTimer);
   if (revealStop) revealStop();
@@ -950,10 +1012,12 @@ function resizeTextareaKeepingScroll(textarea){
     return textarea.offsetHeight > before;
   }
   const box = document.getElementById("typing-area");
+  const sc = scrollBoxOf(textarea), scTop = sc === window ? 0 : sc.scrollTop;
   const pageY = window.scrollY, boxTop = box.scrollTop;
   textarea.style.height = "auto";
   textarea.style.height = textarea.scrollHeight + "px";
   if (window.scrollY !== pageY) window.scrollTo(0, pageY);
+  if (sc !== window && sc.scrollTop !== scTop) sc.scrollTop = scTop;
   if (box.scrollTop !== boxTop) box.scrollTop = boxTop;
   return textarea.offsetHeight > before;
 }
@@ -970,9 +1034,16 @@ function autoResizeVerseInput(textarea, overlay){
 function keepGrowingInputVisible(textarea){
   if (!isPhoneLayout()) return;
   const vv = window.visualViewport;
-  const viewBottom = (vv ? vv.offsetTop + vv.height : window.innerHeight) - 10;
+  const sc = scrollBoxOf(textarea);
+  let viewBottom = (vv ? vv.offsetTop + vv.height : window.innerHeight) - 10;
+  if (sc !== window) viewBottom = Math.min(viewBottom, sc.getBoundingClientRect().bottom - 8);
   const hidden = textarea.getBoundingClientRect().bottom - viewBottom;
-  if (hidden > 0) window.scrollBy(0, hidden);
+  if (hidden > 0) sc.scrollBy(0, hidden);
+}
+// 이 요소를 실제로 스크롤하는 곳 — 책 안 화면은 금빛 테두리 안쪽 칸(.bk__reader-scroll), 아니면 창 전체
+function scrollBoxOf(el){
+  const s = el.closest && el.closest(".bk__reader-scroll");
+  return s && /(auto|scroll)/.test(getComputedStyle(s).overflowY) ? s : window;
 }
 
 // 필사 입력칸을 절마다 하나씩 만든다. Enter를 누르면 다음 절 칸으로 넘어가고,
@@ -2529,6 +2600,11 @@ function openAdminMemoDetail(t){
   document.getElementById("memo-admin-rows").innerHTML = rowsHTML;
   document.getElementById("memo-admin-summary").innerHTML = gradedMemoSummaryHTML(ok, wrong, skipped, words);
 }
+// 관리자 화면에서 ‹ 뒤로 — 들어온 곳(설정 책갈피)으로
+document.getElementById("btn-admin-back-settings").addEventListener("click", () => {
+  // 관리자 화면에서는 설정 책갈피가 "지금 펼친 책갈피"라 눌러도 아무 일이 없다 — 직접 설정 쪽으로 돌아간다
+  homeSec = "settings"; homeStep = "ch"; showView("view-home");
+});
 document.getElementById("btn-memo-admin-back").addEventListener("click", () => {
   if (!document.getElementById("memo-admin-detail").hidden) openAdminMemoPerson(memoAdminName);
   else renderAdminMemoNames();
@@ -2593,11 +2669,18 @@ function fitHomeQuote(){
   if (box.hidden || document.getElementById("bk").classList.contains("is-open")) return; // 펼친 동안은 표지가 돌아가 있어 잴 수 없다
   const front = box.closest(".bk__front");
   text.style.fontSize = "";
-  const limit = () => front.getBoundingClientRect().bottom - parseFloat(getComputedStyle(front).paddingBottom);
+  // 어록은 미션 단추 바로 위에 아래쪽을 붙여 둔다 (CSS) — 출처가 늘 같은 자리에 있고, 길면 위로 자라므로
+  // 위쪽이 사진(없으면 십자가) 아래를 넘지 않게 글씨를 줄인다
+  const photo = document.getElementById("home-hero");
+  const above = photo.classList.contains("is-empty") ? front.querySelector(".bk__emblem") : photo;
+  const over = () => getComputedStyle(box).position === "absolute"
+    ? box.getBoundingClientRect().top < above.getBoundingClientRect().bottom + 8
+    : box.getBoundingClientRect().bottom > front.getBoundingClientRect().bottom - parseFloat(getComputedStyle(front).paddingBottom);
   let size = parseFloat(getComputedStyle(text).fontSize), min = size * .6;
-  while (box.getBoundingClientRect().bottom > limit() && size > min){ size -= 0.5; text.style.fontSize = size + "px"; }
+  while (over() && size > min){ size -= 0.5; text.style.fontSize = size + "px"; }
 }
 window.addEventListener("resize", fitHomeQuote);
+if (document.fonts) document.fonts.ready.then(fitHomeQuote); // 글꼴이 늦게 오면 글 높이가 바뀌니 다시 맞춘다
 document.getElementById("btn-quote-next").addEventListener("click", () => renderHomeQuote(true));
 
 /* ---------- 홈 성경책 ----------
@@ -2614,7 +2697,8 @@ let memoPendingChapter = null; // 성경책에서 계시록 암기 장을 고르
 
 const secBooks = sec => sec === "ot" ? BIBLE_BOOKS.slice(0, OLD_TESTAMENT.length) : BIBLE_BOOKS.slice(OLD_TESTAMENT.length);
 const secOf = book => BIBLE_BOOKS.findIndex(b => b.book === book) < OLD_TESTAMENT.length ? "ot" : "nt";
-const isPhoneBook = () => window.matchMedia("(max-width: 600px)").matches;
+const BOOK_ONE_PAGE = "(max-width: 799.98px)"; // 두 쪽(330px×2 + 책갈피·여백 140px)이 다 안 들어가면 한 쪽만 — style.css의 799.98px/800px와 짝
+const isPhoneBook = () => window.matchMedia(BOOK_ONE_PAGE).matches;
 const weekKeys = () => new Set(thisWeekChapters(bibleData && bibleData.startDate).map(a => chapterKey(a.book, a.chapter)));
 
 // 데이터가 새로 오면 펼친 쪽을 다시 그린다 (이름은 예전 그대로 — renderHome/drawHome이 부른다)
@@ -2649,7 +2733,34 @@ function renderTabBadges(){
     const seen = Number(localStorage.getItem(key)) || 0;
     set("board", homeData.posts.filter(p => !p.mine && (Date.parse(p.at) || 0) > seen).length);
   }
+  renderCoverMissions();
 }
+
+// 표지 맨 아래 "필사 미션 · 암기 미션" — 이번 주 배정에서 남은 것을 보여 주고, 누르면 바로 그 화면으로
+function nextWeekPilsa(){ return bibleData ? thisWeekChapters(bibleData.startDate).find(a => !bibleDone.has(chapterKey(a.book, a.chapter))) || null : null; }
+function renderCoverMissions(){
+  const ps = document.getElementById("cover-pilsa-sub"), ms = document.getElementById("cover-memo-sub");
+  if (bibleData){
+    const week = thisWeekChapters(bibleData.startDate), next = nextWeekPilsa();
+    ps.textContent = !week.length ? "이번 주 배정 없음" : next ? `${next.book} ${next.chapter}장` : "이번 주 완료 ✓";
+    document.getElementById("btn-cover-pilsa").disabled = !week.length; // 배정이 없으면 눌러도 열리지 않는다
+  } else ps.textContent = "";
+  const me = getCurrentUser();
+  if (memoData && memoData.checks && me){
+    const mine = memoChecksOf(me.name), week = getMemoWeek(0).slots.flat();
+    const left = week.filter(v => !mine.has(memoKey(v.chapter, v.verse))).length;
+    ms.textContent = !week.length ? "이번 주 배정 없음" : left ? `${left}절 남음` : "이번 주 완료 ✓";
+    document.getElementById("btn-cover-memo").disabled = !week.length;
+  } else ms.textContent = "";
+}
+document.getElementById("btn-cover-pilsa").addEventListener("click", () => {
+  const next = nextWeekPilsa();
+  if (!next){ openHomeSection(homeBookBySec.nt ? "nt" : "ot"); return; } // 남은 배정이 없으면 책만 펼친다
+  openHomeSection(secOf(next.book), next.book);
+  bibleOrigin = "home"; bibleBook = next.book;
+  showView("view-bible"); openPilsaPanel(next.book, next.chapter);
+});
+document.getElementById("btn-cover-memo").addEventListener("click", () => { openHomeSection("memo"); showView("view-memo"); });
 
 // 책갈피(구약/신약)를 펼칠 때 오른쪽 쪽에 둘 책 — 고른 책 → 그 책갈피에서 마지막으로 본 책 →
 // 지금 책이 그 책갈피 것이면 그대로 → 이번 주 과제가 남은 책 → 첫 책(창세기·마태복음)
@@ -2825,14 +2936,21 @@ document.getElementById("btn-bk-close").addEventListener("click", closeHomeBook)
 // ✕ 책갈피 — 화면마다 있던 ‹ 목차 · ‹ 장 목록 · ‹ 닫기 · ‹ 홈 · ✕ 를 모두 숨기고 이것 하나로
 // 앞 단계가 있는 화면 — 이 (숨겨 둔) 돌아가기 단추가 보이는 화면에서는 ✕ 대신 ‹ 뒤로가기
 const GOBACK_IDS = ["btn-memo-back-chapter", "btn-memo-back-home", "btn-memo-review-back", "btn-memo-range-back",
-  "btn-bible-back-book", "btn-memo-admin-back"];
+  "btn-bible-back-book", "btn-memo-admin-back", "btn-admin-back-settings"]; // 관리자 화면 → 설정 (관리자 화면은 설정에서 들어온다)
 function shownInBook(el){
   if (!el || el.hidden) return false;
   for (let p = el.parentElement; p && p.id !== "bk"; p = p.parentElement)
     if (p.hidden || getComputedStyle(p).display === "none") return false;
   return true;
 }
-const backTarget = () => elOf("bk").classList.contains("is-reading") ? GOBACK_IDS.map(elOf).find(shownInBook) : null;
+// 폰은 한 쪽만 보이므로 구약·신약의 장 쪽(목차에서 책을 골라 들어온 쪽)도 앞 단계(목차)가 있다
+function phoneTocBack(){
+  const bk = elOf("bk");
+  return isPhoneBook() && bk.classList.contains("is-open") && !bk.classList.contains("is-reading")
+    && (homeSec === "ot" || homeSec === "nt") && homeStep === "ch";
+}
+const backTarget = () => elOf("bk").classList.contains("is-reading") ? GOBACK_IDS.map(elOf).find(shownInBook)
+  : phoneTocBack() ? elOf("btn-bk-toc") : null;
 function updateGoback(){
   const btn = elOf("bk-goback"), back = !!backTarget();
   if (btn.classList.contains("is-back") === back) return;
@@ -2860,12 +2978,19 @@ document.getElementById("bk-goback").addEventListener("click", () => {
   }
   closeHomeBook();
 });
-document.getElementById("btn-bk-toc").addEventListener("click", () => { homeStep = "toc"; renderBookPages(); });
-// 목차에서 책 고르기 (왼쪽 쪽 / 폰 목차 모두)
+// 폰 — 장 쪽에서 목차로 (왼쪽 쪽이 오른쪽으로 넘어오듯 거꾸로 넘긴다)
+document.getElementById("btn-bk-toc").addEventListener("click", () => {
+  const pre = isPhoneBook() && canTurn() && !turnPending ? captureView() : null;
+  homeStep = "toc"; renderBookPages();
+  if (pre) scheduleTurn(pre, true);
+});
+// 목차에서 책 고르기 (왼쪽 쪽 / 폰 목차 모두) — 폰은 한 쪽만 보이므로 지금 쪽이 왼쪽으로 넘어가며 장 쪽이 나온다
 ["bk-toc", "bk-toc-phone"].forEach(id => document.getElementById(id).addEventListener("click", e => {
   if (e.target.closest("[data-bk-memo-home]")){ showView("view-memo"); return; }
   const b = e.target.closest("[data-bk-book]"); if (!b) return;
+  const pre = id === "bk-toc-phone" && isPhoneBook() && canTurn() && !turnPending ? captureView() : null;
   homeBook = b.dataset.bkBook; homeStep = "ch"; renderBookPages();
+  if (pre) scheduleTurn(pre, false);
 }));
 // 장 단추에 마우스를 올리면 그 장 본문을 미리 받아 둔다 (누르면 바로 펼쳐지게)
 document.getElementById("bk-chapters").addEventListener("pointerover", e => {
@@ -2878,19 +3003,28 @@ document.getElementById("bk-chapters").addEventListener("click", e => {
   const m = e.target.closest("[data-bk-memo]");
   if (m){ memoPendingChapter = Number(m.dataset.bkMemo); showView("view-memo"); }
 });
-// 성경책 표지 색 — 주황(기본) / 흰색 / 검정, 이 기기에 기억
-const BOOK_COLORS = { orange: "주황", white: "흰색", black: "검정" };
-function bookColor(){ try { const c = localStorage.getItem("pilsa_book_color"); return BOOK_COLORS[c] ? c : "orange"; } catch { return "orange"; } }
-function applyBookColor(c){
-  const bk = document.getElementById("bk");
-  bk.classList.toggle("bk--white", c === "white");
-  bk.classList.toggle("bk--black", c === "black");
-}
+// 성경책 디자인 — 기본 제공 흰색 + 관리자가 "책 디자인" 탭에서 올린 디자인 (불러오기는 /themes/themes.js).
+// 디자인마다 도안 3개(표지 · 그림 있는 쪽 · 그림 없는 쪽). 회원이 고른 디자인은 이 기기에 기억.
+// <html>에 bk-theme--<디자인> 을 붙여 책과 안내 창이 같은 디자인을 따른다
+function bookThemes(){ return window.bookThemeList().themes; }
+function bookColor(){ return window.bookThemeChosen(); }
+function applyBookColor(c){ return window.bookThemeApply(c); }
 function setBookColor(c){
   try { localStorage.setItem("pilsa_book_color", c); } catch { /* 이번 방문에만 */ }
   applyBookColor(c);
 }
-applyBookColor(bookColor());
+// 최신 디자인 목록을 서버에서 (로그인 없이도 — 로그인 표지도 디자인을 따른다)
+async function refreshBookThemes(){
+  try {
+    const res = await fetch("/api/themes", { cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await res.json();
+    window.bookThemeSetList(data);
+    if (!document.getElementById("bk-settings").hidden) renderSettingsPages();
+    return data;
+  } catch { return null; } // 서버가 안 되면 담아 둔 목록 그대로
+}
+refreshBookThemes();
 
 // 설정 — 넓은 화면: 왼쪽 쪽 = 내 계정, 오른쪽 쪽 = 화면 설정 / 폰: 한 쪽에 모두
 function renderSettingsPages(){
@@ -2906,8 +3040,8 @@ function renderSettingsPages(){
     <h4 class="bk-set__group">화면</h4>
     ${switchHTML("dark", dark, "다크 모드", "어두운 곳에서 눈이 편해요 · 이 기기에 기억")}
     <div class="bk-set__row is-static">
-      <span class="bk-set__label">성경책 색</span>
-      <span class="bk-set__colors">${Object.keys(BOOK_COLORS).map(c => `<button type="button" class="bk-set__color is-${c}${bookColor() === c ? " is-on" : ""}" data-book-color="${c}" aria-pressed="${bookColor() === c}">${BOOK_COLORS[c]}</button>`).join("")}</span>
+      <span class="bk-set__label">성경책 디자인</span>
+      <span class="bk-set__colors">${bookThemes().map(t => `<button type="button" class="bk-set__color${bookColor() === t.id ? " is-on" : ""}" data-book-color="${t.id}" aria-pressed="${bookColor() === t.id}"${t.swatch ? ` style="--sw: linear-gradient(160deg, ${escapeHtml(t.swatch[0])}, ${escapeHtml(t.swatch[1] || t.swatch[0])})"` : ""}>${escapeHtml(t.name)}</button>`).join("")}</span>
     </div>
     <h4 class="bk-set__group">계시록 암기</h4>
     ${switchHTML("keepTest", memoKeepTestOn(), "바로 테스트", "테스트 중 앞·뒤 절로 넘기면 본문 없이 바로 가린 채로 열어요")}`;
@@ -2926,7 +3060,7 @@ function renderSettingsPages(){
   left.dataset.sec = "settings";
   if (isPhoneBook()){
     left.innerHTML = "";
-    document.getElementById("bk-settings").innerHTML = prefs + `<h4 class="bk-set__group">계정</h4>` + account;
+    document.getElementById("bk-settings").innerHTML = `<h4 class="bk-set__group">계정</h4>` + account + prefs; // 계정이 위, 화면 설정이 아래
   } else {
     left.innerHTML = `<div class="bk-toc__head"><h3>설정</h3><small>내 계정</small></div>` + account;
     document.getElementById("bk-settings").innerHTML = prefs;
@@ -2951,7 +3085,7 @@ function onSettingsChange(e){
   document.getElementById(id).addEventListener("click", onSettingsClick);
   document.getElementById(id).addEventListener("change", onSettingsChange);
 });
-window.matchMedia("(max-width: 600px)").addEventListener("change", () => { if (homeSec) renderBookPages(); });
+window.matchMedia(BOOK_ONE_PAGE).addEventListener("change", () => { if (homeSec) renderBookPages(); });
 // 필사·암기 화면에서 돌아올 때 — 성경책에서 왔으면 그 책을 펼친 채로 홈으로
 function backToHomeBook(book, mode){
   homeSec = mode === "memo" ? "memo" : secOf(book);
@@ -3158,6 +3292,62 @@ document.getElementById("home-admin-quotes").addEventListener("click", async e =
   } catch (err){ status.textContent = err.message; }
 });
 
+/* ---------- 관리자: 책 디자인 목록 (새 디자인은 그림 3장으로 — js/design-image.js) ---------- */
+let designAdmin = null; // { default, themes }
+async function loadAdminDesign(){
+  const status = document.getElementById("design-admin-status");
+  status.textContent = "불러오는 중…";
+  designAdmin = await refreshBookThemes();
+  status.textContent = designAdmin ? "" : "디자인 목록을 불러오지 못했어요.";
+  renderAdminDesign();
+}
+function renderAdminDesign(){
+  const d = designAdmin || window.bookThemeList();
+  const mine = bookColor();
+  document.getElementById("design-admin-list").innerHTML = d.themes.map(t => {
+    const sw = t.swatch || ["#ccc", "#999"];
+    const isDef = t.id === d.default;
+    return `<li class="design-admin__item" data-design="${escapeHtml(t.id)}">
+      <span class="design-admin__dot" style="--sw: linear-gradient(160deg, ${escapeHtml(sw[0])}, ${escapeHtml(sw[1] || sw[0])})"></span>
+      ${t.builtin
+        ? `<span class="design-admin__name"><b>${escapeHtml(t.name)}</b> <small>기본 제공</small></span>`
+        : `<input type="text" class="design-admin__name" value="${escapeHtml(t.name)}" maxlength="20" data-design-name aria-label="디자인 이름">
+           <button type="button" class="btn btn--ghost" data-design-act="rename">이름 저장</button>`}
+      <button type="button" class="btn btn--ghost${isDef ? " is-on" : ""}" data-design-act="default"${isDef ? " disabled" : ""}>${isDef ? "★ 기본" : "기본으로"}</button>
+      <button type="button" class="btn btn--ghost" data-design-act="try"${t.id === mine ? " disabled" : ""}>${t.id === mine ? "이 기기에 입힘" : "이 기기에 입혀 보기"}</button>
+      ${t.builtin ? "" : `<button type="button" class="btn btn--ghost design-admin__del" data-design-act="delete">삭제</button>`}
+    </li>`;
+  }).join("");
+}
+async function designPost(body){
+  const r = await api("/themes", { method: "POST", body });
+  if (r.themes){ designAdmin = r; window.bookThemeSetList(r); }
+  return r;
+}
+document.getElementById("design-admin-list").addEventListener("click", async e => {
+  const b = e.target.closest("[data-design-act]"); if (!b) return;
+  const li = b.closest("[data-design]"), id = li.dataset.design, act = b.dataset.designAct;
+  const status = document.getElementById("design-admin-status");
+  if (act === "try"){ setBookColor(id); renderAdminDesign(); return; }
+  if (act === "delete"){
+    const name = li.querySelector("[data-design-name]").value;
+    if (!(await showConfirmModal(`"${name}" 디자인을 지울까요?\n이 디자인을 고른 회원은 기본 디자인으로 바뀌어요.`, "지우기"))) return;
+  }
+  b.disabled = true;
+  try {
+    if (act === "rename") await designPost({ action: "update", id, name: li.querySelector("[data-design-name]").value });
+    if (act === "default") await designPost({ action: "setDefault", id });
+    if (act === "delete") await designPost({ action: "delete", id });
+    status.textContent = { rename: "이름을 바꿨어요.", default: "기본 디자인을 바꿨어요.", delete: "지웠어요." }[act];
+  } catch (err){ status.textContent = err.message; }
+  renderAdminDesign();
+});
+const fileToBase64 = f => new Promise((res, rej) => {
+  const r = new FileReader();
+  r.onload = () => res(String(r.result).split(",")[1] || "");
+  r.onerror = () => rej(new Error(`"${f.name}" 파일을 읽지 못했어요.`));
+  r.readAsDataURL(f);
+});
 /* ===========================================================
    관리자
    =========================================================== */
@@ -3165,15 +3355,35 @@ document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(b => b.classList.remove("is-active"));
     btn.classList.add("is-active");
-    ["members","home","content","memoplan","memotests","gacha"].forEach(t =>
+    setAdminPick(btn.dataset.adminTab, btn.textContent); // 좁은 화면 목록도 같은 메뉴로
+    ["members","home","content","memoplan","memotests","gacha","design"].forEach(t =>
       document.getElementById(`admin-${t}`).hidden = t !== btn.dataset.adminTab);
     if (btn.dataset.adminTab === "content"){ jumpToFirstEmptyChapter(); loadAssignCal("pilsa"); }
     if (btn.dataset.adminTab === "memoplan") loadAssignCal("memo");
     if (btn.dataset.adminTab === "home") loadAdminHome();
     if (btn.dataset.adminTab === "memotests") loadAdminMemoTests();
     if (btn.dataset.adminTab === "gacha") loadAdminGacha(); // gacha.js
+    if (btn.dataset.adminTab === "design") loadAdminDesign();
   });
 });
+
+// 좁은 화면 목록에서 고르면 — 그 탭 단추를 누른 것과 같다
+const adminPickBtn = document.getElementById("admin-pick"), adminPickList = document.getElementById("admin-pick-list");
+function setAdminPick(key, label){
+  document.getElementById("admin-pick-now").textContent = label;
+  adminPickList.querySelectorAll("[data-pick]").forEach(li => li.setAttribute("aria-selected", li.dataset.pick === key ? "true" : "false"));
+}
+function openAdminPick(open){
+  adminPickList.hidden = !open; adminPickBtn.setAttribute("aria-expanded", open ? "true" : "false");
+}
+adminPickBtn.addEventListener("click", e => { e.stopPropagation(); openAdminPick(adminPickList.hidden); });
+adminPickList.addEventListener("click", e => {
+  const li = e.target.closest("[data-pick]"); if (!li) return;
+  openAdminPick(false);
+  const b = document.querySelector(`.tabs__btn[data-admin-tab="${li.dataset.pick}"]`); if (b) b.click();
+});
+document.addEventListener("click", e => { if (!adminPickList.hidden && !e.target.closest(".admin-pick__box")) openAdminPick(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !adminPickList.hidden){ openAdminPick(false); adminPickBtn.focus(); } });
 
 // 관리자 화면에 들어온 뒤 "본문 입력" 탭을 처음 열면, 아직 본문이 없는 첫 장으로 바로 띄운다
 // (필사 순서: 서신서 → 복음서·사도행전, 그 다음 암기 본문 요한계시록. 요한계시록은 절 수를 알고 있어서 일부만 넣은 장도 "덜 넣은 장"으로 본다)

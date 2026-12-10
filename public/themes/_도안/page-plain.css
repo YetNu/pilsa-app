@@ -1,0 +1,55 @@
+/* =====================================================================
+   ③ 그림 없는 쪽 도안 — 새이름
+   종이 · 쪽 테두리(금빛 선 + 넝쿨 모서리).
+   장 목록, 필사·암기 화면, 안내 창(본문 보기·단축키·확인 창 등)이 모두 이 도안을 크기만 바꿔 쓴다
+   ===================================================================== */
+.bk-theme--새이름 .bk,
+.bk-theme--새이름 .modal-overlay .modal-box{
+  /* ---------- 종이 ---------- */
+  --bk-paper: #FCF7EE;
+  --bk-paper-edge: #E8DCC6;               /* 종이 가장자리 · 장 칸 테두리 */
+  --bk-stack-end: #D8C6A8;                /* 겹친 책장 단면 끝 */
+  --bk-shade: 120,80,40;                  /* 책등 쪽 그늘 색 (R,G,B) */
+
+  /* ---------- 쪽 테두리 ---------- */
+  --bk-gold-rgb: 212,162,94;              /* 테두리 선 · 제목 밑줄 색 (R,G,B) */
+  /* 넝쿨 모서리 — 왼쪽 위 한 장(corner-tl.svg 또는 .png)만 올리면 나머지 셋은 서버가 좌우·위아래로 뒤집어 만든다 */
+  --bk-corner-tl: url(/themes/새이름/corner-tl.svg);   /* 왼쪽 위 */
+  --bk-corner-tr: url(/themes/새이름/corner-tr.svg);   /* 오른쪽 위 (자동) */
+  --bk-corner-bl: url(/themes/새이름/corner-bl.svg);   /* 왼쪽 아래 (자동) */
+  --bk-corner-br: url(/themes/새이름/corner-br.svg);   /* 오른쪽 아래 (자동) */
+  /* (선택) 액자 그림 한 장 — 넣으면 모든 쪽·안내 창 크기에 맞춰 늘어난다. 쓰지 않으면 none */
+  --bk-frame: none;                       /* 예: url(/themes/새이름/frame.svg) */
+  --bk-frame-slice: 30%;
+  --bk-frame-width: 40px;
+}
+
+/* ---------- 어두운 종이로 만들 때만 ----------
+   종이 위 글자·칸·단추 색도 바꿔야 한다. 아래 주석을 풀고 색을 고친다 (검정 도안 참고).
+   맨 아래 :root[data-theme] 줄은 화면 다크 모드에서도 이 색이 이기게 하려는 것 */
+/*
+.bk-theme--새이름 .bk,
+.bk-theme--새이름 .modal-overlay .modal-box,
+:root[data-theme].bk-theme--새이름 .bk{
+  color-scheme: dark; color:#ECE2D0;
+  --paper:#1E1B18; --card:#2D2823; --ink:#ECE2D0; --ink-soft:#A89B87;
+  --rule: rgba(217,180,110,.28); --rule-soft: rgba(217,180,110,.16);
+  --gold:#E08A45; --on-accent:#1E1B18; --red-ink:#E57F72; --green-ink:#62B07F;
+  --primary-bg:#2D2823; --primary-fg:#ECE2D0; --primary-hover:#38312A;
+  --head-bg:#2D2823; --head-fg:#D8CCB8; --focus:#E08A45;
+  --ink-rgb: 236,226,208; --accent-rgb: 224,138,69; --red-rgb: 229,127,114; --green-rgb: 98,176,127;
+  --btn-shadow: 0 1px 2px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.35);
+  --btn-shadow-hover: 0 2px 4px rgba(0,0,0,.55), 0 6px 14px rgba(0,0,0,.4);
+}
+.bk-theme--새이름 .bk__reader-page{ --rule: rgba(217,180,110,.3); --rule-soft: rgba(217,180,110,.18); --head-bg: rgba(224,138,69,.12); --head-fg: #D8CCB8; }
+.bk-theme--새이름 .bk__reader-page .pilsa-panel__textbox{ background: rgba(255,240,215,.04); }
+.bk-theme--새이름 .bk__reader-page .verse-input-row__box{ background: rgba(255,240,215,.05); }
+.bk-theme--새이름 .bk__reader-page .btn--primary:not(:disabled){ color: #F0A262; }
+.bk-theme--새이름 #view-gacha{ --gk-win: #E07A5F; --gk-pen: #B9A88E; --gk-love: #E08AA0; --gk-lose: #8C7F6C; }
+.bk-theme--새이름 #bk-reader-page #view-gacha .gc-machine{ filter: brightness(.8) sepia(.18) saturate(.9); }
+.bk-theme--새이름 #bk-reader-page .gacha-admin{ --gk-win: #C0533B; --gk-pen: #6B5843; --gk-love: #B85C76; --gk-lose: #7E705E; --gk-box: rgba(217,180,110,.06); --gk-chip: rgba(255,240,215,.06); }
+.bk-theme--새이름 #bk-reader-page :is(.gacha-set-chip, .gacha-kind span, .gacha-token-row button, .memo-kind-toggle button){ color: #A89B87; }
+.bk-theme--새이름 #bk-reader-page :is(.gacha-set-chip:hover, .gacha-set-chip.is-active, .gacha-add input, .gacha-set-card .gacha-items li, .gacha-token-row, .gacha-token-row__name, .memo-kind-toggle button:hover){ color: #ECE2D0; }
+.bk-theme--새이름 #bk-reader-page .gacha-step{ background: rgba(255,240,215,.08); color: #ECE2D0; box-shadow:none; }
+.bk-theme--새이름 #bk-reader-page .memo-kind-toggle button.is-active{ background: #C2A577; color: #1E1B18; }
+*/

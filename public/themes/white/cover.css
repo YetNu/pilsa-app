@@ -1,0 +1,40 @@
+/* =====================================================================
+   흰색 성경책 — ① 표지 도안
+   흰 가죽에 금빛 — 밝은 표지라 글자는 어두운 갈색, 그림자는 옅게
+   ===================================================================== */
+.bk-theme--white .bk{
+  --bk-leather: #FCF8F1;
+  --bk-leather-2: #EFE6D7;
+  --bk-stitch: rgba(201,156,88,.75);
+
+  --bk-gold: #C99C58;
+  --bk-foil: rgba(201,156,88,.8);
+  --bk-cream: #5A4630;
+  --bk-cream-soft: rgba(90,70,48,.72);
+
+  --bk-cover-corner-tl: url(/themes/white/corner-tl.svg);
+  --bk-cover-corner-tr: url(/themes/white/corner-tr.svg);
+  --bk-cover-corner-bl: url(/themes/white/corner-bl.svg);
+  --bk-cover-corner-br: url(/themes/white/corner-br.svg);
+
+  --mt-far:#E2EAD2; --mt-side-1:#B3C99D; --mt-side-2:#98B482;
+  --mt-main-1:#D6E6C2; --mt-main-2:#B2CC97; --mt-front:#8EAA78;
+  --mt-path:#FFFDF6; --mt-tree:#6F8D60;
+}
+.bk-theme--white .bk__front{ --bk-cover-shadow: 0 18px 40px rgba(120,90,50,.18), inset 0 0 0 1px rgba(0,0,0,.05); }
+.bk-theme--white .bk__emblem{
+  --cr-grad: linear-gradient(160deg, #F0D7A2 0%, #D9B06A 30%, #C99C58 50%, #9C7134 76%, #C99C58 100%);
+  --cr-glow: 236, 196, 120;
+  --cr-glow-a: .45;
+}
+
+/* ----- 밝은 표지라서 따로 맞춘 것 ----- */
+.bk-theme--white .bk__photo{ box-shadow: 0 4px 12px rgba(0,0,0,.15); background: rgba(200,155,85,.1); }
+.bk-theme--white .bk__front .bk__quote-text{ text-shadow: 0 0 6px rgba(255,255,255,.9); }
+.bk-theme--white .bk__mission{ background: rgba(200,155,85,.08); box-shadow:none; }
+.bk-theme--white .bk__mission:hover{ background: rgba(200,155,85,.18); }
+/* 로그인 표지 */
+.bk-theme--white .bk__front .auth-card__title{ text-shadow:none; background-image: linear-gradient(160deg, #E6C487 0%, #C99C58 40%, #9C7134 75%, #C99C58 100%); filter:none; }
+.bk-theme--white .bk__front .auth-form input{ background:#fff; border-color: rgba(200,155,85,.5); }
+.bk-theme--white .bk__front .auth-form .btn{ background: var(--bk-gold); color:#fff; }
+.bk-theme--white .bk__front .form-error{ color: #B42318; background: rgba(217,45,32,.08); }

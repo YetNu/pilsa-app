@@ -12,6 +12,8 @@
   try { if (localStorage.getItem("pilsa_theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch {}
 </script>
 <link rel="stylesheet" href="/css/gacha.css" />
+<!-- 성경책 디자인 — 목록과 도안 3개(표지 · 그림 있는 쪽 · 그림 없는 쪽)를 여기서 불러온다 (/themes) -->
+<script src="/themes/themes.js"></script>
 </head>
 <body>
 
@@ -109,7 +111,26 @@
             <!-- 앞표지 안쪽 가죽 — 표지와 함께 넘어가 왼쪽 쪽을 받친다 -->
             <span class="bk__case bk__case--l" aria-hidden="true"></span>
             <div class="bk__front">
-              <span class="bk__emblem" aria-hidden="true"></span>
+              <!-- 표지 십자가 + 그 발밑의 둥근 산 세 개 (산 색은 책 색에 맞춰 CSS 변수로) -->
+              <span class="bk__emblem" aria-hidden="true"><svg class="bk__mount" viewBox="0 0 3000 3600" preserveAspectRatio="xMidYMin slice">
+                <defs>
+                  <linearGradient id="bk-mt-main" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--mt-main-1)"/><stop offset=".45" style="stop-color:var(--mt-main-2)"/><stop offset="1" style="stop-color:var(--mt-front)"/></linearGradient>
+                  <linearGradient id="bk-mt-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--mt-side-1)"/><stop offset="1" style="stop-color:var(--mt-side-2)"/></linearGradient>
+                  <linearGradient id="bk-mt-far" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--mt-far)"/><stop offset="1" style="stop-color:var(--mt-side-2)"/></linearGradient>
+                  <linearGradient id="bk-mt-front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--mt-side-2)"/><stop offset="1" style="stop-color:var(--mt-front)"/></linearGradient>
+                </defs>
+                <!-- 양옆 산 -->
+                <path d="M-400 3600 C -20 1900, 470 680, 800 680 C 1130 680, 1620 1900, 2000 3600 Z" fill="url(#bk-mt-side)"/>
+                <path d="M3400 3600 C 3020 1900, 2530 680, 2200 680 C 1870 680, 1380 1900, 1000 3600 Z" fill="url(#bk-mt-side)"/>
+                <!-- 가운데 산 (꼭대기에 십자가) -->
+                <path d="M600 3600 C 900 1500, 1120 820, 1230 520 C 1320 260, 1420 8, 1500 8 C 1580 8, 1680 260, 1770 520 C 1880 820, 2100 1500, 2400 3600 Z" fill="url(#bk-mt-main)"/>
+                <!-- 앞쪽 낮은 언덕 -->
+                <path d="M-200 3600 L-200 2350 C 300 2150, 800 2250, 1150 2500 C 1350 2640, 1650 2640, 1850 2500 C 2200 2250, 2700 2150, 3200 2350 L 3200 3600 Z" fill="url(#bk-mt-front)" opacity=".92"/>
+                
+                
+                <!-- 정상으로 오르는 길 -->
+                <path d="M1495 8 L1495 68 L1495 128 L1495 188 L1497 247 L1499 307 L1502 367 L1504 427 L1507 487 L1509 547 L1511 607 L1512 667 L1511 726 L1510 786 L1506 846 L1501 906 L1494 966 L1485 1026 L1475 1086 L1463 1145 L1450 1205 L1435 1265 L1420 1325 L1405 1385 L1390 1445 L1375 1505 L1361 1565 L1349 1624 L1339 1684 L1331 1744 L1326 1804 L1324 1864 L1325 1924 L1329 1984 L1336 2043 L1347 2103 L1360 2163 L1376 2223 L1394 2283 L1414 2343 L1435 2403 L1457 2463 L1478 2522 L1498 2582 L1517 2642 L1533 2702 L1546 2762 L1556 2822 L1561 2882 L1562 2941 L1557 3001 L1548 3061 L1533 3121 L1514 3181 L1489 3241 L1460 3301 L1428 3361 L1392 3420 L1354 3480 L1314 3540 L1274 3600 L1584 3600 L1618 3540 L1651 3480 L1683 3420 L1713 3361 L1739 3301 L1762 3241 L1780 3181 L1794 3121 L1803 3061 L1806 3001 L1805 2941 L1798 2882 L1787 2822 L1772 2762 L1753 2702 L1731 2642 L1706 2582 L1680 2522 L1653 2463 L1626 2403 L1599 2343 L1574 2283 L1550 2223 L1528 2163 L1509 2103 L1494 2043 L1481 1984 L1471 1924 L1465 1864 L1462 1804 L1462 1744 L1465 1684 L1470 1624 L1477 1565 L1486 1505 L1495 1445 L1506 1385 L1516 1325 L1526 1265 L1536 1205 L1544 1145 L1552 1086 L1557 1026 L1562 966 L1564 906 L1565 846 L1564 786 L1561 726 L1558 667 L1553 607 L1547 547 L1541 487 L1535 427 L1529 367 L1523 307 L1517 247 L1513 188 L1509 128 L1506 68 L1505 8 Z" fill="var(--mt-path)" opacity=".92"/>
+              </svg></span>
               <figure class="bk__photo is-empty" id="home-hero"><!-- 처음엔 사진 없음 — 새로고침하자마자 빈 사진 틀 대신 로고가 보이게 (홈 사진은 쓰지 않는다) -->
                 <img id="home-photo" alt="" hidden>
               </figure>
@@ -122,6 +143,17 @@
                   <button type="button" class="bk__quote-next" id="btn-quote-next" aria-label="다른 어록 보기" title="다른 어록 보기">↻</button>
                 </footer>
               </blockquote>
+              <!-- 표지 맨 아래 — 이번 주 필사·암기로 바로 (남은 개수는 app.js renderCoverMissions가 채운다) -->
+              <nav class="bk__missions" id="bk-missions" aria-label="바로 가기">
+                <button type="button" class="bk__mission" id="btn-cover-pilsa">
+                  <span class="bk__mission-name">필사 미션</span>
+                  <span class="bk__mission-sub" id="cover-pilsa-sub"></span>
+                </button>
+                <button type="button" class="bk__mission" id="btn-cover-memo">
+                  <span class="bk__mission-name">암기 미션</span>
+                  <span class="bk__mission-sub" id="cover-memo-sub"></span>
+                </button>
+              </nav>
             </div>
             <div class="bk__back" id="bk-toc"></div>
           </div>
@@ -389,14 +421,33 @@
           <!-- ============ 관리자 ============ -->
           <section class="view" id="view-admin" hidden>
             <button class="btn btn--ghost btn-back view-home-back" data-go-home>‹ 홈</button>
+            <!-- 책 안에서는 숨겨 두고, ✕ 책갈피가 이 단추를 보고 "‹ 뒤로"(설정으로)가 된다 -->
+            <button type="button" class="btn btn--ghost btn-back" id="btn-admin-back-settings" tabindex="-1">‹ 설정</button>
       
-            <div class="tabs">
+            <!-- 좁은 화면 — 메뉴 7개가 한 줄에 빽빽하므로 골라 여는 목록으로 (넓은 화면은 아래 탭 줄) -->
+            <div class="admin-pick">
+              <span class="admin-pick__label">관리 메뉴</span>
+              <div class="admin-pick__box">
+                <button type="button" class="admin-pick__btn" id="admin-pick" aria-haspopup="listbox" aria-expanded="false"><span id="admin-pick-now">전체 회원</span><svg class="admin-pick__chev" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <ul class="admin-pick__list" id="admin-pick-list" role="listbox" aria-label="관리 메뉴" hidden>
+                  <li role="option" data-pick="members" aria-selected="true">전체 회원</li>
+                  <li role="option" data-pick="home">홈</li>
+                  <li role="option" data-pick="content">필사 설정</li>
+                  <li role="option" data-pick="memoplan">암기 설정</li>
+                  <li role="option" data-pick="memotests">암기 결과</li>
+                  <li role="option" data-pick="gacha">뽑기</li>
+                  <li role="option" data-pick="design">책 디자인</li>
+                </ul>
+              </div>
+            </div>
+            <div class="tabs admin-tabs">
               <button class="tabs__btn is-active" data-admin-tab="members">전체 회원</button>
               <button class="tabs__btn" data-admin-tab="home">홈</button>
               <button class="tabs__btn" data-admin-tab="content">필사 설정</button>
               <button class="tabs__btn" data-admin-tab="memoplan">암기 설정</button>
               <button class="tabs__btn" data-admin-tab="memotests">암기 결과</button>
               <button class="tabs__btn" data-admin-tab="gacha">뽑기</button>
+              <button class="tabs__btn" data-admin-tab="design">책 디자인</button>
             </div>
       
             <!-- 전체 회원 (승인 대기 중인 새 가입자는 목록 맨 아래에서 바로 승인/거절) -->
@@ -419,6 +470,50 @@
               </section>
             </div>
       
+            <!-- 책 디자인: 관리자가 도안 3개 + 그림을 올리면 회원이 설정 → 성경책 디자인에서 고른다 (서버: netlify/functions/themes.js) -->
+            <div class="admin-panel design-admin" id="admin-design" hidden>
+              <section>
+                <h4>디자인 목록</h4>
+                <p class="form-note">회원은 설정 → 성경책 디자인에서 골라요. <b>★ 기본</b>은 아직 고르지 않은 회원에게 보이는 디자인이에요.</p>
+                <ul class="design-admin__list" id="design-admin-list"></ul>
+              </section>
+              <section>
+                <h4>그림으로 새 디자인 만들기</h4>
+                <p class="form-note">GPT로 만든 그림 3장(세로 1024×1536)을 칸마다 넣고 <b>등록</b>을 누르면, 그림에서 색과 테두리를 뽑아 디자인을 만들어요.
+                  모서리 장식과 아래 그림은 비율 그대로 두고, 가운데(한 색인 곳)만 늘려서 어느 화면 크기에도 맞춰요. 십자가는 그대로 놓여요.
+                  그림은 <a href="/themes/_도안/그림-프롬프트.md" download>그림-프롬프트.md</a>로 만들어요.</p>
+                <form class="design-admin__form" id="design-img-form" autocomplete="off">
+                  <label class="design-admin__field">
+                    <span class="design-admin__cap">디자인 이름</span>
+                    <input type="text" id="design-img-name" maxlength="20" placeholder="예: 크리스마스">
+                  </label>
+                  <div class="design-img__slots">
+                    <label class="design-img__slot" data-slot="cover">
+                      <input type="file" accept="image/png,image/jpeg,image/webp">
+                      <span class="design-img__thumb" aria-hidden="true"></span>
+                      <b>① 표지</b>
+                      <small>눌러서 고르거나 끌어다 놓기</small>
+                    </label>
+                    <label class="design-img__slot" data-slot="page-plain">
+                      <input type="file" accept="image/png,image/jpeg,image/webp">
+                      <span class="design-img__thumb" aria-hidden="true"></span>
+                      <b>② 그림 없는 쪽</b>
+                      <small>눌러서 고르거나 끌어다 놓기</small>
+                    </label>
+                    <label class="design-img__slot" data-slot="page-art">
+                      <input type="file" accept="image/png,image/jpeg,image/webp">
+                      <span class="design-img__thumb" aria-hidden="true"></span>
+                      <b>③ 그림 있는 쪽</b>
+                      <small>눌러서 고르거나 끌어다 놓기</small>
+                    </label>
+                  </div>
+                  <p class="design-img__colors" id="design-img-colors" hidden></p>
+                  <button type="submit" class="btn btn--primary design-admin__submit">등록</button>
+                </form>
+                <p class="form-note" id="design-img-status"></p>
+              </section>
+            </div>
+
             <div class="admin-panel" id="admin-content" hidden>
               <div class="content-picker">
                 <label>책
@@ -742,5 +837,6 @@
   <script src="/js/voice.js"></script>
   <script src="/js/app.js"></script>
   <script src="/js/gacha.js"></script>
+  <script src="/js/design-image.js"></script>
 </body>
 </html>

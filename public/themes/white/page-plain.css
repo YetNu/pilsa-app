@@ -1,0 +1,16 @@
+/* =====================================================================
+   흰색 성경책 — ③ 그림 없는 쪽 도안 (안내 창도 이 도안을 씀)
+   ===================================================================== */
+.bk-theme--white .bk,
+.bk-theme--white .modal-overlay .modal-box{
+  --bk-paper: #FCF7EE;
+  --bk-paper-edge: #E8DCC6;
+  --bk-stack-end: #D8C6A8;
+  --bk-shade: 120,80,40;
+
+  --bk-gold-rgb: 212,162,94;
+  --bk-corner-tl: url(/themes/white/corner-tl.svg);
+  --bk-corner-tr: url(/themes/white/corner-tr.svg);
+  --bk-corner-bl: url(/themes/white/corner-bl.svg);
+  --bk-corner-br: url(/themes/white/corner-br.svg);
+}

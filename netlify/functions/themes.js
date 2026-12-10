@@ -1,0 +1,226 @@
+const { getStore, connectLambda } = require("@netlify/blobs");
+const { requireAdmin } = require("./_auth");
+
+// 성경책 디자인 — 관리자가 올린 디자인(도안 3개 + 그림)을 Netlify Blobs("book-themes" 저장소)에 둔다
+//
+// 기본 제공 디자인 "white"(흰색)는 public/themes/white 의 고정 파일. 올린 디자인은 여기서 내보낸다.
+//
+// GET  /api/themes                → { default, themes:[{ id, name, swatch, builtin? }] }   (누구나 — 로그인 전 표지도 디자인을 따라서)
+// GET  /api/themes/<id>/<파일>     → 그 디자인의 파일 (cover.css, corner-tl.svg …)          (누구나)
+// POST /api/themes  (관리자)
+//   create  { name, swatch:[밝은 색, 어두운 색] } → { id }   — 아직 목록에 안 나옴
+//   upload  { id, file, data(base64) }                          — 파일 하나씩 (4MB까지)
+//   finish  { id }                                              — 도안 3개가 다 있으면 목록에 올린다
+//   update  { id, name, swatch }   delete { id }   setDefault { id }
+//
+// 저장소 안: "index" = { default, themes:[{ id, name, swatch, files:[], ready, at }] },  "f/<id>/<파일>" = 파일 내용
+
+const BUILTIN = [{ id: "white", name: "흰색", swatch: ["#FBF8F3", "#E2DACD"], builtin: true }];
+const PARTS = ["cover.css", "page-art.css", "page-plain.css"];
+const TYPES = {
+  css: "text/css; charset=utf-8", svg: "image/svg+xml", png: "image/png",
+  jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
+};
+const MAX_FILE = 4 * 1024 * 1024;
+const MAX_FILES = 40;
+const PLACEHOLDER = "새이름"; // 빈 도안(public/themes/_도안) 안의 이름 — 올릴 때 디자인 번호로 바꾼다
+
+// 올린 디자인이 바로 보이게 strong(즉시 반영)으로 읽는다 — 로컬(netlify dev)은 strong을 못 써서 보통 읽기로
+let strongOk = null; // 이 컨테이너에서 strong을 쓸 수 있는지 (처음 한 번 알아본다)
+async function openStore(){
+  if (strongOk !== false){
+    const s = getStore({ name: "book-themes", consistency: "strong" });
+    if (strongOk) return s;
+    try { await s.get("index", { type: "json" }); strongOk = true; return s; }
+    catch (err){ if (!/uncachedEdgeURL/.test(String(err && err.message))) throw err; strongOk = false; }
+  }
+  return getStore({ name: "book-themes" });
+}
+async function readIndex(s){
+  const idx = await s.get("index", { type: "json" });
+  return idx && Array.isArray(idx.themes) ? idx : { default: "white", themes: [] };
+}
+const writeIndex = (s, idx) => s.setJSON("index", idx);
+const publicList = idx => {
+  const themes = [...BUILTIN, ...idx.themes.filter(t => t.ready).map(({ id, name, swatch }) => ({ id, name, swatch }))];
+  const def = themes.some(t => t.id === idx.default) ? idx.default : "white";
+  return { default: def, themes };
+};
+const cleanSwatch = sw => {
+  const ok = c => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c);
+  return Array.isArray(sw) && ok(sw[0]) ? [sw[0], ok(sw[1]) ? sw[1] : sw[0]] : ["#E2DACD", "#C9C2B4"];
+};
+const cleanName = n => (typeof n === "string" ? n.trim().slice(0, 20) : "");
+
+exports.handler = async (event) => {
+  try {
+    connectLambda(event);
+    const s = await openStore();
+
+    if (event.httpMethod === "GET"){
+      const m = /\/themes\/([a-z0-9]+)\/([A-Za-z0-9._-]+)$/.exec(event.path || "");
+      if (m) return await sendFile(s, m[1], m[2]);
+      const idx = await readIndex(s);
+      return json(200, publicList(idx), { "Cache-Control": "no-store" });
+    }
+
+    if (event.httpMethod !== "POST") return { statusCode: 405, body: "Method Not Allowed" };
+    requireAdmin(event);
+    const body = JSON.parse(event.body || "{}");
+    const idx = await readIndex(s);
+    const find = id => idx.themes.find(t => t.id === String(id));
+
+    if (body.action === "create"){
+      const name = cleanName(body.name);
+      if (!name) return json(400, { error: "디자인 이름을 적어 주세요." });
+      // 끝내지 못한 디자인(올리다 멈춘 것)은 하루 지나면 치운다
+      const stale = idx.themes.filter(t => !t.ready && Date.now() - t.at > 24 * 3600 * 1000);
+      for (const t of stale) await removeFiles(s, t);
+      idx.themes = idx.themes.filter(t => !stale.includes(t));
+      const id = "d" + Date.now().toString(36);
+      idx.themes.push({ id, name, swatch: cleanSwatch(body.swatch), files: [], ready: false, at: Date.now() });
+      await writeIndex(s, idx);
+      return json(200, { id });
+    }
+
+    if (body.action === "upload"){
+      const t = find(body.id);
+      if (!t) return json(404, { error: "디자인을 찾을 수 없어요. 처음부터 다시 올려 주세요." });
+      const file = String(body.file || "");
+      const ext = (file.split(".").pop() || "").toLowerCase();
+      if (!/^[A-Za-z0-9._-]+$/.test(file) || !TYPES[ext]){
+        return json(400, { error: `"${file}" — 파일 이름은 영문·숫자로, 종류는 css·svg·png·jpg·webp·gif만 올릴 수 있어요.` });
+      }
+      if (!t.files.includes(file) && t.files.length >= MAX_FILES) return json(400, { error: `파일은 ${MAX_FILES}개까지 올릴 수 있어요.` });
+      let buf = Buffer.from(String(body.data || ""), "base64");
+      if (!buf.length) return json(400, { error: `"${file}" 파일이 비어 있어요.` });
+      if (buf.length > MAX_FILE) return json(400, { error: `"${file}" 파일이 너무 커요 (4MB까지).` });
+      // 모서리 한 장은 뒤집은 세 장 안에 통째로 들어가니 작게 (서버가 한 번에 보낼 수 있는 크기 안에서)
+      if (/^corner(-tl)?\.(svg|png)$/.test(file) && buf.length > 1024 * 1024){
+        return json(400, { error: `"${file}" 모서리 문양은 1MB까지예요. 크기를 줄이거나 svg로 만들어 주세요.` });
+      }
+      if (ext === "css"){
+        // 도안 안의 "새이름"을 이 디자인 번호로, 그림 주소 /themes/새이름/ 을 이 디자인 파일 주소로
+        let css = buf.toString("utf8")
+          .split(`/themes/${PLACEHOLDER}/`).join(`/api/themes/${t.id}/`)
+          .split(PLACEHOLDER).join(t.id);
+        if (PARTS.includes(file) && !css.includes(`.bk-theme--${t.id}`)){
+          return json(400, { error: `${file} 안에 ".bk-theme--${PLACEHOLDER}" 이름이 없어요. 빈 도안(_도안)의 이름을 "${PLACEHOLDER}" 그대로 두고 올려 주세요.` });
+        }
+        buf = Buffer.from(css, "utf8");
+      }
+      await s.set(`f/${t.id}/${file}`, buf, { metadata: { type: TYPES[ext] } });
+      if (!t.files.includes(file)) t.files.push(file);
+      await writeIndex(s, idx);
+      return json(200, { ok: true });
+    }
+
+    if (body.action === "finish"){
+      const t = find(body.id);
+      if (!t) return json(404, { error: "디자인을 찾을 수 없어요." });
+      const missing = PARTS.filter(p => !t.files.includes(p));
+      if (missing.length) return json(400, { error: `도안이 빠졌어요: ${missing.join(", ")} — 도안 3개(cover.css, page-art.css, page-plain.css)가 모두 있어야 해요.` });
+      await makeCorners(s, t);
+      t.ready = true;
+      await writeIndex(s, idx);
+      return json(200, publicList(idx));
+    }
+
+    if (body.action === "update"){
+      const t = find(body.id);
+      if (!t) return json(404, { error: "디자인을 찾을 수 없어요." });
+      const name = cleanName(body.name);
+      if (!name) return json(400, { error: "디자인 이름을 적어 주세요." });
+      t.name = name;
+      if (body.swatch) t.swatch = cleanSwatch(body.swatch);
+      await writeIndex(s, idx);
+      return json(200, publicList(idx));
+    }
+
+    if (body.action === "delete"){
+      const t = find(body.id);
+      if (!t) return json(404, { error: "이미 지워진 디자인이에요." });
+      await removeFiles(s, t);
+      idx.themes = idx.themes.filter(x => x !== t);
+      if (idx.default === t.id) idx.default = "white";
+      await writeIndex(s, idx);
+      return json(200, publicList(idx));
+    }
+
+    if (body.action === "setDefault"){
+      const id = String(body.id);
+      if (!BUILTIN.some(b => b.id === id) && !(find(id) && find(id).ready)) return json(404, { error: "디자인을 찾을 수 없어요." });
+      idx.default = id;
+      await writeIndex(s, idx);
+      return json(200, publicList(idx));
+    }
+
+    return json(400, { error: "알 수 없는 요청이에요." });
+  } catch (err){
+    const status = err.statusCode || 500;
+    if (status === 500) console.error("[themes]", err);
+    return json(status, { error: err.message || "서버 오류가 발생했어요." });
+  }
+};
+
+async function sendFile(s, id, file){
+  const got = await s.getWithMetadata(`f/${id}/${file}`, { type: "arrayBuffer" });
+  if (!got) return { statusCode: 404, body: "Not Found" };
+  const type = (got.metadata && got.metadata.type) || "application/octet-stream";
+  return {
+    statusCode: 200,
+    headers: {
+      "Content-Type": type,
+      // 디자인 번호마다 파일이 바뀌지 않으니 오래 보관 (고치려면 지우고 새로 올린다)
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      // svg를 주소로 바로 열어도 그 안의 스크립트는 돌지 않게
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+    },
+    body: Buffer.from(got.data).toString("base64"),
+    isBase64Encoded: true,
+  };
+}
+/* 모서리 문양 — 왼쪽 위 한 장(corner-tl.svg 또는 corner-tl.png, 줄여서 corner.svg / corner.png도 됨)만 올리면
+   좌우·위아래로 뒤집어 나머지 모서리를 만든다. 도안은 늘 corner-tl/tr/bl/br.svg 네 장을 쓴다.
+   한 장을 svg 틀 안에 그림으로 넣고(data: 주소) 틀째 뒤집는다 — svg든 png든 같은 방법 */
+const CORNERS = { tl: [1, 1], tr: [-1, 1], bl: [1, -1], br: [-1, -1] }; // 좌우, 위아래
+async function makeCorners(s, t){
+  const src = ["corner-tl.svg", "corner-tl.png", "corner.svg", "corner.png"].find(f => t.files.includes(f));
+  if (!src) return;
+  const todo = Object.keys(CORNERS).filter(k => !t.files.includes(`corner-${k}.svg`));
+  if (!todo.length) return;
+  const got = await s.get(`f/${t.id}/${src}`, { type: "arrayBuffer" });
+  if (!got) return;
+  const buf = Buffer.from(got);
+  const size = src.endsWith(".png") ? pngSize(buf) : svgSize(buf.toString("utf8"));
+  if (!size) return;
+  const [w, h] = size;
+  const mime = src.endsWith(".png") ? "image/png" : "image/svg+xml";
+  const href = `data:${mime};base64,${buf.toString("base64")}`;
+  for (const k of todo){
+    const [sx, sy] = CORNERS[k];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">` +
+      `<g transform="matrix(${sx} 0 0 ${sy} ${sx < 0 ? w : 0} ${sy < 0 ? h : 0})">` +
+      `<image width="${w}" height="${h}" href="${href}"/></g></svg>`;
+    await s.set(`f/${t.id}/corner-${k}.svg`, Buffer.from(svg, "utf8"), { metadata: { type: TYPES.svg } });
+    t.files.push(`corner-${k}.svg`);
+  }
+}
+function pngSize(buf){ // PNG 머리(IHDR)의 가로·세로
+  if (buf.length < 24 || buf.toString("ascii", 1, 4) !== "PNG") return null;
+  return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
+}
+function svgSize(text){ // viewBox가 있으면 그 크기, 없으면 width·height
+  const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(text);
+  if (vb) return [Number(vb[1]), Number(vb[2])];
+  const w = /<svg[^>]*\swidth\s*=\s*["']([\d.]+)/i.exec(text), h = /<svg[^>]*\sheight\s*=\s*["']([\d.]+)/i.exec(text);
+  return w && h ? [Number(w[1]), Number(h[1])] : [120, 120];
+}
+
+async function removeFiles(s, t){
+  for (const f of t.files) await s.delete(`f/${t.id}/${f}`);
+}
+function json(statusCode, body, extra = {}){
+  return { statusCode, headers: { "Content-Type": "application/json", ...extra }, body: JSON.stringify(body) };
+}
