@@ -70,6 +70,32 @@ exports.handler = async (event) => {
     const idx = await readIndex(s);
     const find = id => idx.themes.find(t => t.id === String(id));
 
+    // createFull { name, swatch, files:[{ file, data(base64) }] } — 파일을 한 번에 받아 바로 목록에 올린다.
+    // (create → upload 여러 번으로 나누면, 배포된 사이트의 저장소는 방금 쓴 목록을 바로 못 읽어 "디자인을 찾을 수 없어요"가 났다)
+    if (body.action === "createFull"){
+      const name = cleanName(body.name);
+      if (!name) return json(400, { error: "디자인 이름을 적어 주세요." });
+      const list = Array.isArray(body.files) ? body.files : [];
+      if (!list.length) return json(400, { error: "올릴 파일이 없어요." });
+      if (list.length > MAX_FILES) return json(400, { error: `파일은 ${MAX_FILES}개까지 올릴 수 있어요.` });
+      const id = "d" + Date.now().toString(36);
+      const ready = [];
+      for (const f of list){
+        const r = prepFile(id, f && f.file, f && f.data);
+        if (r.error) return json(400, { error: r.error });
+        ready.push(r);
+      }
+      const t = { id, name, swatch: cleanSwatch(body.swatch), files: [...new Set(ready.map(r => r.file))], ready: false, at: Date.now() };
+      const missing = PARTS.filter(p => !t.files.includes(p));
+      if (missing.length) return json(400, { error: `도안이 빠졌어요: ${missing.join(", ")}` });
+      for (const r of ready) await s.set(`f/${id}/${r.file}`, r.buf, { metadata: { type: r.type } });
+      await makeCorners(s, t);
+      t.ready = true;
+      idx.themes.push(t);
+      await writeIndex(s, idx);
+      return json(200, publicList(idx));
+    }
+
     if (body.action === "create"){
       const name = cleanName(body.name);
       if (!name) return json(400, { error: "디자인 이름을 적어 주세요." });
@@ -216,6 +242,22 @@ function svgSize(text){ // viewBox가 있으면 그 크기, 없으면 width·hei
   if (vb) return [Number(vb[1]), Number(vb[2])];
   const w = /<svg[^>]*\swidth\s*=\s*["']([\d.]+)/i.exec(text), h = /<svg[^>]*\sheight\s*=\s*["']([\d.]+)/i.exec(text);
   return w && h ? [Number(w[1]), Number(h[1])] : [120, 120];
+}
+
+// 올린 파일 하나 검사·손질 — 도안(css) 안의 "새이름"을 디자인 번호로 바꾼다
+function prepFile(id, file, data){
+  file = String(file || "");
+  const ext = (file.split(".").pop() || "").toLowerCase();
+  if (!/^[A-Za-z0-9._-]+$/.test(file) || !TYPES[ext]) return { error: `"${file}" — 파일 이름은 영문·숫자로, 종류는 css·svg·png·jpg·webp·gif만 올릴 수 있어요.` };
+  let buf = Buffer.from(String(data || ""), "base64");
+  if (!buf.length) return { error: `"${file}" 파일이 비어 있어요.` };
+  if (buf.length > MAX_FILE) return { error: `"${file}" 파일이 너무 커요 (4MB까지).` };
+  if (ext === "css"){
+    const css = buf.toString("utf8").split(`/themes/${PLACEHOLDER}/`).join(`/api/themes/${id}/`).split(PLACEHOLDER).join(id);
+    if (PARTS.includes(file) && !css.includes(`.bk-theme--${id}`)) return { error: `${file} 안에 ".bk-theme--${PLACEHOLDER}" 이름이 없어요.` };
+    buf = Buffer.from(css, "utf8");
+  }
+  return { file, buf, type: TYPES[ext] };
 }
 
 async function removeFiles(s, t){

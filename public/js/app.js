@@ -1239,7 +1239,10 @@ function renderMemoHome(){
 
   const totalPct = Math.round((mine.size / REVELATION_TOTAL_VERSES) * 100);
   document.getElementById("memo-total").innerHTML =
-    `전체 진행 <span class="status-week-avg__num">${mine.size}</span> / ${REVELATION_TOTAL_VERSES}절 (${totalPct}%)`;
+    `<span class="memo-total__label">전체 진행</span>` +
+    `<span class="memo-total__count"><b>${mine.size}</b> / ${REVELATION_TOTAL_VERSES}절</span>` +
+    `<span class="memo-total__pct">${totalPct}%</span>` +
+    `<span class="memo-total__bar"><i style="width:${totalPct}%"></i></span>`;
 
   // 이번 주에 외울 절이 들어 있는 장 — 주황 테두리
   const weekChapters = new Set(getMemoWeek(0).slots.flat().map(v => v.chapter));
@@ -2915,7 +2918,8 @@ document.getElementById("bk-tabs").addEventListener("click", async e => {
     const sec = t.dataset.bkSec;
     if (sec === "memo"){ openHomeSection("memo"); showView("view-memo"); return; } // 암기는 바로 암기 첫 화면
     homeSec = sec;
-    homeStep = (sec === "ot" || sec === "nt") && !homeBookBySec[sec] ? "toc" : "ch";
+    // 폰(한 쪽만 보임)은 펼친 책에서 책갈피를 누를 때처럼 늘 목차(왼쪽 쪽)부터 — 암기에서 신약으로 가면 장 쪽이 먼저 떴다
+    homeStep = (sec === "ot" || sec === "nt") && (isPhoneBook() || !homeBookBySec[sec]) ? "toc" : "ch";
     if (sec === "ot" || sec === "nt") homeBook = pickSecBook(sec); // 오른쪽 쪽에는 그 책갈피의 책 (신약 → 구약이면 창세기 등)
     showView("view-home");
     return;

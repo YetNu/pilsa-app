@@ -239,9 +239,10 @@
             <!-- 1단계: 1~22장 박스 (이번 주에 외울 절이 든 장은 주황 테두리) -->
             <div id="memo-home">
               <button class="btn btn--ghost btn-back memo-back-bible" id="btn-memo-back-bible">‹ 닫기</button>
-              <div class="memo-total-row">
-                <p class="memo-total" id="memo-total"></p>
-                <!-- 암기 테스트 — 장 박스와 같은 모양의 작은 박스 -->
+              <p class="memo-total" id="memo-total"></p>
+              <!-- 암기 테스트·결과 단추와 1~22장 박스는 한 격자 — 단추가 1장·2장과 같은 칸(폭·높이)에 놓인다 -->
+              <div class="memo-grid memo-boxes">
+                <!-- 암기 테스트 — 장 박스와 같은 모양의 박스 -->
                 <button type="button" class="memo-chapter-box memo-test-box" id="btn-memo-range" title="암기 테스트">
                   <svg class="memo-test-box__icon" viewBox="0 0 48 48" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="9" y="6" width="24" height="32" rx="3" fill="var(--card)"/>
@@ -262,9 +263,9 @@
                   </svg>
                   <span class="memo-test-box__label" id="btn-memo-review-label">시험 결과</span>
                 </button>
-              </div>
-              <div class="memo-grid" id="memo-chapter-grid">
-                <!-- JS로 1~22장 박스가 채워짐 -->
+                <div class="memo-boxes__chapters" id="memo-chapter-grid">
+                  <!-- JS로 1~22장 박스가 채워짐 -->
+                </div>
               </div>
             </div>
 
@@ -476,12 +477,13 @@
                 <h4>디자인 목록</h4>
                 <p class="form-note">회원은 설정 → 성경책 디자인에서 골라요. <b>★ 기본</b>은 아직 고르지 않은 회원에게 보이는 디자인이에요.</p>
                 <ul class="design-admin__list" id="design-admin-list"></ul>
+                <p class="form-note" id="design-admin-status"></p>
               </section>
               <section>
                 <h4>그림으로 새 디자인 만들기</h4>
-                <p class="form-note">AI로 만든 그림 2장(표지 · 그림 있는 쪽, 세로 1024×1536)을 칸마다 넣고 <b>등록</b>을 누르면, 그림에서 색과 테두리를 뽑아 디자인을 만들어요.
-                  그림 없는 쪽은 그림 있는 쪽의 위 절반(종이·테두리·모서리)으로 저절로 만들어져서, 두 쪽의 종이 색이 늘 같아요.
-                  모서리 장식과 아래 그림은 비율 그대로 두고, 가운데(한 색인 곳)만 늘려서 어느 화면 크기에도 맞춰요. 십자가는 그대로 놓여요.
+                <p class="form-note">AI로 만든 그림 2장 — <b>① 바탕 그림</b>(세로 1024×1536, 테두리·모서리 장식 없이)과 <b>② 모서리 문양</b>(왼쪽 위 장식 하나, 투명 배경) — 을 넣고 <b>등록</b>을 누르면 디자인을 만들어요.
+                  바탕 그림은 표지 끝(책등·박음질 자리)까지 채우고, 책 속 쪽은 바탕 그림을 연하게 해서 써요.
+                  모서리 문양은 앱이 뒤집어 네 모서리에 놓고, 금색 테두리 선은 앱이 흰색 책과 같은 자리에 그어요. 십자가는 그대로 놓여요.
                   그림은 <a href="/themes/_도안/그림-프롬프트.md" download>그림-프롬프트.md</a>로 만들어요.</p>
                 <form class="design-admin__form" id="design-img-form" autocomplete="off">
                   <label class="design-admin__field">
@@ -492,13 +494,15 @@
                     <label class="design-img__slot" data-slot="cover">
                       <input type="file" accept="image/png,image/jpeg,image/webp">
                       <span class="design-img__thumb" aria-hidden="true"></span>
-                      <b>① 표지</b>
+                      <button type="button" class="design-img__clear" aria-label="그림 빼기" title="그림 빼기">✕</button>
+                      <b>① 바탕 그림</b>
                       <small>눌러서 고르거나 끌어다 놓기</small>
                     </label>
-                    <label class="design-img__slot" data-slot="page-art">
+                    <label class="design-img__slot design-img__slot--corner" data-slot="corner">
                       <input type="file" accept="image/png,image/jpeg,image/webp">
                       <span class="design-img__thumb" aria-hidden="true"></span>
-                      <b>② 그림 있는 쪽</b>
+                      <button type="button" class="design-img__clear" aria-label="그림 빼기" title="그림 빼기">✕</button>
+                      <b>② 모서리 문양</b>
                       <small>눌러서 고르거나 끌어다 놓기</small>
                     </label>
                   </div>
