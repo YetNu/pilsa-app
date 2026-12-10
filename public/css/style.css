@@ -1239,7 +1239,7 @@ input.design-admin__name{ padding: 6px 10px; border:1px solid var(--rule); borde
 .design-admin__submit{ align-self:flex-end; min-width: 120px; }
 .design-admin h4 small{ font-weight:400; font-size:.8em; color: var(--ink-soft); }
 /* 그림으로 만들기 — 표지 · 그림 없는 쪽 · 그림 있는 쪽 칸 3개 */
-.design-img__slots{ display:grid; grid-template-columns: repeat(3, 1fr); gap:10px; }
+.design-img__slots{ display:grid; grid-template-columns: repeat(2, minmax(0, 190px)); gap:12px; }
 .design-img__slot{
   position:relative; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:2px;
   aspect-ratio: 2 / 3; padding: 8px; border: 1.5px dashed rgba(var(--bk-gold-rgb, 212,162,94), .7); border-radius:10px;

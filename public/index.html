@@ -479,7 +479,8 @@
               </section>
               <section>
                 <h4>그림으로 새 디자인 만들기</h4>
-                <p class="form-note">GPT로 만든 그림 3장(세로 1024×1536)을 칸마다 넣고 <b>등록</b>을 누르면, 그림에서 색과 테두리를 뽑아 디자인을 만들어요.
+                <p class="form-note">AI로 만든 그림 2장(표지 · 그림 있는 쪽, 세로 1024×1536)을 칸마다 넣고 <b>등록</b>을 누르면, 그림에서 색과 테두리를 뽑아 디자인을 만들어요.
+                  그림 없는 쪽은 그림 있는 쪽의 위 절반(종이·테두리·모서리)으로 저절로 만들어져서, 두 쪽의 종이 색이 늘 같아요.
                   모서리 장식과 아래 그림은 비율 그대로 두고, 가운데(한 색인 곳)만 늘려서 어느 화면 크기에도 맞춰요. 십자가는 그대로 놓여요.
                   그림은 <a href="/themes/_도안/그림-프롬프트.md" download>그림-프롬프트.md</a>로 만들어요.</p>
                 <form class="design-admin__form" id="design-img-form" autocomplete="off">
@@ -494,16 +495,10 @@
                       <b>① 표지</b>
                       <small>눌러서 고르거나 끌어다 놓기</small>
                     </label>
-                    <label class="design-img__slot" data-slot="page-plain">
-                      <input type="file" accept="image/png,image/jpeg,image/webp">
-                      <span class="design-img__thumb" aria-hidden="true"></span>
-                      <b>② 그림 없는 쪽</b>
-                      <small>눌러서 고르거나 끌어다 놓기</small>
-                    </label>
                     <label class="design-img__slot" data-slot="page-art">
                       <input type="file" accept="image/png,image/jpeg,image/webp">
                       <span class="design-img__thumb" aria-hidden="true"></span>
-                      <b>③ 그림 있는 쪽</b>
+                      <b>② 그림 있는 쪽</b>
                       <small>눌러서 고르거나 끌어다 놓기</small>
                     </label>
                   </div>

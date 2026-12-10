@@ -1,6 +1,6 @@
 /* ===========================================================
    관리자: 그림 3장으로 책 디자인 만들기
-   GPT로 만든 그림(표지 · 그림 없는 쪽 · 그림 있는 쪽, 세로 2:3)을 넣으면
+   AI로 만든 그림 2장(표지 · 그림 있는 쪽, 세로 2:3)을 넣으면 — 그림 없는 쪽은 그림 있는 쪽의 위 절반으로 만든다
    ① 그림에서 가죽·종이·장식 색을 뽑고
    ② 쪽 그림은 종이색을 투명하게 지워 테두리·모서리·아래 그림만 남기고
    ③ 빈 도안(_도안/*.css)에 그 색과 그림을 덧붙여 도안 3개를 만든 뒤
@@ -11,7 +11,7 @@
   const form = document.getElementById("design-img-form");
   if (!form) return;
   const status = document.getElementById("design-img-status");
-  const SLOTS = { "cover": "표지", "page-plain": "그림 없는 쪽", "page-art": "그림 있는 쪽" };
+  const SLOTS = { "cover": "표지", "page-art": "그림 있는 쪽" };
   const picked = {}; // slot → { canvas, name }
   const MAX_W = 1024;
 
@@ -31,6 +31,18 @@
     });
   }
   const pixels = c => c.getContext("2d").getImageData(0, 0, c.width, c.height);
+  // 그림 없는 쪽 — 그림 있는 쪽의 위 절반(깨끗한 종이·테두리 선·위 모서리)을 위아래로 뒤집어 아래 절반에 붙인다.
+  // 그래서 두 쪽의 종이 색·장식이 늘 똑같다 (AI에게 따로 그리게 하면 색이 달라진다)
+  function plainFrom(art){
+    const w = art.width, h = art.height, top = Math.ceil(h / 2), c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    g.drawImage(art, 0, 0, w, top, 0, 0, w, top);
+    g.translate(0, h); g.scale(1, -1);
+    g.drawImage(art, 0, 0, w, h - top, 0, 0, w, h - top);
+    return c;
+  }
+  const plainCanvas = () => picked["page-art"].plain || (picked["page-art"].plain = plainFrom(picked["page-art"].canvas));
 
   /* ---------- 색 ---------- */
   // 영역(비율)의 가운데 값 — 무늬가 조금 있어도 바탕색이 나온다
@@ -87,7 +99,7 @@
     return (await r.text()).replace(/\r\n/g, "\n");
   }
   function analyse(){
-    const cov = pixels(picked["cover"].canvas), plain = pixels(picked["page-plain"].canvas);
+    const cov = pixels(picked["cover"].canvas), plain = pixels(plainCanvas());
     const leather = median(cov, .3, .4, .7, .55);
     const paper = median(plain, .3, .35, .7, .6);
     const coverAcc = accent(cov, leather) || mix(leather, lum(leather) > .5 ? [120, 90, 40] : [230, 200, 140], .6);
@@ -121,6 +133,11 @@
 .bk-theme--새이름 .bk__photo{ border-color: ${hex(A)}; }
 .bk-theme--새이름 .bk__mission{ background: rgba(${rgb(L)},.82); }
 .bk-theme--새이름 .bk__mission:hover{ background: rgba(${rgb(L)},.95); }
+/* 로그인 칸이 풍경 위에 놓여도 잘 읽히게 — 바탕색 반투명 판 */
+.bk-theme--새이름 .bk__front .auth-form,
+.bk-theme--새이름 .bk__front .auth-card__switch{ background: rgba(${rgb(L)},.72); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); border-radius: 12px; }
+.bk-theme--새이름 .bk__front .auth-form{ padding: 10px 12px 12px; }
+.bk-theme--새이름 .bk__front .auth-card__switch{ padding: 4px 10px; }
 .bk-theme--새이름 .bk__front .auth-form .btn{ background: ${hex(A)}; color: ${lum(A) > .6 ? "#2E2418" : "#fff"}; }
 ${c.darkCover ? `.bk-theme--새이름 .bk__front .bk__quote-text{ text-shadow: 0 1px 4px rgba(0,0,0,.45); }
 .bk-theme--새이름 .bk__front .auth-form input{ background: rgba(255,255,255,.94); color: #2E2418; }
@@ -228,7 +245,7 @@ ${c.darkCover ? `.bk-theme--새이름 .bk__front .bk__quote-text{ text-shadow: 0
       const c = analyse();
       const [cov, frame, art] = await Promise.all([
         toBlob(picked["cover"].canvas),
-        toBlob(keyOut(picked["page-plain"].canvas, c.paper)),
+        toBlob(keyOut(plainCanvas(), c.paper)),
         toBlob(keyOut(picked["page-art"].canvas, c.paper)),
       ]);
       const files = [
