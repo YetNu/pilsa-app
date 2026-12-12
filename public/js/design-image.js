@@ -93,20 +93,6 @@
     return ch.map(a => { a.sort((p, q) => p - q); return a[a.length >> 1]; });
   }
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  // 모서리 장식 색 — 네 모서리에서 바탕과 많이 다른 점들의 평균
-  function accent(d, base){
-    const { width: w, height: h, data } = d, sum = [0, 0, 0];
-    let n = 0;
-    const cw = Math.round(w * .2), chh = Math.round(h * .2);
-    for (const [ox, oy] of [[0, 0], [w - cw, 0], [0, h - chh], [w - cw, h - chh]])
-      for (let y = oy; y < oy + chh; y += 2)
-        for (let x = ox; x < ox + cw; x += 2){
-          const i = (y * w + x) * 4, p = [data[i], data[i + 1], data[i + 2]];
-          if (dist(p, base) > 70){ sum[0] += p[0]; sum[1] += p[1]; sum[2] += p[2]; n++; }
-        }
-    if (n < 50) return null;
-    return sum.map(v => Math.round(v / n));
-  }
   const lum = c => (.2126 * c[0] + .7152 * c[1] + .0722 * c[2]) / 255;
   const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
   const hex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase();

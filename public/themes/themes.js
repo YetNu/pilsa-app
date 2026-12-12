@@ -3,7 +3,7 @@
    - 기본 제공: 흰색 (public/themes/white — 고정 파일)
    - 나머지: 관리자가 관리자 화면 "책 디자인"에서 올린 디자인 (서버 /api/themes, Netlify Blobs)
    - 디자인마다 도안 3개: cover.css(표지) · page-art.css(그림 있는 쪽) · page-plain.css(그림 없는 쪽)
-   - 회원이 고른 디자인은 이 기기에 기억 (pilsa_book_color). 서버 목록은 pilsa_book_themes 에 담아 두고
+   - 관리자가 달마다 정한 디자인을 모든 회원이 같이 본다 (정하지 않은 달은 기본 디자인). 서버 목록은 pilsa_book_themes 에 담아 두고
      다음에 열 때 head에서 바로 입힌다 (화면이 그려지기 전에 — 깜빡이지 않게). 최신 목록은 app.js가 받아 온다
    ===================================================================== */
 (function () {
@@ -21,14 +21,14 @@
     let themes = (c ? c.themes : BUILTIN).filter(t => t && t.id && !missing[t.id]);
     if (!themes.some(t => t.id === "white") && !missing.white) themes = [...BUILTIN, ...themes];
     const def = c && themes.some(t => t.id === c.default) ? c.default : (themes[0] || BUILTIN[0]).id;
-    return { default: def, themes };
+    return { default: def, themes, months: (c && c.months) || {} };
   }
   const base = t => (t.builtin || t.id === "white" ? `/themes/${t.id}/` : `/api/themes/${t.id}/`);
-  // 이 기기에서 고른 디자인 (없거나 사라졌으면 기본 디자인)
+  // 지금 입힐 디자인 — 관리자가 이번 달에 정한 디자인 (모든 회원 같게). 정하지 않은 달은 기본 디자인
+  function monthKey() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
   function chosen() {
-    const l = list();
-    try { const c = localStorage.getItem("pilsa_book_color"); if (l.themes.some(t => t.id === c)) return c; } catch {}
-    return l.default;
+    const l = list(), m = l.months[monthKey()];
+    return l.themes.some(t => t.id === m) ? m : l.default;
   }
   let active = null;
   function linksHTML(t) {
@@ -45,9 +45,24 @@
     const l = list();
     const t = l.themes.find(x => x.id === id) || l.themes.find(x => x.id === l.default) || BUILTIN[0];
     if (t.id === active && document.querySelector(`link[data-bk-theme="${t.id}"]`)) return t.id;
-    document.querySelectorAll("link[data-bk-theme]").forEach(el => el.remove());
-    document.head.insertAdjacentHTML("beforeend", linksHTML(t));
-    setClass(t.id);
+    // 새 도안 3개를 다 받은 뒤에 바꾼다 — 먼저 지우면 받는 동안 디자인 없는 기본 색(주황)이 잠깐 보였다
+    const old = [...document.querySelectorAll("link[data-bk-theme]")].filter(el => el.dataset.bkTheme !== t.id);
+    const tmp = document.createElement("div");
+    tmp.innerHTML = linksHTML(t);
+    const links = [...tmp.children];
+    let left = links.length, done = false;
+    const swap = () => {
+      if (done) return; done = true;
+      setClass(t.id);
+      old.forEach(el => el.remove());
+    };
+    links.forEach(el => {
+      const fin = () => { if (--left <= 0) swap(); };
+      el.addEventListener("load", fin); el.addEventListener("error", fin);
+      document.head.appendChild(el);
+    });
+    setTimeout(swap, 4000); // 너무 늦으면 그냥 바꾼다
+    active = t.id;
     return t.id;
   }
 
@@ -57,7 +72,7 @@
   window.bookThemeApply = apply;
   // 서버에서 받은 최신 목록을 담아 두고, 지금 디자인이 사라졌으면 기본 디자인으로
   window.bookThemeSetList = function (data) {
-    try { localStorage.setItem("pilsa_book_themes", JSON.stringify({ default: data.default, themes: data.themes })); } catch {}
+    try { localStorage.setItem("pilsa_book_themes", JSON.stringify({ default: data.default, themes: data.themes, months: data.months || {} })); } catch {}
     return apply(chosen());
   };
   window.bookThemeMissing = function (id, part) {

@@ -86,20 +86,27 @@
                 <button type="button" class="bk__close" id="btn-bk-close" aria-label="책 덮기" title="책 덮기">✕</button>
               </div>
               <div class="bk__chapters" id="bk-chapters"></div>
-              <!-- 나눔 책갈피 — 넓은 화면은 글쓰기 칸이 왼쪽 쪽으로 옮겨 간다 (renderBookPages) -->
+              <!-- 나눔 책갈피 — 카톡 채팅방처럼: 대화가 위에서 스크롤, 입력 칸은 맨 아래 -->
               <div class="bk__board" id="bk-board" hidden>
-                <form class="board-compose" id="board-compose" autocomplete="off">
-                  <textarea id="board-compose-text" rows="3" maxlength="2000" placeholder="함께 나누고 싶은 이야기를 적어 주세요"></textarea>
-                  <div class="board-compose__foot">
-                    <label class="memo-keep-test board-anon">
-                      <input type="checkbox" id="board-compose-anon">
-                      <span class="memo-keep-test__switch" aria-hidden="true"></span>
-                      <span>익명</span>
-                    </label>
-                    <button type="submit" class="btn btn--accent" id="btn-board-post">올리기</button>
-                  </div>
-                </form>
+                <!-- 넓은 화면(두 쪽 한 장)에서 쓰는 머리줄 — 폰은 쪽 머리줄을 그대로 쓴다 -->
+                <div class="bk__board-head bk-toc__head"><h3>나눔</h3><small id="bk-board-count"></small></div>
                 <div class="board-list" id="board-list"></div>
+                <!-- 이모티콘 고르는 판 (글·댓글에 붙이기, 반응 달기) -->
+                <div class="board-picker" id="board-picker" hidden></div>
+                <form class="board-compose" id="board-compose" autocomplete="off">
+                  <div class="chat-pending" hidden></div>
+                  <div class="board-compose__row">
+                    <textarea id="board-compose-text" rows="1" maxlength="2000" placeholder="함께 나누고 싶은 이야기"></textarea>
+                    <button type="button" class="chat-emo chat-photo-btn" data-photo-pick aria-label="사진" title="사진"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="3.2" y="5" width="17.6" height="14" rx="2.6"/><circle cx="8.6" cy="10" r="1.6"/><path d="M4 17.2l4.6-4.4 3.4 3 3-2.6 5 4.6"/></svg></button><input type="file" class="chat-photo-input" accept="image/*" multiple hidden>
+                    <button type="button" class="chat-emo" id="btn-board-emo" aria-label="이모티콘"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><circle cx="9" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r=".9" fill="currentColor" stroke="none"/><path d="M8.2 14.2c1 1.4 2.3 2.1 3.8 2.1s2.8-.7 3.8-2.1"/></svg></button>
+                    <button type="submit" class="chat-send" id="btn-board-post">전송</button>
+                  </div>
+                  <label class="memo-keep-test board-anon">
+                    <input type="checkbox" id="board-compose-anon">
+                    <span class="memo-keep-test__switch" aria-hidden="true"></span>
+                    <span>익명으로 올리기</span>
+                  </label>
+                </form>
               </div>
               <!-- 설정 책갈피 (JS로 채움) -->
               <div class="bk__settings" id="bk-settings" hidden></div>
@@ -239,9 +246,11 @@
             <!-- 1단계: 1~22장 박스 (이번 주에 외울 절이 든 장은 주황 테두리) -->
             <div id="memo-home">
               <button class="btn btn--ghost btn-back memo-back-bible" id="btn-memo-back-bible">‹ 닫기</button>
-              <p class="memo-total" id="memo-total"></p>
-              <!-- 암기 테스트·결과 단추와 1~22장 박스는 한 격자 — 단추가 1장·2장과 같은 칸(폭·높이)에 놓인다 -->
-              <div class="memo-grid memo-boxes">
+              <div class="bk-toc__head memo-home__head"><h3>요한계시록</h3><small>암기</small></div>
+              <!-- 전체 진행(한 줄) 오른쪽에 암기 테스트·결과 단추 -->
+              <div class="memo-top-row">
+                <p class="memo-total" id="memo-total"></p>
+                <div class="memo-top-row__btns">
                 <!-- 암기 테스트 — 장 박스와 같은 모양의 박스 -->
                 <button type="button" class="memo-chapter-box memo-test-box" id="btn-memo-range" title="암기 테스트">
                   <svg class="memo-test-box__icon" viewBox="0 0 48 48" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -263,6 +272,16 @@
                   </svg>
                   <span class="memo-test-box__label" id="btn-memo-review-label">시험 결과</span>
                 </button>
+                <!-- 퍼즐 보기 — 좁은 화면은 왼쪽 쪽(퍼즐)이 안 보여서, 눌러서 크게 본다 -->
+                <button type="button" class="memo-chapter-box memo-test-box memo-puzzle-btn" id="btn-memo-puzzle" title="이번 달 퍼즐">
+                  <svg class="memo-test-box__icon" viewBox="0 0 48 48" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 10h9a4 4 0 1 1 8 0h9v9a4 4 0 1 0 0 8v9h-9a4 4 0 1 0-8 0h-9v-9a4 4 0 1 1 0-8z" fill="var(--card)"/>
+                  </svg>
+                  <span class="memo-test-box__label">퍼즐</span>
+                </button>
+                </div>
+              </div>
+              <div class="memo-grid memo-boxes">
                 <div class="memo-boxes__chapters" id="memo-chapter-grid">
                   <!-- JS로 1~22장 박스가 채워짐 -->
                 </div>
@@ -389,6 +408,9 @@
           </section>
 
     <!-- ============ 뽑기 ============ -->
+          <!-- 나눔 (넓은 화면) — 필사처럼 두 쪽을 합친 한 장에서. 나눔 칸(#bk-board)을 여기로 옮겨 쓴다 (폰은 오른쪽 쪽 그대로) -->
+          <section class="view" id="view-board" hidden></section>
+
           <section class="view" id="view-gacha" hidden>
             <button class="btn btn--ghost btn-back view-home-back" data-go-home>‹ 홈</button>
             <!-- 폰: 위 단추로 하나씩 / 넓은 화면: 왼쪽 쪽 = 뽑기, 오른쪽 쪽 = 뽑기 상품 (그 아래 내 뽑기 결과) -->
@@ -438,6 +460,7 @@
                   <li role="option" data-pick="memotests">암기 결과</li>
                   <li role="option" data-pick="gacha">뽑기</li>
                   <li role="option" data-pick="design">책 디자인</li>
+                  <li role="option" data-pick="stickers">이모티콘</li>
                 </ul>
               </div>
             </div>
@@ -449,6 +472,7 @@
               <button class="tabs__btn" data-admin-tab="memotests">암기 결과</button>
               <button class="tabs__btn" data-admin-tab="gacha">뽑기</button>
               <button class="tabs__btn" data-admin-tab="design">책 디자인</button>
+              <button class="tabs__btn" data-admin-tab="stickers">이모티콘</button>
             </div>
       
             <!-- 전체 회원 (승인 대기 중인 새 가입자는 목록 맨 아래에서 바로 승인/거절) -->
@@ -471,11 +495,39 @@
               </section>
             </div>
       
-            <!-- 책 디자인: 관리자가 도안 3개 + 그림을 올리면 회원이 설정 → 성경책 디자인에서 고른다 (서버: netlify/functions/themes.js) -->
+            <!-- 이모티콘: 관리자가 그림을 올리면 회원이 나눔에서 글·댓글로 보내거나 반응으로 단다 (서버: netlify/functions/stickers.js) -->
+            <div class="admin-panel sticker-admin" id="admin-stickers" hidden>
+              <section>
+                <h4>새 이모티콘 올리기</h4>
+                <p class="form-note">PNG · GIF(움직이는 그림) · WEBP · JPG를 넣어 주세요. 정사각형 그림이 가장 예쁘게 보여요. 배경이 투명한 PNG를 추천해요.
+                  여러 장을 한꺼번에 고르면 파일 이름이 이모티콘 이름이 돼요.</p>
+                <form class="sticker-admin__form" id="sticker-form" autocomplete="off">
+                  <label class="sticker-admin__pick">
+                    <input type="file" id="sticker-file" accept="image/png,image/gif,image/webp,image/jpeg" multiple>
+                    <span class="sticker-admin__drop" id="sticker-drop">＋<small>그림 고르기</small></span>
+                  </label>
+                  <input type="text" id="sticker-name" maxlength="20" placeholder="이름 (예: 할렐루야)">
+                  <button type="submit" class="btn btn--primary">올리기</button>
+                </form>
+                <p class="form-note" id="sticker-status"></p>
+              </section>
+              <section>
+                <h4>이모티콘 목록 <small id="sticker-count"></small></h4>
+                <p class="form-note">회원은 나눔 입력 칸의 😊 단추나 글 아래 ＋ 단추에서 골라요. 지운 이모티콘은 이미 보낸 글에서 "지워진 이모티콘"으로 보여요.</p>
+                <ul class="sticker-admin__list" id="sticker-admin-list"></ul>
+              </section>
+            </div>
+
+            <!-- 책 디자인: 관리자가 그림 2장으로 디자인을 만들고, 달마다 모든 회원이 볼 디자인을 정한다 (서버: netlify/functions/themes.js) -->
             <div class="admin-panel design-admin" id="admin-design" hidden>
               <section>
+                <h4>달마다 디자인</h4>
+                <p class="form-note">그 달에는 모든 회원이 같은 디자인을 봐요 (암기 퍼즐 그림도 그 디자인). 정하지 않은 달은 <b>★ 기본</b> 디자인이에요.</p>
+                <ul class="design-admin__months" id="design-admin-months"></ul>
+              </section>
+              <section>
                 <h4>디자인 목록</h4>
-                <p class="form-note">회원은 설정 → 성경책 디자인에서 골라요. <b>★ 기본</b>은 아직 고르지 않은 회원에게 보이는 디자인이에요.</p>
+                <p class="form-note"><b>★ 기본</b>은 달마다 디자인을 정하지 않은 달에 보이는 디자인이에요. <b>미리 보기</b>는 이 화면에서만 잠깐 입혀 봐요.</p>
                 <ul class="design-admin__list" id="design-admin-list"></ul>
                 <p class="form-note" id="design-admin-status"></p>
               </section>
@@ -740,9 +792,6 @@
       <button type="button" class="modal-close" id="btn-assign-day-close" aria-label="닫기">✕</button>
       <h2 class="modal-box__title" id="assign-day-title"></h2>
       <p class="assign-day__now" id="assign-day-now"></p>
-      <!-- 배정된 본문 확인 — 필사는 장이 여럿이면 단추로 골라 본다 -->
-      <div class="assign-day__pick" id="assign-day-pick" hidden></div>
-      <div class="assign-day__text" id="assign-day-text" hidden></div>
       <p class="assign-day__edit-title" id="assign-day-edit-title">이 날 배정 바꾸기</p>
       <div class="assign-day__opts" id="assign-day-opts"></div>
       <button type="button" class="btn btn--ghost assign-day__reset" id="btn-assign-day-reset" hidden>기본대로 되돌리기</button>

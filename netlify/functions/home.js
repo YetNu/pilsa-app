@@ -7,13 +7,19 @@ const { requireUser } = require("./_auth");
 // POST { action, … }
 //   회원:   addPost { text, anonymous } / deletePost { id } (내 글만, 관리자는 모두)
 //           addComment { postId, text, anonymous } / deleteComment { id } (내 댓글만, 관리자는 모두)
-//           react { postId, emoji, on }
+//           react { postId, emoji, on }   (emoji = 기본 다섯 개 중 하나만)
+//   글·댓글 맨 앞에 "[[p:<id>]]"(사진, 네 장까지)와 "[[s:<id>]]"를 붙이면 관리자 이모티콘을 크게 보낸다 (이모티콘만 보내도 된다 — netlify/functions/stickers.js). 댓글도 같다
 //   관리자: addQuote { text, source } / deleteQuote { id }
 //
 // 익명 글·댓글은 시트에는 이름이 남지만, 응답에는 이름을 절대 담지 않는다 (내 것인지만 mine으로 알려 준다)
 
-const EMOJIS = ["❤️", "🙏", "👍", "😊", "😢"];
+const EMOJIS = ["❤️", "🙏", "👍", "😊", "😭"];
+const OLD_EMOJI = { "😢": "😭" }; // 예전 반응은 새 이모티콘으로 센다 (2026-12 우는 얼굴로 바꿈)
 const MAX_TEXT = 2000;
+// 글 맨 앞의 표시 — 이모티콘 [[s:<id>]] 하나, 사진 [[p:<id>]] 네 장까지 (netlify/functions/stickers.js · photos.js)
+const TAGS = /^(?:\[\[(?:s:[a-z0-9]{4,24}|p:[a-z0-9]{10,40})\]\]\s*)+/;
+const bodyLen = t => t.replace(TAGS, "").trim().length;
+const tagsOk = t => { const m = TAGS.exec(t); if (!m) return true; return (m[0].match(/\[\[s:/g) || []).length <= 1 && (m[0].match(/\[\[p:/g) || []).length <= 4; };
 
 exports.handler = async (event) => {
   try {
@@ -36,7 +42,8 @@ exports.handler = async (event) => {
 
     if (action === "addPost"){
       if (!text) return json(400, { error: "내용을 적어 주세요." });
-      if (text.length > MAX_TEXT) return json(400, { error: `글은 ${MAX_TEXT}자까지 쓸 수 있어요.` });
+      if (bodyLen(text) > MAX_TEXT) return json(400, { error: `글은 ${MAX_TEXT}자까지 쓸 수 있어요.` });
+      if (!tagsOk(text)) return json(400, { error: "사진은 네 장까지 붙일 수 있어요." });
       await store.addPost({ name: me.name, anonymous: !!body.anonymous, text });
       return json(200, { ok: true });
     }
@@ -49,7 +56,8 @@ exports.handler = async (event) => {
     }
     if (action === "addComment"){
       if (!text) return json(400, { error: "댓글을 적어 주세요." });
-      if (text.length > MAX_TEXT) return json(400, { error: `댓글은 ${MAX_TEXT}자까지 쓸 수 있어요.` });
+      if (bodyLen(text) > MAX_TEXT) return json(400, { error: `댓글은 ${MAX_TEXT}자까지 쓸 수 있어요.` });
+      if (!tagsOk(text)) return json(400, { error: "사진은 네 장까지 붙일 수 있어요." });
       if (!(await store.getPostOwner(body.postId))) return json(404, { error: "지워진 글이에요." });
       await store.addComment({ postId: body.postId, name: me.name, anonymous: !!body.anonymous, text });
       return json(200, { ok: true });
@@ -66,6 +74,8 @@ exports.handler = async (event) => {
       if (!EMOJIS.includes(body.emoji)) return json(400, { error: "잘못된 요청이에요." });
       if (!(await store.getPostOwner(body.postId))) return json(404, { error: "지워진 글이에요." });
       await store.setReaction({ postId: body.postId, name: me.name, emoji: body.emoji, on: !!body.on });
+      // 끌 때는 예전 이모티콘으로 남은 반응도 같이 지운다
+      if (!body.on) for (const [old, now] of Object.entries(OLD_EMOJI)) if (now === body.emoji) await store.setReaction({ postId: body.postId, name: me.name, emoji: old, on: false });
       return json(200, { ok: true });
     }
 
@@ -95,8 +105,10 @@ function boardForUser({ posts, comments, reactions }, myName, isAdmin){
   return posts.slice().reverse().map(p => {
     const counts = {}, mine = [];
     reactions.filter(r => r.postId === p.id).forEach(r => {
-      counts[r.emoji] = (counts[r.emoji] || 0) + 1;
-      if (r.name === myName) mine.push(r.emoji);
+      const e = OLD_EMOJI[r.emoji] || r.emoji;
+      if (r.name === myName && mine.includes(e)) return; // 예전·새 이모티콘을 둘 다 누른 경우 한 번만
+      counts[e] = (counts[e] || 0) + 1;
+      if (r.name === myName) mine.push(e);
     });
     return {
       id: p.id, author: author(p), anonymous: p.anonymous, text: p.text, at: p.at,

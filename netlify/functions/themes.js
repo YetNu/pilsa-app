@@ -8,10 +8,8 @@ const { requireAdmin } = require("./_auth");
 // GET  /api/themes                → { default, themes:[{ id, name, swatch, builtin? }] }   (누구나 — 로그인 전 표지도 디자인을 따라서)
 // GET  /api/themes/<id>/<파일>     → 그 디자인의 파일 (cover.css, corner-tl.svg …)          (누구나)
 // POST /api/themes  (관리자)
-//   create  { name, swatch:[밝은 색, 어두운 색] } → { id }   — 아직 목록에 안 나옴
-//   upload  { id, file, data(base64) }                          — 파일 하나씩 (4MB까지)
-//   finish  { id }                                              — 도안 3개가 다 있으면 목록에 올린다
-//   update  { id, name, swatch }   delete { id }   setDefault { id }
+//   createFull { name, swatch:[밝은 색, 어두운 색], files:[{ file, data(base64) }] } — 관리자 화면이 그림 2장으로 만든 도안·그림을 한 번에
+//   update  { id, name, swatch }   delete { id }   setDefault { id }   setMonth { month:"YYYY-MM", id }  (그 달 모든 회원의 디자인)
 //
 // 저장소 안: "index" = { default, themes:[{ id, name, swatch, files:[], ready, at }] },  "f/<id>/<파일>" = 파일 내용
 
@@ -44,7 +42,10 @@ const writeIndex = (s, idx) => s.setJSON("index", idx);
 const publicList = idx => {
   const themes = [...BUILTIN, ...idx.themes.filter(t => t.ready).map(({ id, name, swatch }) => ({ id, name, swatch }))];
   const def = themes.some(t => t.id === idx.default) ? idx.default : "white";
-  return { default: def, themes };
+  // 달마다 정한 디자인 { "2026-12": "d…" } — 지워진 디자인은 뺀다
+  const months = {};
+  Object.entries(idx.months || {}).forEach(([m, id]) => { if (themes.some(t => t.id === id)) months[m] = id; });
+  return { default: def, themes, months };
 };
 const cleanSwatch = sw => {
   const ok = c => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c);
@@ -96,62 +97,6 @@ exports.handler = async (event) => {
       return json(200, publicList(idx));
     }
 
-    if (body.action === "create"){
-      const name = cleanName(body.name);
-      if (!name) return json(400, { error: "디자인 이름을 적어 주세요." });
-      // 끝내지 못한 디자인(올리다 멈춘 것)은 하루 지나면 치운다
-      const stale = idx.themes.filter(t => !t.ready && Date.now() - t.at > 24 * 3600 * 1000);
-      for (const t of stale) await removeFiles(s, t);
-      idx.themes = idx.themes.filter(t => !stale.includes(t));
-      const id = "d" + Date.now().toString(36);
-      idx.themes.push({ id, name, swatch: cleanSwatch(body.swatch), files: [], ready: false, at: Date.now() });
-      await writeIndex(s, idx);
-      return json(200, { id });
-    }
-
-    if (body.action === "upload"){
-      const t = find(body.id);
-      if (!t) return json(404, { error: "디자인을 찾을 수 없어요. 처음부터 다시 올려 주세요." });
-      const file = String(body.file || "");
-      const ext = (file.split(".").pop() || "").toLowerCase();
-      if (!/^[A-Za-z0-9._-]+$/.test(file) || !TYPES[ext]){
-        return json(400, { error: `"${file}" — 파일 이름은 영문·숫자로, 종류는 css·svg·png·jpg·webp·gif만 올릴 수 있어요.` });
-      }
-      if (!t.files.includes(file) && t.files.length >= MAX_FILES) return json(400, { error: `파일은 ${MAX_FILES}개까지 올릴 수 있어요.` });
-      let buf = Buffer.from(String(body.data || ""), "base64");
-      if (!buf.length) return json(400, { error: `"${file}" 파일이 비어 있어요.` });
-      if (buf.length > MAX_FILE) return json(400, { error: `"${file}" 파일이 너무 커요 (4MB까지).` });
-      // 모서리 한 장은 뒤집은 세 장 안에 통째로 들어가니 작게 (서버가 한 번에 보낼 수 있는 크기 안에서)
-      if (/^corner(-tl)?\.(svg|png)$/.test(file) && buf.length > 1024 * 1024){
-        return json(400, { error: `"${file}" 모서리 문양은 1MB까지예요. 크기를 줄이거나 svg로 만들어 주세요.` });
-      }
-      if (ext === "css"){
-        // 도안 안의 "새이름"을 이 디자인 번호로, 그림 주소 /themes/새이름/ 을 이 디자인 파일 주소로
-        let css = buf.toString("utf8")
-          .split(`/themes/${PLACEHOLDER}/`).join(`/api/themes/${t.id}/`)
-          .split(PLACEHOLDER).join(t.id);
-        if (PARTS.includes(file) && !css.includes(`.bk-theme--${t.id}`)){
-          return json(400, { error: `${file} 안에 ".bk-theme--${PLACEHOLDER}" 이름이 없어요. 빈 도안(_도안)의 이름을 "${PLACEHOLDER}" 그대로 두고 올려 주세요.` });
-        }
-        buf = Buffer.from(css, "utf8");
-      }
-      await s.set(`f/${t.id}/${file}`, buf, { metadata: { type: TYPES[ext] } });
-      if (!t.files.includes(file)) t.files.push(file);
-      await writeIndex(s, idx);
-      return json(200, { ok: true });
-    }
-
-    if (body.action === "finish"){
-      const t = find(body.id);
-      if (!t) return json(404, { error: "디자인을 찾을 수 없어요." });
-      const missing = PARTS.filter(p => !t.files.includes(p));
-      if (missing.length) return json(400, { error: `도안이 빠졌어요: ${missing.join(", ")} — 도안 3개(cover.css, page-art.css, page-plain.css)가 모두 있어야 해요.` });
-      await makeCorners(s, t);
-      t.ready = true;
-      await writeIndex(s, idx);
-      return json(200, publicList(idx));
-    }
-
     if (body.action === "update"){
       const t = find(body.id);
       if (!t) return json(404, { error: "디자인을 찾을 수 없어요." });
@@ -169,6 +114,22 @@ exports.handler = async (event) => {
       await removeFiles(s, t);
       idx.themes = idx.themes.filter(x => x !== t);
       if (idx.default === t.id) idx.default = "white";
+      Object.keys(idx.months || {}).forEach(m => { if (idx.months[m] === t.id) delete idx.months[m]; });
+      await writeIndex(s, idx);
+      return json(200, publicList(idx));
+    }
+
+    // setMonth { month:"2026-12", id } — 그 달 모든 회원의 책 디자인 (id가 비면 그 달 지정을 지운다 → 기본 디자인)
+    if (body.action === "setMonth"){
+      const month = String(body.month || "");
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return json(400, { error: "달을 알 수 없어요." });
+      idx.months = idx.months || {};
+      const id = body.id ? String(body.id) : "";
+      if (!id) delete idx.months[month];
+      else {
+        if (!BUILTIN.some(b => b.id === id) && !(find(id) && find(id).ready)) return json(404, { error: "디자인을 찾을 수 없어요." });
+        idx.months[month] = id;
+      }
       await writeIndex(s, idx);
       return json(200, publicList(idx));
     }

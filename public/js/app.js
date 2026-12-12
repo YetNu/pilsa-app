@@ -33,6 +33,8 @@ async function api(path, { method = "GET", body } = {}){
     logout();
     throw new Error(data.error || "세션이 만료됐어요. 다시 로그인해주세요.");
   }
+  // 구글 시트 사용량 한도(1분당 읽기·쓰기 횟수)에 걸리면 영어 오류가 그대로 오므로 알아보기 쉬운 말로 바꾼다
+  if (!res.ok && /quota|rate limit|too many requests/i.test(data.error || "")) throw new Error("잠깐 사용하는 사람이 많아요. 1분쯤 뒤에 다시 해 주세요.");
   if (!res.ok) throw new Error(data.error || "요청 처리 중 오류가 발생했어요.");
   if (data.pilsaOverrides) setPilsaOverrides(data.pilsaOverrides);
   if (data.memoOverrides) setMemoOverrides(data.memoOverrides);
@@ -50,16 +52,18 @@ function logout(){
 let openAssignment = null;   // 지금 펼쳐진 필사 장 { book, chapter, verses, done }
 
 /* ---------- 화면 전환 ---------- */
-const views = ["view-auth", "view-home", "view-bible", "view-memo", "view-gacha", "view-admin"];
+const views = ["view-auth", "view-home", "view-bible", "view-memo", "view-board", "view-gacha", "view-admin"];
 // 로그인은 닫힌 성경책 표지 위에서 — 로그인 카드를 표지 앞면으로 옮겨 둔다
 document.querySelector("#bk-cover .bk__front").appendChild(document.querySelector("#view-auth .auth-card"));
 function showView(id){
   MemoAudio.stopAll(); // 다른 화면으로 가면 듣던 음성은 멈춘다
+  // 관리자 화면을 떠나면 "미리 보기"로 입힌 디자인을 이번 달 디자인으로 되돌린다
+  if (id !== "view-admin" && typeof designPreview !== "undefined" && designPreview){ designPreview = null; applyBookColor(bookColor()); }
   // 뽑기 화면에 새로 들어올 때는 setGachaViewActive가 남은 기회를 직접 확인한다 (아래에서 한 번 더 부르지 않게)
   const enteringGacha = id === "view-gacha" && document.getElementById("view-gacha").hidden;
   // 필사·암기는 홈 성경책 안(크게 펼친 한 쪽)에서 한다 — 홈 화면은 그대로 두고 책만 "읽는 중"으로
   // 필사·암기·뽑기·관리자는 모두 성경책 안에서 — 홈(책)은 그대로 두고 책을 "읽는 중"으로
-  const inBook = id === "view-bible" || id === "view-memo" || id === "view-gacha" || id === "view-admin";
+  const inBook = id === "view-bible" || id === "view-memo" || id === "view-board" || id === "view-gacha" || id === "view-admin";
   // 책이 덮여 있으면 펼쳐서 그 안에서 연다 (돌아올 때 다시 덮는다)
   let openedNow = false;
   if (inBook && !homeSec && document.getElementById("view-auth").hidden){ bookOpenedFor = true; openedNow = true; openHomeSection(homeBookBySec.nt ? "nt" : "ot"); }
@@ -151,7 +155,7 @@ let bkOpenedAt = -1e9; // 덮인 책을 마지막으로 펼친 때 (performance.
 let turnDirOverride = null; // 책갈피를 눌러 넘길 때의 방향 (true = 거꾸로). 그 한 번만 쓰고 지운다 // 덮인 책을 뽑기·관리자 때문에 펼쳤는지 — 홈으로 돌아가면 다시 덮는다
 const elOf = id => document.getElementById(id);
 // 두 쪽을 합쳐 펼칠지 — 필사, 그리고 암기 첫 화면이 아닌 암기(장·절·테스트·결과). 암기 첫 화면은 오른쪽 쪽에만
-function readerWide(){ return !elOf("view-bible").hidden || !elOf("view-gacha").hidden || !elOf("view-admin").hidden || elOf("memo-home").hidden; }
+function readerWide(){ return !elOf("view-bible").hidden || !elOf("view-board").hidden || !elOf("view-gacha").hidden || !elOf("view-admin").hidden || elOf("memo-home").hidden; }
 function offsetIn(el, anc){ let x = 0, y = 0; while (el && el !== anc){ x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return { x, y }; }
 // 읽는 쪽 자리 잡기 (넓은 화면). wide = 책을 왼쪽으로 밀고 오른쪽 쪽을 키운다, 아니면 오른쪽 쪽 자리 그대로
 function placeReader(wide){
@@ -164,7 +168,22 @@ function placeReader(wide){
   Object.assign(reader.style, { left: p.x - (wide ? pw : 0) + "px", top: p.y + "px", width: pw * (wide ? 2 : 1) + "px" });
   bk.style.setProperty("--rd-h", ph + "px"); // 책(위쪽)에 두어 넘기는 종이에 본뜬 내용도 같은 높이 기준을 쓰게
 }
-function updateReader(){ if (elOf("bk").classList.contains("is-reading")) placeReader(readerWide()); }
+// 넓은 화면 뽑기 두 쪽의 제목 줄을 다른 쪽(목차 쪽) 제목과 같은 높이에 — 읽기 쪽 위 여백은 화면 높이를,
+// 목차 쪽 여백은 너비를 따라가서 CSS만으로는 맞지 않는다. 목차 쪽 글 시작선과의 차이를 재서 --gc-head-fix로 준다
+function alignGachaHead(){
+  const spread = document.querySelector("#bk-reader-page #view-gacha .gacha-spread");
+  const head = spread && spread.querySelector(".gacha-spread__head");
+  const back = document.querySelector(".bk__back");
+  if (!head || !back || !head.offsetHeight || getComputedStyle(head).display === "none") return;
+  const cur = parseFloat(spread.style.getPropertyValue("--gc-head-fix")) || 0;
+  const want = back.getBoundingClientRect().top + parseFloat(getComputedStyle(back).paddingTop);
+  const fix = cur + want - head.getBoundingClientRect().top;
+  if (Math.abs(fix - cur) > .5) spread.style.setProperty("--gc-head-fix", fix.toFixed(1) + "px");
+}
+{ const v = document.getElementById("view-gacha");
+  if (v) new ResizeObserver(() => requestAnimationFrame(alignGachaHead)).observe(v);
+  window.addEventListener("resize", () => requestAnimationFrame(alignGachaHead)); }
+function updateReader(){ if (elOf("bk").classList.contains("is-reading")) placeReader(readerWide()); requestAnimationFrame(alignGachaHead); }
 
 /* 책장 넘기기 — 실제 책처럼 한 장이 책등을 축으로 넘어간다.
    앞으로: 앞면 = 지금 오른쪽 쪽, 뒷면 = 새 왼쪽 쪽. 넘기는 동안 왼쪽엔 지금 왼쪽 쪽이 그대로 깔려 있다.
@@ -248,6 +267,8 @@ function pagePart(el, shift){
     if (s.scrollTop && dst[i]) scrolls.push([dst[i], s.scrollTop]);
   });
   box._applyScroll = () => scrolls.forEach(([d, t]) => { d.scrollTop = t; });
+  // 숨긴 화면(다른 view 등)은 어차피 안 보이므로 본뜬 조각에서 뺀다 — 넘기는 동안 꾸밈 계산할 양이 크게 준다
+  c.querySelectorAll("[hidden]").forEach(e => e.remove());
   box.appendChild(c);
   // 책 안 화면은 금빛 테두리가 따로 있으니 본뜬 조각에도 같은 자리에 그려 준다
   if (el.id === "bk-reader-page"){
@@ -261,17 +282,24 @@ function pagePart(el, shift){
   return box;
 }
 // 지금 보이는 두 쪽 { left, right }
-function captureView(){
+// side = "left" | "right" 이면 그 쪽만 본뜬다 (넘기는 도중 새 면만 다시 뜰 때 — 반대쪽까지 뜨면 두 배로 느리다)
+function captureView(side){
   if (!canTurn()) return null;
   if (isPhoneBook()) return capturePhone();
   const bk = elOf("bk"), pw = elOf("bk-page").offsetWidth;
   if (!pw) return null;
-  const reading = bk.classList.contains("is-reading");
-  if (reading && bk.classList.contains("is-wide")){
-    const rp = elOf("bk-reader-page");
-    return { left: pagePart(rp, 0), right: pagePart(rp, -pw) };
-  }
-  return { left: pagePart(elOf("bk-toc"), 0), right: pagePart(reading ? elOf("bk-reader-page") : elOf("bk-page"), 0) };
+  const reading = bk.classList.contains("is-reading"), wide = reading && bk.classList.contains("is-wide");
+  const rp = elOf("bk-reader-page");
+  const left = () => wide ? pagePart(rp, 0) : pagePart(elOf("bk-toc"), 0);
+  const right = () => wide ? pagePart(rp, -pw) : pagePart(reading ? rp : elOf("bk-page"), 0);
+  return { left: side === "right" ? null : left(), right: side === "left" ? null : right() };
+}
+// 넘기는 동안 바뀐 것이 화면에 보이는 것인지 — 숨긴 화면(뽑기 기회 새로 고침 등) 안의 변화로 다시 뜨면 넘김이 중간에 끊긴다
+function visibleMutation(r){
+  const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+  if (!el || !el.isConnected) return false;
+  const from = r.attributeName === "hidden" ? el.parentElement : el; // 막 숨겨진 것도 보이던 것이 바뀐 것
+  return !(from && from.closest("[hidden]"));
 }
 let turnObserver = null;
 function stopTurn(){
@@ -291,7 +319,7 @@ function scheduleTurn(before, reverse){
 function runTurn(before, reverse){
   stopTurn();
   if (before && before.phone){ runPhoneTurn(before, reverse); return; }
-  const after = captureView();
+  const after = captureView(reverse ? "right" : "left"); // 새 화면은 넘기는 종이에 그릴 한 쪽만 있으면 된다
   if (!before || !after) return;
   const bk = elOf("bk"), page = elOf("bk-page"), p = offsetIn(page, bk), pw = page.offsetWidth, ph = page.offsetHeight;
   const put = (el, x) => { Object.assign(el.style, { left: x + "px", top: p.y + "px", width: pw + "px", height: ph + "px" }); bk.appendChild(el); };
@@ -316,13 +344,13 @@ function runTurn(before, reverse){
   [under, front, back].forEach(x => x._applyScroll());
   // 넘기는 동안 새 화면 내용이 바뀌면(불러오기가 끝나는 등) 새 쪽을 그린 면도 바로 다시 떠서 맞춘다
   let liveFace = reverse ? front : back, refreshing = false;
-  turnObserver = new MutationObserver(() => {
-    if (refreshing) return;
+  turnObserver = new MutationObserver(records => {
+    if (refreshing || !records.some(visibleMutation)) return;
     refreshing = true;
     queueMicrotask(() => {
       refreshing = false;
       if (!liveFace.isConnected) return;
-      const v = captureView(); if (!v) return;
+      const v = captureView(reverse ? "right" : "left"); if (!v) return;
       const fresh = reverse ? v.right : v.left;
       fresh.className = liveFace.className;
       liveFace.replaceWith(fresh); fresh._applyScroll(); liveFace = fresh;
@@ -1233,6 +1261,7 @@ function renderMemoHome(){
   document.getElementById("btn-memo-review").hidden = memoReviewOn() && !(memoData.myTests || []).length;
   updateMemoTestLabels();
 
+  ["bk-toc", "bk-toc-phone"].forEach(id => renderMemoPuzzle(document.getElementById(id))); // 외운 절이 바뀌면 퍼즐도
   const mine = memoChecksOf(getCurrentUser().name);
   const doneByChapter = {};
   mine.forEach(key => { const c = key.split(":")[0]; doneByChapter[c] = (doneByChapter[c] || 0) + 1; });
@@ -1781,6 +1810,7 @@ window.addEventListener("focus", noticeMemoWipedOnReturn);
 window.addEventListener("pagehide", wipeMemoAnswersOnLeave);
 
 document.getElementById("btn-memo-range").addEventListener("click", openMemoRange);
+document.getElementById("btn-memo-puzzle").addEventListener("click", openMemoPuzzleView);
 document.getElementById("btn-memo-range-back").addEventListener("click", async () => { if (await confirmLeaveMemoTest()) renderMemoHome(); });
 document.getElementById("btn-memo-range-start").addEventListener("click", startMemoRange);
 document.getElementById("btn-memo-range-grade").addEventListener("click", async e => {
@@ -2739,20 +2769,21 @@ function renderTabBadges(){
   renderCoverMissions();
 }
 
-// 표지 맨 아래 "필사 미션 · 암기 미션" — 이번 주 배정에서 남은 것을 보여 주고, 누르면 바로 그 화면으로
+// 표지 맨 아래 "필사 미션 · 암기 미션" — 이번 주 배정 중 한 만큼(3 / 5장)을 보여 주고, 누르면 바로 그 화면으로
 function nextWeekPilsa(){ return bibleData ? thisWeekChapters(bibleData.startDate).find(a => !bibleDone.has(chapterKey(a.book, a.chapter))) || null : null; }
 function renderCoverMissions(){
   const ps = document.getElementById("cover-pilsa-sub"), ms = document.getElementById("cover-memo-sub");
   if (bibleData){
-    const week = thisWeekChapters(bibleData.startDate), next = nextWeekPilsa();
-    ps.textContent = !week.length ? "이번 주 배정 없음" : next ? `${next.book} ${next.chapter}장` : "이번 주 완료 ✓";
+    const week = thisWeekChapters(bibleData.startDate);
+    const done = week.filter(a => bibleDone.has(chapterKey(a.book, a.chapter))).length;
+    ps.textContent = !week.length ? "이번 주 배정 없음" : `${done} / ${week.length}장`; // 이번 주 한 장 / 이번 주 배정
     document.getElementById("btn-cover-pilsa").disabled = !week.length; // 배정이 없으면 눌러도 열리지 않는다
   } else ps.textContent = "";
   const me = getCurrentUser();
   if (memoData && memoData.checks && me){
     const mine = memoChecksOf(me.name), week = getMemoWeek(0).slots.flat();
-    const left = week.filter(v => !mine.has(memoKey(v.chapter, v.verse))).length;
-    ms.textContent = !week.length ? "이번 주 배정 없음" : left ? `${left}절 남음` : "이번 주 완료 ✓";
+    const done = week.filter(v => mine.has(memoKey(v.chapter, v.verse))).length;
+    ms.textContent = !week.length ? "이번 주 배정 없음" : `${done} / ${week.length}절`; // 이번 주 외운 절 / 이번 주 배정
     document.getElementById("btn-cover-memo").disabled = !week.length;
   } else ms.textContent = "";
 }
@@ -2763,7 +2794,16 @@ document.getElementById("btn-cover-pilsa").addEventListener("click", () => {
   bibleOrigin = "home"; bibleBook = next.book;
   showView("view-bible"); openPilsaPanel(next.book, next.chapter);
 });
-document.getElementById("btn-cover-memo").addEventListener("click", () => { openHomeSection("memo"); showView("view-memo"); });
+// 암기 미션 — 이번 주 배정 중 아직 안 외운 첫 절의 장(다 외웠으면 이번 주 첫 장)을 열어 절 고르는 화면으로
+document.getElementById("btn-cover-memo").addEventListener("click", () => {
+  const me = getCurrentUser();
+  const week = memoData ? getMemoWeek(0).slots.flat() : [];
+  const mine = me && memoData && memoData.checks ? memoChecksOf(me.name) : new Set();
+  const next = week.find(v => !mine.has(memoKey(v.chapter, v.verse))) || week[0];
+  openHomeSection("memo");
+  if (next) memoPendingChapter = next.chapter;
+  showView("view-memo");
+});
 
 // 책갈피(구약/신약)를 펼칠 때 오른쪽 쪽에 둘 책 — 고른 책 → 그 책갈피에서 마지막으로 본 책 →
 // 지금 책이 그 책갈피 것이면 그대로 → 이번 주 과제가 남은 책 → 첫 책(창세기·마태복음)
@@ -2796,21 +2836,163 @@ function closeHomeBook(){
   document.querySelectorAll(".bk__tab.is-on").forEach(t => t.classList.remove("is-on"));
 }
 
+// 암기 — 왼쪽 쪽 제목(요한계시록) 칸을 오른쪽 "전체 진행" 상자와 같은 높이·같은 자리에 둔다 (밑줄 = 상자 아래 선).
+// 글자 크기가 화면마다 달라 CSS만으로는 어긋나서, 두 쪽을 재어 책(#bk)에 값으로 적어 둔다 (목차를 다시 그려도 그대로)
+
 // 목차 (왼쪽 쪽, 폰에서는 오른쪽 쪽의 첫 화면)
+/* ---------- 암기 왼쪽 쪽 퍼즐 ----------
+   이번 달에 배정된 절 수만큼 조각으로 나눈 퍼즐. 쪽 그림 위에 종이색 막을 덮어 더 연하게 하고,
+   외운 절(체크한 절)마다 조각 하나의 막을 걷어 선명한 그림을 드러낸다 (조각은 살짝 도드라져 보이게).
+   어느 절이 어느 조각인지는 랜덤 — 달·회원마다 정해진 순서로 섞어 다시 열어도 같은 자리 */
+function memoMonthVerses(){
+  if (!memoData || !memoData.startDate) return [];
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const days = new Date(y, m + 1, 0).getDate(), out = [];
+  for (let d = 1; d <= days; d++)
+    out.push(...getMemoVersesForDate(toISODate(new Date(y, m, d)), memoData.startDate, memoData.startChapter));
+  return out;
+}
+function seededShuffle(arr, seedText){
+  let h = 2166136261;
+  for (const ch of seedText) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rnd = () => { h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return { list: a, rnd };
+}
+// 한 변(조각 사이 경계) — A→B로 가며 혹(knob)을 d 쪽(+1/-1, 진행 방향의 오른쪽 법선 기준)으로 낸다. 짧으면 곧은 선
+function pzEdge(ax, ay, bx, by, d, cell){
+  const L = Math.hypot(bx - ax, by - ay);
+  if (!d || L < cell * .45) return [[[bx, by]]];
+  const ux = (bx - ax) / L, uy = (by - ay) / L, nx = -uy * d, ny = ux * d, h = Math.min(L, cell);
+  const P = (u, v) => [ax + ux * u * L + nx * v * h, ay + uy * u * L + ny * v * h];
+  return [
+    [P(.34, 0), P(.42, .02), P(.40, .09)], [P(.36, .18), P(.40, .27), P(.50, .27)],
+    [P(.60, .27), P(.64, .18), P(.60, .09)], [P(.58, .02), P(.66, 0), [bx, by]],
+  ];
+}
+function pzPath(segs){ // segs: [[x,y]] 또는 [[c1,c2,p]] 이어진 목록
+  return segs.map(s => s.length === 1 ? `L${s[0].map(n => n.toFixed(1)).join(" ")}` : `C${s.map(q => q.map(n => n.toFixed(1)).join(" ")).join(" ")}`).join("");
+}
+function pzReverse(start, segs){ // start에서 시작한 segs를 거꾸로 (끝점 → start)
+  const pts = [start]; segs.forEach(s => pts.push(s[s.length - 1]));
+  const out = [];
+  for (let i = segs.length - 1; i >= 0; i--){
+    const s = segs[i], to = pts[i];
+    out.push(s.length === 1 ? [to] : [s[1], s[0], to]);
+  }
+  return out;
+}
+function cssUrl(raw){
+  const m = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(raw || "");
+  return m ? new URL(m[1], location.origin + "/css/style.css").href : "";
+}
+function renderMemoPuzzle(el){
+  if (!el) return;
+  el.querySelector(".memo-puzzle")?.remove();
+  if (el.dataset.sec !== "memo") return;
+  const PW0 = el.clientWidth, PH0 = el.clientHeight;
+  const verses = memoMonthVerses(), N = verses.length;
+  if (!PW0 || !PH0 || !N) return;
+  // 퍼즐은 쪽의 금빛 테두리(::before) 안에만 — 바깥은 선명한 그림 그대로
+  const fb = getComputedStyle(el, "::before"), has = fb.content && fb.content !== "none";
+  const X0 = has ? parseFloat(fb.left) || 0 : 0, Y0 = has ? parseFloat(fb.top) || 0 : 0;
+  const W = PW0 - X0 - (has ? parseFloat(fb.right) || 0 : 0), H = PH0 - Y0 - (has ? parseFloat(fb.bottom) || 0 : 0);
+  const T = `translate(${X0.toFixed(1)} ${Y0.toFixed(1)})`;
+  const me = getCurrentUser(), now = new Date();
+  const done = memoChecksOf(me.name);
+  // 줄 수·줄마다 칸 수 — 조각이 정사각형에 가깝게, 모두 N개 (줄마다 칸 수가 하나씩 다를 수 있다)
+  const rows = Math.max(1, Math.round(Math.sqrt(N * H / W))), base = Math.floor(N / rows), extra = N % rows;
+  const counts = Array.from({ length: rows }, (_, r) => base + (r < extra ? 1 : 0)).filter(c => c > 0);
+  const R = counts.length, rh = H / R, cell = Math.min(rh, W / Math.max(...counts));
+  const { list: order, rnd } = seededShuffle(verses.map(v => memoKey(v.chapter, v.verse)), `${me.name}|${now.getFullYear()}-${now.getMonth()}`);
+  const xs = counts.map(c => Array.from({ length: c + 1 }, (_, i) => W * i / c));
+  // 경계마다 혹 방향 (랜덤이지만 같은 순서로 늘 같게)
+  const vDir = counts.map(c => Array.from({ length: c + 1 }, (_, i) => i === 0 || i === c ? 0 : (rnd() < .5 ? 1 : -1)));
+  const hSegs = Array.from({ length: R + 1 }, (_, r) => {
+    if (r === 0 || r === R) return null;
+    const pts = [...new Set([...xs[r - 1], ...xs[r]].map(x => +x.toFixed(2)))].sort((a, b) => a - b);
+    return pts.slice(1).map((x, i) => ({ x0: pts[i], x1: x, d: rnd() < .5 ? 1 : -1 }));
+  });
+  const pieces = [];
+  counts.forEach((c, r) => {
+    const y0 = r * rh, y1 = (r + 1) * rh;
+    for (let i = 0; i < c; i++){
+      const x0 = xs[r][i], x1 = xs[r][i + 1], segs = [];
+      // 위 변 (왼→오) — 경계의 혹 방향 d는 아래쪽이 +1, 이 변은 오른쪽 진행이라 오른쪽 법선 = 아래(+y)
+      if (hSegs[r]) hSegs[r].filter(s => s.x0 >= x0 - .01 && s.x1 <= x1 + .01).forEach(s => segs.push(...pzEdge(s.x0, y0, s.x1, y0, s.d, cell)));
+      else segs.push([[x1, y0]]);
+      // 오른쪽 변 (위→아래) — 오른쪽 진행 기준 법선은 왼쪽(-x)이라, 오른쪽(+x)이 +1이 되게 뒤집는다
+      segs.push(...pzEdge(x1, y0, x1, y1, -vDir[r][i + 1], cell));
+      // 아래 변 (오→왼) — 아래 경계를 왼→오로 만든 뒤 뒤집는다
+      if (hSegs[r + 1]){
+        const fw = []; const list = hSegs[r + 1].filter(s => s.x0 >= x0 - .01 && s.x1 <= x1 + .01);
+        list.forEach(s => fw.push(...pzEdge(s.x0, y1, s.x1, y1, s.d, cell)));
+        segs.push(...pzReverse([x0, y1], fw));
+      } else segs.push([[x0, y1]]);
+      // 왼쪽 변 (아래→위) — 위→아래로 만든 뒤 뒤집는다
+      segs.push(...pzReverse([x0, y0], pzEdge(x0, y0, x0, y1, -vDir[r][i], cell)));
+      pieces.push(`M${x0.toFixed(1)} ${y0.toFixed(1)}${pzPath(segs)}Z`);
+    }
+  });
+  const solved = pieces.filter((_, i) => done.has(order[i])), open = pieces.filter((_, i) => !done.has(order[i]));
+  const cs = getComputedStyle(el);
+  // 드러낼 그림 — 그림 디자인은 표지 바탕 그림(선명한 원본), 흰색 책은 쪽 그림 그대로. 쪽 그림과 같은 자리·크기로
+  const coverArt = cssUrl(cs.getPropertyValue("--bk-cover-art"));
+  const art = coverArt || cssUrl(cs.getPropertyValue("--bk-page-art"));
+  const fit = coverArt || /cover/.test(cs.getPropertyValue("--bk-page-art-size")) ? "slice" : "meet";
+  const id = `pz-${el.id}`;
+  el.insertAdjacentHTML("afterbegin", `
+    <svg class="memo-puzzle" viewBox="0 0 ${PW0} ${PH0}" aria-hidden="true">
+      <defs>
+        <clipPath id="${id}-c"><path transform="${T}" d="${solved.join("")}"/></clipPath>
+        <clipPath id="${id}-o"><path clip-rule="evenodd" d="M0 0H${PW0}V${PH0}H0Z M${X0} ${Y0}v${H}h${W}v${-H}Z"/></clipPath>
+        <filter id="${id}-f" x="-5%" y="-5%" width="110%" height="110%">
+          <feGaussianBlur in="SourceAlpha" stdDeviation="${(cell * .035).toFixed(1)}" result="b"/>
+          <feSpecularLighting in="b" surfaceScale="4" specularConstant=".55" specularExponent="16" lighting-color="#fff" result="s"><feDistantLight azimuth="225" elevation="40"/></feSpecularLighting>
+          <feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/>
+          <feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k2="1" k3=".55" result="lit"/>
+          <feDropShadow in="lit" dx="0" dy="${(cell * .025).toFixed(1)}" stdDeviation="${(cell * .03).toFixed(1)}" flood-color="#4a2e12" flood-opacity=".38"/>
+        </filter>
+      </defs>
+      ${art ? `<g filter="url(#${id}-f)"><image href="${escapeHtml(art)}" width="${PW0}" height="${PH0}" preserveAspectRatio="xMidYMax ${fit}" clip-path="url(#${id}-o)"/></g>
+      <path class="memo-puzzle__seam" d="M${X0} ${Y0}v${H}h${W}v${-H}Z"/>` : ""}
+      <path class="memo-puzzle__veil" transform="${T}" d="${open.join("")}"/>
+      ${solved.length ? `<g filter="url(#${id}-f)"><g clip-path="url(#${id}-c)">
+        ${art ? `<image href="${escapeHtml(art)}" x="0" y="0" width="${PW0}" height="${PH0}" preserveAspectRatio="xMidYMax ${fit}"/>` : ""}
+        <rect class="memo-puzzle__tint" width="${PW0}" height="${PH0}"/></g></g>
+      <path class="memo-puzzle__seam" transform="${T}" d="${solved.join("")}"/>
+      <path class="memo-puzzle__edge" d="${solved.join("")}" transform="translate(${(X0 + .8).toFixed(1)} ${(Y0 + .8).toFixed(1)})"/>` : ""}
+      <path class="memo-puzzle__line" transform="${T}" d="${open.join("")}"/>
+    </svg>`);
+}
+// 좁은 화면 — "퍼즐" 단추를 누르면 이번 달 퍼즐을 창으로 크게 (책의 그림·색 값을 옮겨 와서 같은 모습으로)
+function openMemoPuzzleView(){
+  let box = document.getElementById("memo-puzzle-modal");
+  if (!box){
+    document.body.insertAdjacentHTML("beforeend", `
+      <div class="memo-puzzle-modal" id="memo-puzzle-modal" hidden>
+        <div class="memo-puzzle-modal__wrap">
+          <div class="memo-puzzle-modal__page" id="memo-puzzle-view" data-sec="memo"></div>
+          <button type="button" class="memo-puzzle-modal__close" aria-label="닫기">✕</button>
+        </div>
+      </div>`);
+    box = document.getElementById("memo-puzzle-modal");
+    box.addEventListener("click", e => { if (e.target === box || e.target.closest(".memo-puzzle-modal__close")) box.hidden = true; });
+  }
+  const page = document.getElementById("memo-puzzle-view"), src = getComputedStyle(document.getElementById("bk"));
+  ["--bk-cover-art", "--bk-page-art", "--bk-page-art-size", "--bk-page-art-pos", "--bk-paper", "--bk-gold-rgb"].forEach(v => {
+    let val = src.getPropertyValue(v).trim();
+    if (/^url\(/.test(val) || /url\(/.test(val)) val = val.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/g, (m, u) => `url("${new URL(u, location.origin + "/css/style.css").href}")`);
+    page.style.setProperty(v, val);
+  });
+  box.hidden = false;
+  renderMemoPuzzle(page);
+}
 function tocHTML(){
   if (homeSec === "memo"){
-    const mine = memoData && memoData.checks && getCurrentUser() ? memoChecksOf(getCurrentUser().name) : new Set();
-    const week = memoData ? getMemoWeek(0).slots.flat() : [];
-    const weekDone = week.filter(v => mine.has(memoKey(v.chapter, v.verse))).length;
-    const pct = Math.round(mine.size / REVELATION_TOTAL_VERSES * 100);
     return `
-      <div class="bk-toc__head"><h3>요한계시록</h3><small>암기</small></div>
-      <div class="bk-toc__stats">
-        <p><span>이번 주</span>${week.length ? `<b>${weekDone}</b> / ${week.length}절` : "배정 없음"}</p>
-        <p><span>전체</span><b>${mine.size}</b> / ${REVELATION_TOTAL_VERSES}절</p>
-        <span class="memo-chapter-box__bar"><i style="width:${pct}%"></i></span>
-      </div>
-      <p class="bk-toc__note">오른쪽 쪽에서 장을 고르거나 암기 테스트를 시작하세요.</p>`;
+      `; // 제목은 오른쪽 쪽(암기 첫 화면)에 — 왼쪽 쪽은 퍼즐 그림만
   }
   const books = secBooks(homeSec), wk = weekKeys();
   const total = books.reduce((t, b) => t + b.chapters, 0), done = books.reduce((t, b) => t + bookDoneCount(b.book), 0);
@@ -2830,7 +3012,17 @@ function tocHTML(){
     }).join("")}</ol>`;
 }
 
-const boardCompose = document.getElementById("board-compose"); // 나눔 글쓰기 칸 — 넓은 화면은 왼쪽 쪽으로 옮겨 쓴다
+const boardCompose = document.getElementById("board-compose"); // 나눔 입력 칸 — 대화 맨 아래
+// 나눔 칸 자리 — 넓은 화면은 두 쪽을 합친 한 장(view-board), 폰은 오른쪽 쪽(장 자리)
+function mountBoard(){
+  const board = document.getElementById("bk-board");
+  const dst = isPhoneBook() ? document.querySelector("#bk-page .bk__pane--ch") : document.getElementById("view-board");
+  if (board.parentElement !== dst){ if (isPhoneBook()) dst.insertBefore(board, document.getElementById("bk-settings")); else dst.appendChild(board); }
+  board.hidden = false;
+  // 넓은 화면인데 아직 펼친 책 모양이면 — 두 쪽 한 장으로 연다 (다시 불러오기 등으로 여기 온 경우)
+  if (!isPhoneBook() && homeSec === "board" && document.getElementById("view-board").hidden && !viewSwitching && !document.getElementById("bk").classList.contains("is-reading"))
+    queueMicrotask(() => { if (homeSec === "board" && document.getElementById("view-board").hidden) showView("view-board"); });
+}
 function renderBookPages(){
   renderTabBadges();
   if (!homeSec) return;
@@ -2845,28 +3037,23 @@ function renderBookPages(){
     document.getElementById("bk").classList.add("is-step-ch");
     document.getElementById("btn-bk-toc").hidden = true;
     document.getElementById("bk-title").textContent = "나눔";
-    document.getElementById("bk-count").textContent = homeData ? `글 ${n}개` : "";
+    document.getElementById("bk-count").textContent = document.getElementById("bk-board-count").textContent = homeData ? `글 ${n}개` : "";
     const left = document.getElementById("bk-toc");
-    if (isPhoneBook()){
-      left.innerHTML = "";
-      document.getElementById("bk-board").prepend(boardCompose);
-    } else {
-      left.innerHTML = `<div class="bk-toc__head"><h3>나눔</h3><small>함께 나누는 이야기</small></div>
-        <p class="bk-toc__note">감사한 일, 기도 제목, 말씀 묵상을 자유롭게 나눠 주세요. 익명으로도 올릴 수 있어요.</p>`;
-      left.appendChild(boardCompose);
-    }
+    mountBoard();
+    left.innerHTML = ""; // 나눔은 두 쪽을 합친 한 장에서 — 왼쪽 쪽은 비워 둔다 (넘기는 동안 안내 쪽이 비치지 않게)
+    if (!stickerList) loadStickers();
     left.dataset.sec = "board";
     return;
   }
-  document.getElementById("bk-board").prepend(boardCompose); // 다른 책갈피로 가면 글쓰기 칸을 제자리로
   const toc = tocHTML();
   // 목차를 다시 그려도 보던 자리를 지킨다 (같은 묶음이면 스크롤 그대로, 다른 묶음이면 고른 책이 보이게)
   ["bk-toc", "bk-toc-phone"].forEach(id => {
     const el = document.getElementById(id), old = el.querySelector(".bk-toc__list");
     // 같은 내용이면 다시 그리지 않는다 — 다 넘긴 뒤 새 자료가 와서 다시 그리면 목록이 움찔거렸다
-    if (old && el.dataset.sec === homeSec && el._html === toc) return;
+    if (el.dataset.sec === homeSec && el._html === toc){ renderMemoPuzzle(el); return; } // (목록 없는 암기 목차도 — 다시 그리면 걷히는 그림이 처음부터 다시 움직였다)
     const keep = old && el.dataset.sec === homeSec ? old.scrollTop : null;
     el.innerHTML = toc; el._html = toc; el.dataset.sec = homeSec;
+    renderMemoPuzzle(el);
     const list = el.querySelector(".bk-toc__list"); if (!list) return;
     if (keep !== null) list.scrollTop = keep;
     else {
@@ -2917,6 +3104,7 @@ document.getElementById("bk-tabs").addEventListener("click", async e => {
     if (go){ showView("view-gacha"); return; }
     const sec = t.dataset.bkSec;
     if (sec === "memo"){ openHomeSection("memo"); showView("view-memo"); return; } // 암기는 바로 암기 첫 화면
+    if (sec === "board" && !isPhoneBook()){ openHomeSection("board"); showView("view-board"); return; } // 나눔은 두 쪽을 합친 한 장
     homeSec = sec;
     // 폰(한 쪽만 보임)은 펼친 책에서 책갈피를 누를 때처럼 늘 목차(왼쪽 쪽)부터 — 암기에서 신약으로 가면 장 쪽이 먼저 떴다
     homeStep = (sec === "ot" || sec === "nt") && (isPhoneBook() || !homeBookBySec[sec]) ? "toc" : "ch";
@@ -2932,6 +3120,8 @@ document.getElementById("bk-tabs").addEventListener("click", async e => {
   const turn = () => { if (pre) scheduleTurn(pre, !!tabRev); };
   // 암기 책갈피 — 펼친 책 위로 오른쪽 쪽이 커지며 바로 암기 첫 화면(1~22장 · 암기 테스트 · 테스트 결과)
   if (toSec === "memo"){ openHomeSection("memo"); turn(); showView("view-memo"); return; }
+  // 나눔 책갈피 (넓은 화면) — 필사처럼 두 쪽을 합친 한 장으로
+  if (toSec === "board" && !isPhoneBook()){ openHomeSection("board"); turn(); showView("view-board"); return; }
   if (fromSec === toSec && elOf("bk").classList.contains("is-open")) return; // 같은 책갈피 — 아무 일도 없다
   openHomeSection(toSec);
   turn();
@@ -3008,15 +3198,12 @@ document.getElementById("bk-chapters").addEventListener("click", e => {
   if (m){ memoPendingChapter = Number(m.dataset.bkMemo); showView("view-memo"); }
 });
 // 성경책 디자인 — 기본 제공 흰색 + 관리자가 "책 디자인" 탭에서 올린 디자인 (불러오기는 /themes/themes.js).
-// 디자인마다 도안 3개(표지 · 그림 있는 쪽 · 그림 없는 쪽). 회원이 고른 디자인은 이 기기에 기억.
+// 관리자가 달마다 정한 디자인을 모든 회원이 같이 본다 (정하지 않은 달은 기본 디자인).
 // <html>에 bk-theme--<디자인> 을 붙여 책과 안내 창이 같은 디자인을 따른다
 function bookThemes(){ return window.bookThemeList().themes; }
 function bookColor(){ return window.bookThemeChosen(); }
 function applyBookColor(c){ return window.bookThemeApply(c); }
-function setBookColor(c){
-  try { localStorage.setItem("pilsa_book_color", c); } catch { /* 이번 방문에만 */ }
-  applyBookColor(c);
-}
+try { localStorage.removeItem("pilsa_book_color"); } catch {} // 예전에 회원이 고르던 값 — 이제 쓰지 않는다
 // 최신 디자인 목록을 서버에서 (로그인 없이도 — 로그인 표지도 디자인을 따른다)
 async function refreshBookThemes(){
   try {
@@ -3043,10 +3230,6 @@ function renderSettingsPages(){
   const prefs = `
     <h4 class="bk-set__group">화면</h4>
     ${switchHTML("dark", dark, "다크 모드", "어두운 곳에서 눈이 편해요 · 이 기기에 기억")}
-    <div class="bk-set__row is-static">
-      <span class="bk-set__label">성경책 디자인</span>
-      <span class="bk-set__colors">${bookThemes().map(t => `<button type="button" class="bk-set__color${bookColor() === t.id ? " is-on" : ""}" data-book-color="${t.id}" aria-pressed="${bookColor() === t.id}"${t.swatch ? ` style="--sw: linear-gradient(160deg, ${escapeHtml(t.swatch[0])}, ${escapeHtml(t.swatch[1] || t.swatch[0])})"` : ""}>${escapeHtml(t.name)}</button>`).join("")}</span>
-    </div>
     <h4 class="bk-set__group">계시록 암기</h4>
     ${switchHTML("keepTest", memoKeepTestOn(), "바로 테스트", "테스트 중 앞·뒤 절로 넘기면 본문 없이 바로 가린 채로 열어요")}`;
   const account = `
@@ -3071,8 +3254,6 @@ function renderSettingsPages(){
   }
 }
 function onSettingsClick(e){
-  const col = e.target.closest("[data-book-color]");
-  if (col){ setBookColor(col.dataset.bookColor); renderSettingsPages(); return; }
   const go = e.target.closest("[data-set-go]");
   if (go){ document.getElementById(go.dataset.setGo === "admin" ? "btn-admin" : "btn-logout").click(); }
 }
@@ -3114,71 +3295,220 @@ function avatarHTML(author, anonymous){
   return `<span class="board-avatar${anonymous ? " is-anon" : ""}" aria-hidden="true">${anonymous ? "?" : escapeHtml([...author][0] || "?")}</span>`;
 }
 
+/* 나눔 — 카톡 채팅방처럼: 옛 글이 위, 새 글이 아래. 내 글은 오른쪽 노란 말풍선, 다른 사람 글은 왼쪽 흰 말풍선.
+   날짜가 바뀌면 가운데 날짜 띠. 말풍선 아래 반응(기본 다섯 + 관리자 이모티콘)과 댓글 */
+const CHAT_DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+function chatTime(at){
+  const t = new Date(at); if (isNaN(t)) return "";
+  const h = t.getHours();
+  return `${h < 12 ? "오전" : "오후"} ${h % 12 || 12}:${String(t.getMinutes()).padStart(2, "0")}`;
+}
+function chatDay(at){
+  const t = new Date(at); if (isNaN(t)) return "";
+  return `${t.getFullYear()}년 ${t.getMonth() + 1}월 ${t.getDate()}일 ${CHAT_DAYS[t.getDay()]}요일`;
+}
+// 말풍선 하나 (이모티콘이면 크게, 글이 함께 있으면 그 아래 말풍선)
+function chatBodyHTML(text, cls){
+  const { id, photos, rest } = parseSticker(text);
+  const pics = photos.length ? `<div class="chat-photos is-n${Math.min(photos.length, 4)}">${photos.map(p => `<button type="button" class="chat-photo" data-photo-view="${escapeHtml(p)}" aria-label="사진 크게 보기"><img src="/api/photos/${encodeURIComponent(p)}" alt="" loading="lazy" draggable="false"></button>`).join("")}</div>` : "";
+  return pics + (id ? stickerImgHTML(id, `${cls}-sticker`) : "") + (rest.trim() ? `<p class="${cls}-bubble">${escapeHtml(rest)}</p>` : "");
+}
+function reactLabelHTML(e){ return e.startsWith("s:") ? stickerImgHTML(e.slice(2), "board-react__img") : `<span class="board-react__emoji">${e}</span>`; }
+
 function renderBoard(){
   const list = document.getElementById("board-list");
-  const posts = (homeData && homeData.posts) || [];
-  const emojis = (homeData && homeData.emojis) || [];
-  if (!posts.length){ list.innerHTML = `<p class="board-empty">아직 올라온 글이 없어요. 첫 글을 남겨 주세요!</p>`; return; }
+  const posts = ((homeData && homeData.posts) || []).slice().reverse(); // 서버는 새 글이 먼저 — 채팅방은 옛 글부터
+  if (!posts.length){ list.innerHTML = `<p class="board-empty">아직 올라온 글이 없어요. 첫 이야기를 남겨 주세요!</p>`; return; }
+  // 맨 아래(최신)를 보고 있었거나 처음 그리면, 다시 그린 뒤에도 맨 아래로
+  const atBottom = !list.querySelector(".chat-msg") || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+  let lastDay = "";
   list.innerHTML = posts.map(p => {
+    const day = chatDay(p.at), sep = day && day !== lastDay ? `<div class="chat-day"><span>${day}</span></div>` : "";
+    lastDay = day || lastDay;
     const open = homeOpenComments.has(p.id);
-    const reacts = emojis.map(e => {
-      const n = p.reactions[e] || 0, on = p.myReactions.includes(e);
-      return `<button type="button" class="board-react${on ? " is-on" : ""}${n ? " has-count" : ""}" data-react="${e}" aria-pressed="${on}">
-        <span class="board-react__emoji">${e}</span>${n ? `<span class="board-react__n">${n}</span>` : ""}</button>`;
-    }).join("");
+    const shown = ((homeData && homeData.emojis) || []).filter(e => p.reactions[e] > 0); // 반응은 기본 다섯 개만
+    const reacts = shown.map(e => `<button type="button" class="board-react has-count${p.myReactions.includes(e) ? " is-on" : ""}" data-react="${escapeHtml(e)}" aria-pressed="${p.myReactions.includes(e)}">${reactLabelHTML(e)}<span class="board-react__n">${p.reactions[e]}</span></button>`).join("");
     const comments = p.comments.map(c => `
-      <li class="board-comment">
-        ${avatarHTML(c.author, c.anonymous)}
-        <div class="board-comment__body">
-          <div class="board-comment__head">
-            <span class="board-comment__author">${escapeHtml(c.author)}</span>${c.isPostAuthor ? `<span class="board-badge">글쓴이</span>` : ""}${c.mine && c.anonymous ? `<span class="board-badge board-badge--me">나</span>` : ""}
-            <span class="board-time">${timeAgo(c.at)}</span>
-            ${c.canDelete ? `<button type="button" class="board-del" data-del-comment="${escapeHtml(c.id)}">삭제</button>` : ""}
-          </div>
-          <p class="board-comment__text">${escapeHtml(c.text)}</p>
-        </div>
+      <li class="chat-cmt${c.mine ? " is-mine" : ""}">
+        <span class="chat-cmt__who">${escapeHtml(c.author)}${c.isPostAuthor ? `<span class="board-badge">글쓴이</span>` : ""}${c.mine && c.anonymous ? `<span class="board-badge board-badge--me">나</span>` : ""}</span>
+        <div class="chat-cmt__body">${chatBodyHTML(c.text, "chat-cmt")}</div>
+        <span class="chat-cmt__meta">${chatTime(c.at)}${c.canDelete ? ` <button type="button" class="board-del" data-del-comment="${escapeHtml(c.id)}">삭제</button>` : ""}</span>
       </li>`).join("");
-    return `
-      <article class="board-post" data-post="${escapeHtml(p.id)}">
-        <header class="board-post__head">
-          ${avatarHTML(p.author, p.anonymous)}
-          <span class="board-post__author">${escapeHtml(p.author)}${p.mine && p.anonymous ? `<span class="board-badge board-badge--me">나</span>` : ""}</span>
-          <span class="board-time">${timeAgo(p.at)}</span>
-          ${p.canDelete ? `<button type="button" class="board-del" data-del-post>삭제</button>` : ""}
-        </header>
-        <p class="board-post__text">${escapeHtml(p.text)}</p>
-        <div class="board-post__bar">
-          <div class="board-reacts">${reacts}</div>
-          <button type="button" class="board-comment-toggle${open ? " is-open" : ""}" data-toggle-comments aria-expanded="${open}">
-            댓글${p.comments.length ? ` <b>${p.comments.length}</b>` : ""}
-          </button>
-        </div>
-        <div class="board-comments" ${open ? "" : "hidden"}>
-          <ul class="board-comment-list">${comments}</ul>
-          <form class="board-comment-form" data-comment-form autocomplete="off">
-            <textarea rows="1" maxlength="2000" placeholder="댓글 달기"></textarea>
-            <label class="board-comment-anon"><input type="checkbox"> 익명</label>
-            <button type="submit" class="btn btn--accent">등록</button>
-          </form>
+    return `${sep}
+      <article class="chat-msg${p.mine ? " is-mine" : ""}" data-post="${escapeHtml(p.id)}">
+        ${p.mine ? "" : avatarHTML(p.author, p.anonymous)}
+        <div class="chat-msg__main">
+          ${p.mine ? (p.anonymous ? `<div class="chat-msg__name"><span class="board-badge board-badge--me">익명으로 올림</span></div>` : "") : `<div class="chat-msg__name">${escapeHtml(p.author)}</div>`}
+          <div class="chat-msg__row">
+            <div class="chat-msg__body">${chatBodyHTML(p.text, "chat-msg")}</div>
+            <span class="chat-msg__meta">${p.canDelete ? `<button type="button" class="board-del" data-del-post>삭제</button>` : ""}<span>${chatTime(p.at)}</span></span>
+          </div>
+          <div class="chat-msg__tools">
+            ${reacts}
+            <button type="button" class="chat-tool" data-react-pick aria-label="반응 달기" title="반응 달기">☺︎＋</button>
+            <button type="button" class="chat-tool${open ? " is-open" : ""}" data-toggle-comments aria-expanded="${open}">댓글${p.comments.length ? ` <b>${p.comments.length}</b>` : ""}</button>
+          </div>
+          <div class="chat-cmts" ${open ? "" : "hidden"}>
+            <ul class="chat-cmt-list">${comments}</ul>
+            <form class="chat-cmt-form" data-comment-form autocomplete="off">
+              <div class="chat-pending" hidden></div>
+              <div class="chat-cmt-form__row">
+                <textarea rows="1" maxlength="2000" placeholder="댓글 달기"></textarea>
+                <label class="board-comment-anon"><input type="checkbox"> 익명</label>
+                <button type="button" class="chat-emo chat-photo-btn" data-photo-pick aria-label="사진" title="사진"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="3.2" y="5" width="17.6" height="14" rx="2.6"/><circle cx="8.6" cy="10" r="1.6"/><path d="M4 17.2l4.6-4.4 3.4 3 3-2.6 5 4.6"/></svg></button><input type="file" class="chat-photo-input" accept="image/*" multiple hidden>
+                <button type="button" class="chat-emo" data-emo-pick aria-label="이모티콘"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><circle cx="9" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r=".9" fill="currentColor" stroke="none"/><path d="M8.2 14.2c1 1.4 2.3 2.1 3.8 2.1s2.8-.7 3.8-2.1"/></svg></button>
+                <button type="submit" class="chat-send">등록</button>
+              </div>
+            </form>
+          </div>
         </div>
       </article>`;
   }).join("");
+  if (atBottom) list.scrollTop = list.scrollHeight;
 }
 
-// 글 올리기
+/* 이모티콘 고르는 판 — 입력 칸 위에 뜬다. 쓰임: 글에 붙이기 / 댓글에 붙이기 / 반응 달기 */
+const boardPicker = document.getElementById("board-picker");
+let pickerFor = null; // { kind:"compose" } (글에 붙일 이모티콘) | { kind:"comment", form } (댓글에 붙일 이모티콘) | { kind:"react", postId } (기본 다섯 개 반응)
+async function openBoardPicker(target){
+  if (pickerFor && pickerFor.kind === target.kind && pickerFor.form === target.form && pickerFor.postId === target.postId && !boardPicker.hidden){ closeBoardPicker(); return; }
+  pickerFor = target;
+  const draw = () => {
+    const stickers = stickerList || [];
+    const basics = target.kind === "react" ? ((homeData && homeData.emojis) || []) : [];
+    const mine = target.kind === "react" ? ((homeData.posts.find(x => x.id === target.postId) || {}).myReactions || []) : [];
+    boardPicker.innerHTML = `
+      <div class="board-picker__head"><b>${target.kind === "react" ? "반응 달기" : "이모티콘"}</b><button type="button" class="board-picker__close" data-picker-close aria-label="닫기">✕</button></div>
+      ${basics.length ? `<div class="board-picker__basics">${basics.map(e => `<button type="button" class="${mine.includes(e) ? "is-on" : ""}" data-pick-emoji="${e}">${e}</button>`).join("")}</div>` : ""}
+      ${target.kind === "react" ? "" : `<div class="board-picker__grid">${stickers.length
+        ? stickers.map(s => `<button type="button" class="${mine.includes("s:" + s.id) ? "is-on" : ""}" data-pick-sticker="${escapeHtml(s.id)}" title="${escapeHtml(s.name)}"><img src="${stickerURL(s.id)}" alt="${escapeHtml(s.name)}" loading="lazy" draggable="false"></button>`).join("")
+        : `<p class="board-picker__empty">${stickerList ? "아직 이모티콘이 없어요." : "불러오는 중…"}</p>`}</div>`}`;
+  };
+  draw();
+  boardPicker.hidden = false;
+  if (!stickerList && target.kind !== "react"){ await loadStickers(); if (pickerFor === target) draw(); }
+}
+function closeBoardPicker(){ boardPicker.hidden = true; pickerFor = null; }
+// 보낼 이모티콘을 입력 칸 위에 미리 보여 준다 (✕로 뺀다)
+// 보낼 것 미리 보기 — 이모티콘(하나)과 사진(네 장까지). id = 이모티콘 (undefined면 그대로 둔다)
+function setPending(form, id){
+  if (id !== undefined) form.dataset.sticker = id || "";
+  if (id === "") form._photos = form._photos || [];
+  const st = form.dataset.sticker || "", photos = form._photos || [];
+  const box = form.querySelector(".chat-pending");
+  box.hidden = !st && !photos.length;
+  (form._urls || []).forEach(u => URL.revokeObjectURL(u));
+  form._urls = photos.map(f => URL.createObjectURL(f));
+  box.innerHTML = form._urls.map((u, i) => `<span class="chat-pending__item"><img class="chat-pending__img is-photo" src="${u}" alt=""><button type="button" class="chat-pending__x" data-pending-photo="${i}" aria-label="사진 빼기">✕</button></span>`).join("")
+    + (st ? `<span class="chat-pending__item">${stickerImgHTML(st, "chat-pending__img")}<button type="button" class="chat-pending__x" data-pending-x aria-label="이모티콘 빼기">✕</button></span>` : "");
+}
+function clearPending(form){ form._photos = []; setPending(form, ""); }
+// 사진 고르기 · 빼기 (글 입력 칸, 댓글 칸 모두)
+function onPhotoUi(e){
+  const form = e.target.closest("form"); if (!form) return false;
+  if (e.target.closest("[data-photo-pick]")){ form.querySelector(".chat-photo-input").click(); return true; }
+  const x = e.target.closest("[data-pending-photo]");
+  if (x){ (form._photos || []).splice(+x.dataset.pendingPhoto, 1); setPending(form); return true; }
+  return false;
+}
+function onPhotoPicked(e){
+  const inp = e.target.closest(".chat-photo-input"); if (!inp) return;
+  const form = inp.closest("form"), files = [...inp.files].filter(f => f.type.startsWith("image/"));
+  inp.value = "";
+  form._photos = [...(form._photos || []), ...files];
+  if (form._photos.length > 4){ form._photos = form._photos.slice(0, 4); showAlertModal("사진은 한 번에 네 장까지 올릴 수 있어요."); }
+  setPending(form);
+}
+document.getElementById("board-compose").addEventListener("change", onPhotoPicked);
+document.getElementById("board-list").addEventListener("change", onPhotoPicked);
+// 사진을 올릴 크기로 — 긴 쪽 1600px 안, JPEG (GIF는 움직임이 그대로 남게 3MB 안이면 그대로)
+async function photoPrep(f){
+  if (f.type === "image/gif" && f.size <= 3 * 1024 * 1024) return { type: f.type, data: await fileToBase64(f) };
+  const url = URL.createObjectURL(f);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("사진을 열지 못했어요. (아이폰 HEIC 사진이면 JPG로 바꿔 올려 주세요)")); i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return { type: "image/jpeg", data: c.toDataURL("image/jpeg", .84).split(",")[1] };
+  } finally { URL.revokeObjectURL(url); }
+}
+// 보낼 글 만들기 — 사진을 먼저 올려 번호를 받고, 맨 앞에 표시로 붙인다
+async function buildChatText(form, words){
+  const ids = [];
+  for (const f of form._photos || []){ const r = await api("/photos", { method: "POST", body: await photoPrep(f) }); ids.push(r.id); }
+  const st = form.dataset.sticker || "";
+  const tags = ids.map(id => `[[p:${id}]]`).join("") + (st ? `[[s:${st}]]` : "");
+  return tags + (tags && words ? "\n" : "") + words;
+}
+// 사진 크게 보기
+function openPhotoView(id){
+  let box = document.getElementById("photo-view");
+  if (!box){
+    document.body.insertAdjacentHTML("beforeend", `<div class="photo-view" id="photo-view" hidden><img alt=""><button type="button" class="photo-view__close" aria-label="닫기">✕</button></div>`);
+    box = document.getElementById("photo-view");
+    box.addEventListener("click", () => { box.hidden = true; });
+  }
+  box.querySelector("img").src = `/api/photos/${encodeURIComponent(id)}`;
+  box.hidden = false;
+}
+boardPicker.addEventListener("click", e => {
+  if (e.target.closest("[data-picker-close]")){ closeBoardPicker(); return; }
+  const em = e.target.closest("[data-pick-emoji]"), st = e.target.closest("[data-pick-sticker]");
+  if (!em && !st || !pickerFor) return;
+  const t = pickerFor;
+  if (t.kind === "react"){
+    const p = homeData.posts.find(x => x.id === t.postId);
+    closeBoardPicker();
+    if (p) toggleReact(p, em ? em.dataset.pickEmoji : "s:" + st.dataset.pickSticker);
+    return;
+  }
+  if (!st) return;
+  const form = t.kind === "compose" ? document.getElementById("board-compose") : t.form;
+  setPending(form, st.dataset.pickSticker);
+  closeBoardPicker();
+  const ta = form.querySelector("textarea"); if (ta && !matchMedia("(pointer: coarse)").matches) ta.focus();
+});
+document.getElementById("btn-board-emo").addEventListener("click", () => openBoardPicker({ kind: "compose" }));
+document.getElementById("board-compose").addEventListener("click", e => { if (onPhotoUi(e)) return; if (e.target.closest("[data-pending-x]")) setPending(e.currentTarget, null); });
+
+async function toggleReact(p, emoji){
+  const on = !p.myReactions.includes(emoji);
+  // 누르자마자 화면부터 바꾸고(서버를 기다리지 않게), 실패하면 되돌린다
+  const apply = turnOn => {
+    p.reactions[emoji] = Math.max(0, (p.reactions[emoji] || 0) + (turnOn ? 1 : -1));
+    p.myReactions = turnOn ? [...p.myReactions, emoji] : p.myReactions.filter(x => x !== emoji);
+    renderBoard();
+  };
+  apply(on);
+  try { await api("/home", { method: "POST", body: { action: "react", postId: p.id, emoji, on } }); }
+  catch (err){ apply(!on); showAlertModal(err.message); }
+}
+
+// 글 올리기 (이모티콘만 보내도 된다)
 document.getElementById("board-compose").addEventListener("submit", async e => {
   e.preventDefault();
+  const form = e.currentTarget;
   const ta = document.getElementById("board-compose-text"), anon = document.getElementById("board-compose-anon");
   const btn = document.getElementById("btn-board-post");
-  const text = ta.value.trim();
-  if (!text){ ta.focus(); return; }
+  const words = ta.value.trim();
+  if (!words && !form.dataset.sticker && !(form._photos || []).length){ ta.focus(); return; }
   btn.disabled = true;
   try {
+    const text = await buildChatText(form, words);
     await api("/home", { method: "POST", body: { action: "addPost", text, anonymous: anon.checked } });
-    ta.value = ""; anon.checked = false;
+    ta.value = ""; ta.style.height = ""; anon.checked = false; clearPending(form);
+    const list = document.getElementById("board-list"); list.scrollTop = list.scrollHeight; // 내 글이 보이게 맨 아래로
     await refreshBoard();
   } catch (err){ showAlertModal(err.message); }
   finally { btn.disabled = false; }
+});
+// 입력 칸 — 쓰는 만큼 늘어나고(다섯 줄까지), 컴퓨터에서는 Enter = 보내기 · Shift+Enter = 줄바꿈 (폰은 Enter가 줄바꿈)
+const boardTa = document.getElementById("board-compose-text");
+boardTa.addEventListener("input", () => { boardTa.style.height = "auto"; boardTa.style.height = Math.min(boardTa.scrollHeight, 120) + "px"; });
+boardTa.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches){ e.preventDefault(); boardTa.form.requestSubmit(); }
 });
 async function refreshBoard(){
   try { homeData = await api("/home"); drawHome(); }
@@ -3192,7 +3522,7 @@ document.getElementById("board-list").addEventListener("click", async e => {
 
   const toggle = e.target.closest("[data-toggle-comments]");
   if (toggle){
-    const box = post.querySelector(".board-comments");
+    const box = post.querySelector(".chat-cmts");
     const open = box.hidden;
     box.hidden = !open;
     toggle.classList.toggle("is-open", open);
@@ -3200,21 +3530,17 @@ document.getElementById("board-list").addEventListener("click", async e => {
     if (open){ homeOpenComments.add(id); box.querySelector("textarea").focus(); } else homeOpenComments.delete(id);
     return;
   }
+  if (e.target.closest("[data-react-pick]")){ openBoardPicker({ kind: "react", postId: id }); return; }
 
+  const emo = e.target.closest("[data-emo-pick]");
+  if (emo){ openBoardPicker({ kind: "comment", form: emo.closest("form") }); return; }
+  const px = e.target.closest("[data-pending-x]");
+  if (px){ setPending(px.closest("form"), null); return; }
+  if (onPhotoUi(e)) return;
+  const pv = e.target.closest("[data-photo-view]");
+  if (pv){ openPhotoView(pv.dataset.photoView); return; }
   const react = e.target.closest("[data-react]");
-  if (react){
-    const emoji = react.dataset.react, on = !p.myReactions.includes(emoji);
-    // 누르자마자 화면부터 바꾸고(서버를 기다리지 않게), 실패하면 되돌린다
-    const apply = turnOn => {
-      p.reactions[emoji] = Math.max(0, (p.reactions[emoji] || 0) + (turnOn ? 1 : -1));
-      p.myReactions = turnOn ? [...p.myReactions, emoji] : p.myReactions.filter(x => x !== emoji);
-      renderBoard();
-    };
-    apply(on);
-    try { await api("/home", { method: "POST", body: { action: "react", postId: id, emoji, on } }); }
-    catch (err){ apply(!on); showAlertModal(err.message); }
-    return;
-  }
+  if (react){ toggleReact(p, react.dataset.react); return; }
 
   if (e.target.closest("[data-del-post]")){
     if (!(await showConfirmModal("이 글을 지울까요?\n달린 댓글도 함께 안 보이게 돼요.", "지우기"))) return;
@@ -3230,28 +3556,29 @@ document.getElementById("board-list").addEventListener("click", async e => {
   }
 });
 
-// 댓글 달기 (Enter = 등록, Shift+Enter = 줄바꿈)
+// 댓글 달기 (Enter = 등록, Shift+Enter = 줄바꿈) — 이모티콘만 보내도 된다
 document.getElementById("board-list").addEventListener("submit", async e => {
   const form = e.target.closest("[data-comment-form]"); if (!form) return;
   e.preventDefault();
   const postId = form.closest("[data-post]").dataset.post;
-  const ta = form.querySelector("textarea"), anon = form.querySelector("input[type=checkbox]"), btn = form.querySelector("button");
-  const text = ta.value.trim();
-  if (!text){ ta.focus(); return; }
+  const ta = form.querySelector("textarea"), anon = form.querySelector("input[type=checkbox]"), btn = form.querySelector("button[type=submit]");
+  const words = ta.value.trim();
+  if (!words && !form.dataset.sticker && !(form._photos || []).length){ ta.focus(); return; }
   btn.disabled = true;
   try {
+    const text = await buildChatText(form, words);
     await api("/home", { method: "POST", body: { action: "addComment", postId, text, anonymous: anon.checked } });
     homeOpenComments.add(postId);
     await refreshBoard();
   } catch (err){ showAlertModal(err.message); btn.disabled = false; }
 });
 document.getElementById("board-list").addEventListener("keydown", e => {
-  const ta = e.target.closest(".board-comment-form textarea"); if (!ta) return;
+  const ta = e.target.closest(".chat-cmt-form textarea"); if (!ta) return;
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); ta.form.requestSubmit(); }
 });
 // 댓글 칸은 쓰는 만큼 늘어난다
 document.getElementById("board-list").addEventListener("input", e => {
-  const ta = e.target.closest(".board-comment-form textarea"); if (!ta) return;
+  const ta = e.target.closest(".chat-cmt-form textarea"); if (!ta) return;
   ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px";
 });
 
@@ -3296,8 +3623,124 @@ document.getElementById("home-admin-quotes").addEventListener("click", async e =
   } catch (err){ status.textContent = err.message; }
 });
 
-/* ---------- 관리자: 책 디자인 목록 (새 디자인은 그림 3장으로 — js/design-image.js) ---------- */
-let designAdmin = null; // { default, themes }
+/* ---------- 이모티콘 (관리자가 올린 그림 — 서버: netlify/functions/stickers.js) ----------
+   글·댓글 맨 앞 "[[s:<id>]]" = 크게 보낸 이모티콘, 반응 "s:<id>" = 이모티콘으로 단 반응 */
+var stickerList = null; // [{ id, name }]
+const stickerURL = id => `/api/stickers/${encodeURIComponent(id)}`;
+async function loadStickers(){
+  try {
+    const r = await fetch("/api/stickers", { cache: "no-store" });
+    if (r.ok){ stickerList = (await r.json()).stickers || []; }
+  } catch { /* 못 받으면 지난번 목록 그대로 */ }
+  return stickerList || [];
+}
+// 글 맨 앞의 표시 읽기 — [[s:<id>]] 이모티콘 하나, [[p:<id>]] 사진 여러 장 (순서 상관없이), 그 뒤가 글
+function parseSticker(text){
+  const m = /^(?:\[\[(?:s:[a-z0-9]{4,24}|p:[a-z0-9]{10,40})\]\]\s*)+/.exec(text || "");
+  if (!m) return { id: null, photos: [], rest: text || "" };
+  const s = /\[\[s:([a-z0-9]+)\]\]/.exec(m[0]);
+  return { id: s ? s[1] : null, photos: [...m[0].matchAll(/\[\[p:([a-z0-9]+)\]\]/g)].map(x => x[1]), rest: text.slice(m[0].length) };
+}
+// 크게 보낸 이모티콘 / 반응 단추 안의 작은 이모티콘
+function stickerImgHTML(id, cls){
+  const s = (stickerList || []).find(x => x.id === id);
+  if (stickerList && !s) return `<span class="${cls} is-gone">지워진 이모티콘</span>`;
+  return `<img class="${cls}" src="${stickerURL(id)}" alt="${escapeHtml(s ? s.name : "이모티콘")}" loading="lazy" draggable="false">`;
+}
+// 그림을 올릴 크기로 — GIF는 움직임이 사라지지 않게 그대로, 나머지는 320px 안으로 줄여 PNG로
+async function stickerFilePrep(f){
+  if (f.type === "image/gif"){
+    if (f.size > 1024 * 1024) throw new Error(`"${f.name}" GIF가 너무 커요 (1MB까지).`);
+    return { type: f.type, data: await fileToBase64(f) };
+  }
+  const url = URL.createObjectURL(f);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(`"${f.name}" 그림을 열지 못했어요.`)); i.src = url; });
+    const k = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
+    return { type: "image/png", data: c.toDataURL("image/png").split(",")[1] };
+  } finally { URL.revokeObjectURL(url); }
+}
+async function loadAdminStickers(){
+  const status = document.getElementById("sticker-status");
+  status.textContent = "불러오는 중…";
+  await loadStickers();
+  status.textContent = stickerList ? "" : "이모티콘 목록을 불러오지 못했어요.";
+  renderAdminStickers();
+}
+function renderAdminStickers(){
+  const list = stickerList || [];
+  document.getElementById("sticker-count").textContent = list.length ? `${list.length}개` : "";
+  document.getElementById("sticker-admin-list").innerHTML = list.length ? list.map((s, i) => `
+    <li class="sticker-admin__item" data-sticker="${escapeHtml(s.id)}">
+      <img src="${stickerURL(s.id)}" alt="" loading="lazy">
+      <input type="text" value="${escapeHtml(s.name)}" maxlength="20" data-sticker-name aria-label="이모티콘 이름">
+      <span class="sticker-admin__acts">
+        <button type="button" class="btn btn--ghost" data-sticker-act="rename">이름 저장</button>
+        <button type="button" class="btn btn--ghost" data-sticker-act="up"${i ? "" : " disabled"} aria-label="앞으로">▲</button>
+        <button type="button" class="btn btn--ghost" data-sticker-act="down"${i < list.length - 1 ? "" : " disabled"} aria-label="뒤로">▼</button>
+        <button type="button" class="btn btn--ghost design-admin__del" data-sticker-act="delete">삭제</button>
+      </span>
+    </li>`).join("") : `<li class="form-note">아직 올린 이모티콘이 없어요.</li>`;
+}
+async function stickerPost(body){
+  const r = await api("/stickers", { method: "POST", body });
+  if (r.stickers) stickerList = r.stickers;
+  return r;
+}
+document.getElementById("sticker-file").addEventListener("change", e => {
+  const files = [...e.target.files], drop = document.getElementById("sticker-drop"), name = document.getElementById("sticker-name");
+  if (files.length === 1){
+    drop.innerHTML = `<img src="${URL.createObjectURL(files[0])}" alt="">`;
+    if (!name.value) name.value = files[0].name.replace(/\.[^.]+$/, "").slice(0, 20);
+    name.disabled = false;
+  } else if (files.length > 1){
+    drop.innerHTML = `${files.length}장<small>파일 이름이 이름</small>`;
+    name.value = ""; name.disabled = true;
+  } else { drop.innerHTML = `＋<small>그림 고르기</small>`; name.disabled = false; }
+});
+document.getElementById("sticker-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const input = document.getElementById("sticker-file"), files = [...input.files];
+  const status = document.getElementById("sticker-status"), btn = e.target.querySelector("button[type=submit]");
+  if (!files.length){ status.textContent = "그림을 골라 주세요."; return; }
+  const one = document.getElementById("sticker-name").value.trim();
+  if (files.length === 1 && !one){ status.textContent = "이름을 적어 주세요."; return; }
+  btn.disabled = true;
+  let done = 0;
+  try {
+    for (const f of files){
+      status.textContent = files.length > 1 ? `올리는 중… (${done + 1}/${files.length})` : "올리는 중…";
+      const p = await stickerFilePrep(f);
+      await stickerPost({ action: "add", name: files.length === 1 ? one : f.name.replace(/\.[^.]+$/, "").slice(0, 20) || "이모티콘", ...p });
+      done++;
+    }
+    status.textContent = `${done}개 올렸어요.`;
+    e.target.reset(); document.getElementById("sticker-name").disabled = false;
+    document.getElementById("sticker-drop").innerHTML = `＋<small>그림 고르기</small>`;
+  } catch (err){ status.textContent = (done ? `${done}개 올린 뒤 멈췄어요: ` : "") + err.message; }
+  btn.disabled = false;
+  renderAdminStickers();
+});
+document.getElementById("sticker-admin-list").addEventListener("click", async e => {
+  const b = e.target.closest("[data-sticker-act]"); if (!b) return;
+  const li = b.closest("[data-sticker]"), id = li.dataset.sticker, act = b.dataset.stickerAct;
+  const status = document.getElementById("sticker-status");
+  if (act === "delete" && !(await showConfirmModal(`"${li.querySelector("[data-sticker-name]").value}" 이모티콘을 지울까요?\n이미 보낸 글에서는 "지워진 이모티콘"으로 보여요.`, "지우기"))) return;
+  b.disabled = true;
+  try {
+    if (act === "rename") await stickerPost({ action: "rename", id, name: li.querySelector("[data-sticker-name]").value });
+    if (act === "up" || act === "down") await stickerPost({ action: "move", id, dir: act === "up" ? -1 : 1 });
+    if (act === "delete") await stickerPost({ action: "delete", id });
+    status.textContent = { rename: "이름을 바꿨어요.", up: "", down: "", delete: "지웠어요." }[act];
+  } catch (err){ status.textContent = err.message; b.disabled = false; return; }
+  renderAdminStickers();
+});
+
+/* ---------- 관리자: 달마다 디자인 · 책 디자인 목록 (새 디자인은 그림 2장으로 — js/design-image.js) ---------- */
+let designAdmin = null; // { default, themes, months }
 async function loadAdminDesign(){
   const status = document.getElementById("design-admin-status");
   status.textContent = "불러오는 중…";
@@ -3305,9 +3748,39 @@ async function loadAdminDesign(){
   status.textContent = designAdmin ? "" : "디자인 목록을 불러오지 못했어요.";
   renderAdminDesign();
 }
+var designPreview = null; // 관리자가 "미리 보기"로 잠깐 입힌 디자인 (이 화면에서만)
+const ymKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+function renderAdminMonths(d){
+  const now = new Date(), months = d.months || {};
+  // 지난달 · 이번 달 · 앞으로 열 달
+  const keys = Array.from({ length: 12 }, (_, i) => ymKey(new Date(now.getFullYear(), now.getMonth() - 1 + i, 1)));
+  const cur = ymKey(now);
+  document.getElementById("design-admin-months").innerHTML = keys.map(k => {
+    const [y, m] = k.split("-");
+    const opts = [`<option value="">★ 기본 (${escapeHtml((d.themes.find(t => t.id === d.default) || {}).name || "흰색")})</option>`]
+      .concat(d.themes.map(t => `<option value="${escapeHtml(t.id)}"${months[k] === t.id ? " selected" : ""}>${escapeHtml(t.name)}</option>`));
+    return `<li class="design-admin__month${k === cur ? " is-now" : ""}">
+      <span class="design-admin__ym">${y}년 ${+m}월${k === cur ? " <small>이번 달</small>" : ""}</span>
+      <select data-design-month="${k}" aria-label="${y}년 ${+m}월 디자인">${opts.join("")}</select>
+    </li>`;
+  }).join("");
+}
+document.getElementById("design-admin-months").addEventListener("change", async e => {
+  const sel = e.target.closest("[data-design-month]"); if (!sel) return;
+  const status = document.getElementById("design-admin-status");
+  sel.disabled = true;
+  try {
+    await designPost({ action: "setMonth", month: sel.dataset.designMonth, id: sel.value });
+    designPreview = null;
+    const [y, m] = sel.dataset.designMonth.split("-");
+    status.textContent = `${y}년 ${+m}월 디자인을 정했어요.`;
+  } catch (err){ status.textContent = err.message; }
+  renderAdminDesign();
+});
 function renderAdminDesign(){
   const d = designAdmin || window.bookThemeList();
-  const mine = bookColor();
+  renderAdminMonths(d);
+  const mine = designPreview || bookColor();
   document.getElementById("design-admin-list").innerHTML = d.themes.map(t => {
     const sw = t.swatch || ["#ccc", "#999"];
     const isDef = t.id === d.default;
@@ -3318,7 +3791,7 @@ function renderAdminDesign(){
         : `<input type="text" class="design-admin__name" value="${escapeHtml(t.name)}" maxlength="20" data-design-name aria-label="디자인 이름">
            <button type="button" class="btn btn--ghost" data-design-act="rename">이름 저장</button>`}
       <button type="button" class="btn btn--ghost${isDef ? " is-on" : ""}" data-design-act="default"${isDef ? " disabled" : ""}>${isDef ? "★ 기본" : "기본으로"}</button>
-      <button type="button" class="btn btn--ghost" data-design-act="try"${t.id === mine ? " disabled" : ""}>${t.id === mine ? "이 기기에 입힘" : "이 기기에 입혀 보기"}</button>
+      <button type="button" class="btn btn--ghost" data-design-act="try"${t.id === mine ? " disabled" : ""}>${t.id === mine ? "지금 보는 중" : "미리 보기"}</button>
       ${t.builtin ? "" : `<button type="button" class="btn btn--ghost design-admin__del" data-design-act="delete">삭제</button>`}
     </li>`;
   }).join("");
@@ -3332,10 +3805,10 @@ document.getElementById("design-admin-list").addEventListener("click", async e =
   const b = e.target.closest("[data-design-act]"); if (!b) return;
   const li = b.closest("[data-design]"), id = li.dataset.design, act = b.dataset.designAct;
   const status = document.getElementById("design-admin-status");
-  if (act === "try"){ setBookColor(id); renderAdminDesign(); return; }
+  if (act === "try"){ designPreview = id; applyBookColor(id); renderAdminDesign(); return; }
   if (act === "delete"){
     const name = li.querySelector("[data-design-name]").value;
-    if (!(await showConfirmModal(`"${name}" 디자인을 지울까요?\n이 디자인을 고른 회원은 기본 디자인으로 바뀌어요.`, "지우기"))) return;
+    if (!(await showConfirmModal(`"${name}" 디자인을 지울까요?\n이 디자인으로 정한 달은 기본 디자인으로 바뀌어요.`, "지우기"))) return;
   }
   b.disabled = true;
   try {
@@ -3360,7 +3833,7 @@ document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
     document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(b => b.classList.remove("is-active"));
     btn.classList.add("is-active");
     setAdminPick(btn.dataset.adminTab, btn.textContent); // 좁은 화면 목록도 같은 메뉴로
-    ["members","home","content","memoplan","memotests","gacha","design"].forEach(t =>
+    ["members","home","content","memoplan","memotests","gacha","design","stickers"].forEach(t =>
       document.getElementById(`admin-${t}`).hidden = t !== btn.dataset.adminTab);
     if (btn.dataset.adminTab === "content"){ jumpToFirstEmptyChapter(); loadAssignCal("pilsa"); }
     if (btn.dataset.adminTab === "memoplan") loadAssignCal("memo");
@@ -3368,6 +3841,7 @@ document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
     if (btn.dataset.adminTab === "memotests") loadAdminMemoTests();
     if (btn.dataset.adminTab === "gacha") loadAdminGacha(); // gacha.js
     if (btn.dataset.adminTab === "design") loadAdminDesign();
+    if (btn.dataset.adminTab === "stickers") loadAdminStickers();
   });
 });
 
@@ -3566,13 +4040,16 @@ function initMemberDragReorder(container){
 
 /* ---------- 관리자: 필사 배정 / 암기 배정 달력 ----------
    달마다 날짜 칸에 그 날 배정된 장(절)을 보여주고, 날짜를 누르면 그 날 개수를 바꾼다.
-   0 = 배정 안 함(다음 배정이 하루 밀림), 2·3 = 그 날 더 넣음(다음 배정이 당겨짐). 지난 날은 바꾸지 않는다 */
+   0 = 배정 안 함(다음 배정이 하루 밀림), 2·3 = 그 날 더 넣음(다음 배정이 당겨짐). 지난 날도 바꿀 수 있다 */
 const ASSIGN = {
   pilsa: { unit: "장", month: "", startDate: "", startChapter: 0 },
   memo:  { unit: "절", month: "", startDate: "", startChapter: 0 },
 };
 const assignOverrides = kind => kind === "memo" ? MEMO_OVERRIDES : PILSA_OVERRIDES;
-const assignBase = (kind, date) => (kind === "memo" ? memoBaseCount : pilsaBaseCount)(ASSIGN[kind].startDate)(date);
+// 그 날의 "기본대로" 개수 — 필사는 처음부터 정해 둔 제외 날(PILSA_FIXED_SKIPS)도 기본에 들어간다
+// (안 그러면 그 날을 "하루 1장"으로 바꿔도 기본과 같다고 보고 저장하지 않아 계속 "제외"로 남는다)
+const assignBase = (kind, date) => kind === "pilsa" && PILSA_FIXED_SKIPS.includes(date) ? 0
+  : (kind === "memo" ? memoBaseCount : pilsaBaseCount)(ASSIGN[kind].startDate)(date);
 // 그 날 배정된 것들의 짧은 이름 ["로마서 3장", …] / ["9:1", …]
 function assignItems(kind, date){ return assignRefs(kind, date).map(r => r.label); }
 // 그 날 배정된 것들 — 본문을 불러올 때 쓰는 자세한 값까지 [{ label, book, chapter, verse? }]
@@ -3612,13 +4089,12 @@ function renderAssignCal(kind){
     const has = Object.prototype.hasOwnProperty.call(ov, date);
     const cls = [date < today ? "is-past" : "", date === today ? "is-today" : "",
       has && ov[date] === 0 ? "is-skip" : "", has && ov[date] > 1 ? "is-extra" : ""].filter(Boolean).join(" ");
-    const editable = a.startDate && date >= today && date >= a.startDate;
-    const clickable = editable || items.length > 0; // 지난 날도 눌러서 본문은 볼 수 있다 (바꾸기는 오늘부터)
-    cells.push(`<${clickable ? "button type=\"button\"" : "div"} class="assign-cal__day ${cls}${editable ? "" : " is-view"}" data-date="${date}"${editable ? ` data-edit="1"` : ""}>
+    const editable = a.startDate && date >= a.startDate; // 지난 날도 바꿀 수 있다
+    cells.push(`<${editable ? "button type=\"button\"" : "div"} class="assign-cal__day ${cls}${editable ? "" : " is-view"}" data-date="${date}">
       <span class="assign-cal__num">${n}</span>
       ${has && ov[date] === 0 ? `<span class="assign-cal__tag">제외</span>` : ""}
       ${items.map(t => `<span class="assign-cal__item">${escapeHtml(t)}</span>`).join("")}
-    </${clickable ? "button" : "div"}>`);
+    </${editable ? "button" : "div"}>`);
   }
   box.querySelector(".assign-cal__grid").innerHTML = cells.join("");
 }
@@ -3635,67 +4111,29 @@ document.querySelectorAll(".assign-cal").forEach(box => {
       return;
     }
     const day = e.target.closest("button.assign-cal__day");
-    if (day) openAssignDay(kind, day.dataset.date, !!day.dataset.edit);
+    if (day) openAssignDay(kind, day.dataset.date);
   });
 });
 
 // 날짜 하나 바꾸는 창
 const assignDay = { kind: "", date: "" };
 const assignDayModal = document.getElementById("assign-day-modal");
-function openAssignDay(kind, date, editable = true){
+function openAssignDay(kind, date){
   Object.assign(assignDay, { kind, date });
   const a = ASSIGN[kind], ov = assignOverrides(kind);
   const [, m, d] = date.split("-").map(Number);
   const dow = "일월화수목금토"[new Date(date + "T00:00:00").getDay()];
   document.getElementById("assign-day-title").textContent = `${m}월 ${d}일 (${dow})`;
-  const refs = assignRefs(kind, date);
-  document.getElementById("assign-day-now").textContent = refs.length ? "" : "배정 없음";
-  renderAssignPreview(kind, refs);
+  const items = assignItems(kind, date);
+  document.getElementById("assign-day-now").textContent = items.length ? `지금 배정: ${items.join(", ")}` : "배정 없음";
   const has = Object.prototype.hasOwnProperty.call(ov, date);
   const cur = has ? ov[date] : assignBase(kind, date);
   document.getElementById("assign-day-opts").innerHTML = [0, 1, 2, 3].map(n => `
     <button type="button" class="assign-day__opt${n === cur ? " is-on" : ""}" data-count="${n}">${n === 0 ? "배정 안 함" : `하루 ${n}${a.unit}`}</button>`).join("");
-  document.getElementById("btn-assign-day-reset").hidden = !has || !editable;
-  document.getElementById("assign-day-opts").hidden = !editable;
-  document.getElementById("assign-day-edit-title").hidden = !editable;
+  document.getElementById("btn-assign-day-reset").hidden = !has;
   assignDayModal.hidden = false;
 }
 
-// 배정된 본문 미리 보기 — 필사는 장 단추로 골라 그 장 전체, 암기는 그 날 외울 절들을 한꺼번에
-let assignPreviewSeq = 0;
-function renderAssignPreview(kind, refs){
-  const pick = document.getElementById("assign-day-pick"), body = document.getElementById("assign-day-text");
-  pick.innerHTML = kind === "memo" || refs.length < 2 ? ""
-    : refs.map((r, i) => `<button type="button" class="assign-day__ref${i === 0 ? " is-on" : ""}" data-ref="${i}">${escapeHtml(r.label)}</button>`).join("");
-  pick.hidden = !pick.innerHTML;
-  pick.onclick = e => {
-    const b = e.target.closest("[data-ref]"); if (!b) return;
-    pick.querySelectorAll("[data-ref]").forEach(x => x.classList.toggle("is-on", x === b));
-    showAssignText(kind, [refs[Number(b.dataset.ref)]]);
-  };
-  body.hidden = !refs.length;
-  if (refs.length) showAssignText(kind, kind === "memo" ? refs : [refs[0]]);
-}
-async function showAssignText(kind, refs){
-  const body = document.getElementById("assign-day-text"), seq = ++assignPreviewSeq;
-  body.innerHTML = `<p class="form-note">본문 불러오는 중…</p>`;
-  try {
-    const chapters = [...new Set(refs.map(r => r.chapter))];
-    const texts = await Promise.all(chapters.map(c => fetchChapter(refs[0].book, c)));
-    if (seq !== assignPreviewSeq) return; // 그사이 다른 장을 골랐다
-    const byCh = new Map(chapters.map((c, i) => [c, (texts[i] && texts[i].verses) || []]));
-    const head = kind === "memo" ? `요한계시록 ${refs.map(r => r.label).join(", ")}` : refs[0].label;
-    const rows = kind === "memo"
-      ? refs.map(r => { const v = byCh.get(r.chapter).find(x => Number(x.verse) === r.verse);
-          return `<p class="assign-day__v"><b>${r.chapter}:${r.verse}</b> ${v ? escapeHtml(v.text) : `<span class="form-note">아직 본문이 없어요.</span>`}</p>`; })
-      : byCh.get(refs[0].chapter).map(v => `<p class="assign-day__v"><b>${v.verse}</b> ${escapeHtml(v.text)}</p>`);
-    body.innerHTML = `<h3 class="assign-day__text-title">${escapeHtml(head)}</h3>`
-      + (rows.length ? rows.join("") : `<p class="form-note">아직 이 장의 본문이 등록되지 않았어요.</p>`);
-    body.scrollTop = 0;
-  } catch (err){
-    if (seq === assignPreviewSeq) body.innerHTML = `<p class="form-error">${escapeHtml(err.message || "본문을 불러오지 못했어요.")}</p>`;
-  }
-}
 async function saveAssignDay(count){
   const { kind, date } = assignDay;
   // 기본 규칙과 같은 개수면 따로 저장하지 않는다 (기본대로)
