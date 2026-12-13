@@ -269,8 +269,10 @@ ${c.darkCover ? `.bk-theme--새이름 .bk__front .bk__quote-text{ text-shadow: 0
   /* ---------- 등록 ---------- */
   form.addEventListener("submit", async e => {
     e.preventDefault();
-    const nameEl = document.getElementById("design-img-name"), name = nameEl.value.trim();
-    if (!name){ nameEl.focus(); status.textContent = "디자인 이름을 적어 주세요."; return; }
+    // 지금 고른 달(관리자 화면의 ‹ ›)에 바로 넣는다 — 이름을 비우면 "○월 디자인"
+    const month = (typeof designMonthSel === "string" && designMonthSel) || "";
+    const nameEl = document.getElementById("design-img-name");
+    const name = nameEl.value.trim() || (month ? `${+month.split("-")[1]}월 디자인` : "새 디자인");
     const missing = Object.keys(SLOTS).filter(k => !picked[k]).map(k => SLOTS[k]);
     if (missing.length){ status.textContent = `그림이 빠졌어요: ${missing.join(", ")}`; return; }
     const btn = form.querySelector("button[type=submit]");
@@ -291,9 +293,11 @@ ${c.darkCover ? `.bk-theme--새이름 .bk__front .bk__quote-text{ text-shadow: 0
       status.textContent = "올리는 중…";
       const payload = await Promise.all(files.map(async ([file, blob]) => ({ file, data: await fileToBase64(blob) })));
       // 한 번에 보낸다 — 나눠 보내면 서버가 방금 만든 디자인을 못 찾을 때가 있다
-      await designPost({ action: "createFull", name, swatch: [hex(c.leather), hex(c.coverAcc)], files: payload });
+      await designPost({ action: "createFull", name, swatch: [hex(c.leather), hex(c.coverAcc)], files: payload, month });
       reset();
-      status.textContent = `"${name}" 디자인을 등록했어요. 목록에서 "이 기기에 입혀 보기"로 확인해 보세요.`;
+      document.getElementById("month-set-new").open = false;
+      status.textContent = "";
+      if (month){ const [y, m] = month.split("-"); document.getElementById("design-admin-status").textContent = `"${name}" 디자인을 ${y}년 ${+m}월에 넣었어요.`; }
     } catch (err){
       status.textContent = err.message;
     }

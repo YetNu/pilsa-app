@@ -74,7 +74,9 @@ function showView(id){
   const turnSnap = (inBook || (wasReadingBefore && id === "view-home")) && !turnPending && !opening ? captureView() : null; // 표지가 넘어가는 중이면 책장은 넘기지 않는다
   const onCover = id === "view-auth"; // 로그인 = 덮인 책 표지
   if (onCover){ if (homeSec) closeHomeBook(); }
+  const boardWasHidden = document.getElementById("view-board").hidden;
   views.forEach(v => document.getElementById(v).hidden = !(v === id || ((inBook || onCover) && v === "view-home")));
+  // 나눔을 열면 바로(책장을 넘길 모습을 뜨기 전에) 맨 아래 최신 글로 — 늦게 내리면 넘기는 종이와 밑의 쪽이 서로 다른 글을 보여 깨져 보였다
   document.getElementById("bk").classList.toggle("bk--auth", onCover);
   const bkEl = document.getElementById("bk");
   // 필사·암기는 펼친 책의 오른쪽 쪽에서 — 암기 첫 화면은 그 쪽 자리 그대로,
@@ -82,6 +84,8 @@ function showView(id){
   const wasReading = bkEl.classList.contains("is-reading");
   if (inBook && !wasReading) enterReader(!!turnSnap); // 책장을 넘기면 폰의 커지는 움직임은 하지 않는다
   else if (!inBook && wasReading) leaveReader();
+  // (책이 읽는 모양이 된 뒤에 — 그 전엔 목록 높이가 0이라 내려가지 않는다)
+  if (id === "view-board" && boardWasHidden){ boardStick = true; const l = document.getElementById("board-list"); l.scrollTop = l.scrollHeight; }
   // 덮인 책을 지금 펼쳤으면 — 표지가 다 넘어가 두 쪽이 자리 잡은 뒤에 그 위에 내용을 놓는다
   if (opening && inBook){
     bkEl.classList.add("is-reader-wait");
@@ -107,6 +111,19 @@ function showView(id){
         requestAnimationFrame(sync);
       };
       requestAnimationFrame(sync);
+      // 펼치는 동안 내용이 바뀌면(본문을 다 받아 왔을 때 등) 떠 둔 그림도 새로 뜬다 — 예전엔 "불러오는 중…"이 그대로 남았다
+      let again = 0;
+      const mo = new MutationObserver(() => {
+        if (placed){ mo.disconnect(); return; }
+        cancelAnimationFrame(again);
+        again = requestAnimationFrame(() => {
+          if (placed) return;
+          ghosts.forEach(g => g.remove());
+          ghosts = readerGhosts(readerWide()); attachGhosts(ghosts);
+        });
+      });
+      mo.observe(rp, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"] }); // (class는 뽑기 기계처럼 계속 바뀌는 것이 있어 뺀다)
+      setTimeout(() => mo.disconnect(), 2500);
     });
     const place = () => { if (placed) return; placed = true; updateReader(); bkEl.classList.remove("is-reader-wait"); ghosts.forEach(g => g.remove()); ghosts = []; };
     // 다 펼쳐진 순간 자리를 다시 잡는다 — 화면이 느려 1.6초 안전장치가 먼저 놓았더라도 마지막 크기에 맞춘다
@@ -1214,7 +1231,7 @@ function showMemoSection(name){
   // 암기 첫 화면(오른쪽 쪽)에서 장·테스트로 갈 때 — 그 쪽을 넘기고 나서 커진다
   // 암기 안에서 화면이 바뀔 때도 책장을 넘긴다 — 첫 화면으로 돌아가면 뒤로, 그 밖은 앞으로
   const cur = ["home", "chapter", "verse", "range", "review"].find(s => !elOf(`memo-${s}`).hidden);
-  const memoSnap = elOf("bk").classList.contains("is-reading") && cur && cur !== name && !turnPending && !viewSwitching ? captureView() : null;
+  const memoSnap = elOf("bk").classList.contains("is-reading") && !elOf("bk").classList.contains("is-reader-wait") && cur && cur !== name && !turnPending && !viewSwitching ? captureView() : null;
   ["home", "chapter", "verse", "range", "review"].forEach(s => document.getElementById(`memo-${s}`).hidden = s !== name);
   updateReader(); // 암기 첫 화면은 오른쪽 쪽에만, 그 밖은 두 쪽을 합쳐
   if (memoSnap) scheduleTurn(memoSnap, name === "home");
@@ -2778,6 +2795,7 @@ function renderCoverMissions(){
     const done = week.filter(a => bibleDone.has(chapterKey(a.book, a.chapter))).length;
     ps.textContent = !week.length ? "이번 주 배정 없음" : `${done} / ${week.length}장`; // 이번 주 한 장 / 이번 주 배정
     document.getElementById("btn-cover-pilsa").disabled = !week.length; // 배정이 없으면 눌러도 열리지 않는다
+    const nx = nextWeekPilsa(); if (nx) fetchChapter(nx.book, nx.chapter).catch(() => {}); // 누르면 바로 보이게 미리 받아 둔다
   } else ps.textContent = "";
   const me = getCurrentUser();
   if (memoData && memoData.checks && me){
@@ -2787,15 +2805,30 @@ function renderCoverMissions(){
     document.getElementById("btn-cover-memo").disabled = !week.length;
   } else ms.textContent = "";
 }
-document.getElementById("btn-cover-pilsa").addEventListener("click", () => {
+// 받아 오기를 잠깐(최대 ms) 기다린다 — 실패해도 그대로 연다 (열린 화면이 다시 받아 오며 오류를 보여 준다)
+function waitBriefly(p, ms){ return Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, ms))]); }
+let coverGoing = false;
+document.getElementById("btn-cover-pilsa").addEventListener("click", async () => {
+  if (coverGoing) return;
   const next = nextWeekPilsa();
+  // 본문을 먼저 받아 둔다 — 표지가 넘어가는 동안 펼칠 쪽에 본문이 바로 보이게
+  if (next && !chapterCache.has(chapterKey(next.book, next.chapter))){
+    coverGoing = true;
+    try { await waitBriefly(fetchChapter(next.book, next.chapter), 2000); } finally { coverGoing = false; }
+  }
   if (!next){ openHomeSection(homeBookBySec.nt ? "nt" : "ot"); return; } // 남은 배정이 없으면 책만 펼친다
   openHomeSection(secOf(next.book), next.book);
   bibleOrigin = "home"; bibleBook = next.book;
   showView("view-bible"); openPilsaPanel(next.book, next.chapter);
 });
 // 암기 미션 — 이번 주 배정 중 아직 안 외운 첫 절의 장(다 외웠으면 이번 주 첫 장)을 열어 절 고르는 화면으로
-document.getElementById("btn-cover-memo").addEventListener("click", () => {
+document.getElementById("btn-cover-memo").addEventListener("click", async () => {
+  if (coverGoing) return;
+  // 암기 기록을 먼저 받아 둔다 (아직 없을 때만)
+  if (!memoData){
+    coverGoing = true;
+    try { await waitBriefly(api("/memorize").then(d => { if (!memoData) memoData = d; }), 2000); } finally { coverGoing = false; }
+  }
   const me = getCurrentUser();
   const week = memoData ? getMemoWeek(0).slots.flat() : [];
   const mine = me && memoData && memoData.checks ? memoChecksOf(me.name) : new Set();
@@ -2817,6 +2850,7 @@ function pickSecBook(sec, book){
   return (todo || books[0]).book;
 }
 function openHomeSection(sec, book){
+  if (sec === "board" && homeSec !== "board") boardStick = true; // 나눔을 새로 열면 최신 글부터
   homeSec = sec;
   if (sec === "ot" || sec === "nt") homeBook = pickSecBook(sec, book);
   homeStep = book || ["memo", "board", "settings"].includes(sec) ? "ch" : "toc";
@@ -2942,16 +2976,19 @@ function renderMemoPuzzle(el){
   const art = coverArt || cssUrl(cs.getPropertyValue("--bk-page-art"));
   const fit = coverArt || /cover/.test(cs.getPropertyValue("--bk-page-art-size")) ? "slice" : "meet";
   const id = `pz-${el.id}`;
+  const complete = solved.length === N;
   el.insertAdjacentHTML("afterbegin", `
-    <svg class="memo-puzzle" viewBox="0 0 ${PW0} ${PH0}" aria-hidden="true">
+    <svg class="memo-puzzle${complete ? " is-complete" : ""}" viewBox="0 0 ${PW0} ${PH0}" aria-hidden="true">
       <defs>
         <clipPath id="${id}-c"><path transform="${T}" d="${solved.join("")}"/></clipPath>
         <clipPath id="${id}-o"><path clip-rule="evenodd" d="M0 0H${PW0}V${PH0}H0Z M${X0} ${Y0}v${H}h${W}v${-H}Z"/></clipPath>
         <filter id="${id}-f" x="-5%" y="-5%" width="110%" height="110%">
           <feGaussianBlur in="SourceAlpha" stdDeviation="${(cell * .035).toFixed(1)}" result="b"/>
-          <feSpecularLighting in="b" surfaceScale="4" specularConstant=".55" specularExponent="16" lighting-color="#fff" result="s"><feDistantLight azimuth="225" elevation="40"/></feSpecularLighting>
+          <feSpecularLighting in="b" surfaceScale="4" specularConstant=".7" specularExponent="48" lighting-color="#fff" result="s"><feDistantLight azimuth="225" elevation="40"/></feSpecularLighting>
           <feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/>
-          <feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k2="1" k3=".55" result="lit"/>
+          <feColorMatrix in="SourceGraphic" type="saturate" values="1.12" result="vivid"/>
+          <feComponentTransfer in="vivid" result="crisp"><feFuncR type="linear" slope="1.06" intercept="-.03"/><feFuncG type="linear" slope="1.06" intercept="-.03"/><feFuncB type="linear" slope="1.06" intercept="-.03"/></feComponentTransfer>
+          <feComposite in="crisp" in2="s2" operator="arithmetic" k2="1" k3=".5" result="lit"/>
           <feDropShadow in="lit" dx="0" dy="${(cell * .025).toFixed(1)}" stdDeviation="${(cell * .03).toFixed(1)}" flood-color="#4a2e12" flood-opacity=".38"/>
         </filter>
       </defs>
@@ -2965,7 +3002,156 @@ function renderMemoPuzzle(el){
       <path class="memo-puzzle__edge" d="${solved.join("")}" transform="translate(${(X0 + .8).toFixed(1)} ${(Y0 + .8).toFixed(1)})"/>` : ""}
       <path class="memo-puzzle__line" transform="${T}" d="${open.join("")}"/>
     </svg>`);
+  // 이번 달 퍼즐을 다 맞췄으면 — 그림과 어록이 "빠밤!" 하고 뜬다 (달마다 한 번. 그 뒤엔 퍼즐을 누르면 다시 볼 수 있다)
+  if (complete && el.offsetParent){
+    const k = `pilsa_puzzle_win_${me.name}_${puzzleMonthKey()}`;
+    let seen = true; try { seen = !!localStorage.getItem(k); } catch {}
+    if (!seen){ try { localStorage.setItem(k, "1"); } catch {} setTimeout(() => showPuzzleWin(), 450); }
+  }
 }
+
+/* ---------- 암기 퍼즐 어록 · 완성 축하 ---------- */
+function puzzleMonthKey(d = new Date()){ return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
+// 관리자가 이번 달에 정한 퍼즐 어록 { text, source } (없으면 null)
+function puzzleQuote(){
+  const l = window.bookThemeList ? window.bookThemeList() : null;
+  const q = l && l.quotes ? l.quotes[puzzleMonthKey()] : null;
+  return q && q.text ? q : null;
+}
+let pzMeasure = null;
+// 폭 maxW 안에서 줄을 나눈다 — 띄어쓰기 단위로, 한 낱말이 너무 길면 글자 단위로
+function wrapText(text, font, maxW){
+  pzMeasure = pzMeasure || document.createElement("canvas").getContext("2d");
+  pzMeasure.font = font;
+  const out = [];
+  String(text).split(/\n/).forEach(para => {
+    let line = "";
+    para.split(/\s+/).filter(Boolean).forEach(word => {
+      const tryLine = line ? line + " " + word : word;
+      if (pzMeasure.measureText(tryLine).width <= maxW){ line = tryLine; return; }
+      if (line) out.push(line);
+      line = "";
+      for (const ch of word){
+        if (pzMeasure.measureText(line + ch).width > maxW && line){ out.push(line); line = ""; }
+        line += ch;
+      }
+    });
+    if (line) out.push(line);
+  });
+  return out;
+}
+// 캔버스에 쓸 수 있는 색으로 — 디자인 값(color-mix 등)을 한 번 거쳐 바꾼다
+function canvasColor(css, fallback){
+  const x = (canvasColor.c = canvasColor.c || document.createElement("canvas").getContext("2d"));
+  x.fillStyle = fallback; x.fillStyle = css || fallback;
+  return x.fillStyle;
+}
+// "rgba(..) 0px 1px 2px, …" — 첫 그림자만 { color, x, y, blur }
+function parseShadow(v){
+  const m = /^(rgba?\([^)]*\)|#[0-9a-f]+|[a-z]+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/i.exec((v || "").trim());
+  return m ? { color: m[1], x: +m[2], y: +m[3], blur: +m[4] } : null;
+}
+// 완성 그림 가운데에 — 맑은 흰 종이 카드(금빛 가는 테두리) 위에 어록 · ── ✝ ── · 출처
+function drawCoverQuote(x, q, Wd, Hd){
+  const serif = getComputedStyle(document.documentElement).getPropertyValue("--serif").trim() || "serif";
+  const gold = canvasColor(getComputedStyle(document.getElementById("bk")).getPropertyValue("--bk-gold").trim(), "#c9a25e");
+  const fs = Wd * .042, lh = fs * 1.8, maxW = Wd * .6;
+  const lines = wrapText(q.text, `500 ${fs}px ${serif}`, maxW);
+  const sfs = fs * .78, ruleH = q.source ? fs * 1.6 : 0, srcH = q.source ? sfs * 1.5 : 0;
+  const textW = Math.max(...lines.map(t => pzMeasure.measureText(t).width), q.source ? fs * 8 : 0);
+  const padX = fs * 1.6, padY = fs * 1.3;
+  const w = Math.min(Wd * .82, textW + padX * 2), h = lines.length * lh + ruleH + srcH + padY * 2;
+  const cx = Wd / 2, top = (Hd - h) / 2, left = cx - w / 2, r = fs * .7;
+  const rr = (a, b, ww, hh, rad) => { x.beginPath(); if (x.roundRect) x.roundRect(a, b, ww, hh, rad); else x.rect(a, b, ww, hh); };
+  // 바탕 — 테두리 없이, 가장자리가 스르르 사라지는 연한 흰 빛 (그림자만 그려 번지게: 모든 브라우저에서 같게)
+  x.save();
+  const off = Wd * 4, blur = fs * 2.2;
+  x.shadowColor = "rgba(255,252,246,.62)"; x.shadowBlur = blur; x.shadowOffsetX = off;
+  x.fillStyle = "#000"; rr(left - off + blur * .35, top + blur * .35, w - blur * .7, h - blur * .7, r * 2); x.fill();
+  x.restore();
+  // 어록
+  x.save();
+  x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "#3a2814"; x.font = `500 ${fs}px ${serif}`;
+  x.shadowColor = "rgba(255,250,238,.95)"; x.shadowBlur = fs * .45; // 바탕이 연해도 글자가 또렷하게 — 글자 둘레에 흰 빛
+  lines.forEach((t, i) => x.fillText(t, cx, top + padY + lh * (i + .5)));
+  if (q.source){
+    // ── ✝ ──
+    const ry = top + padY + lines.length * lh + ruleH * .5, rw = Math.min(fs * 9, w * .6), gap = fs * .6;
+    x.strokeStyle = gold; x.lineWidth = 1.5;
+    x.beginPath(); x.moveTo(cx - rw / 2, ry); x.lineTo(cx - gap, ry); x.moveTo(cx + gap, ry); x.lineTo(cx + rw / 2, ry); x.stroke();
+    x.fillStyle = gold; x.font = `${fs * .85}px ${serif}`; x.fillText("✝", cx, ry);
+    // 출처
+    x.fillStyle = "#5e4326"; x.font = `500 ${sfs}px ${serif}`;
+    x.fillText(q.source, cx, ry + ruleH * .5 + srcH * .5);
+  }
+  x.restore();
+}
+// 완성 그림 — 이번 달 그림(표지 그림, 흰색 책은 쪽 그림) 위에 금빛 테두리와 어록을 그린 한 장
+function puzzleWinImage(){
+  const cs = getComputedStyle(document.getElementById("bk"));
+  const art = cssUrl(cs.getPropertyValue("--bk-cover-art")) || cssUrl(cs.getPropertyValue("--bk-page-art"));
+  const paper = cs.getPropertyValue("--bk-paper").trim() || "#fbf6ec";
+  const gold = cs.getPropertyValue("--bk-gold-rgb").trim() || "201,162,94";
+  const Wd = 900, Hd = Math.round(900 / .68);
+  return new Promise(resolve => {
+    const rrect = (x, a, b, w, h, r) => { x.beginPath(); if (x.roundRect) x.roundRect(a, b, w, h, r); else x.rect(a, b, w, h); };
+    const draw = img => {
+      const c = document.createElement("canvas"); c.width = Wd; c.height = Hd;
+      const x = c.getContext("2d");
+      x.fillStyle = paper; x.fillRect(0, 0, Wd, Hd);
+      if (img){ // 꽉 채우고 아래를 맞춘다 (퍼즐과 같게)
+        const s = Math.max(Wd / img.naturalWidth, Hd / img.naturalHeight), iw = img.naturalWidth * s, ih = img.naturalHeight * s;
+        x.drawImage(img, (Wd - iw) / 2, Hd - ih, iw, ih);
+      }
+      const q = puzzleQuote();
+      if (q) drawCoverQuote(x, q, Wd, Hd);
+      try { resolve(c.toDataURL("image/jpeg", .9)); } catch { resolve(""); }
+    };
+    if (!art) return draw(null);
+    const img = new Image(); img.crossOrigin = "anonymous";
+    img.onload = () => draw(img); img.onerror = () => draw(null);
+    img.src = art;
+  });
+}
+async function showPuzzleWin(){
+  let box = document.getElementById("pz-win");
+  if (!box){
+    document.body.insertAdjacentHTML("beforeend", `
+      <div class="pz-win" id="pz-win" hidden role="dialog" aria-label="퍼즐 완성">
+        <div class="pz-win__flash"></div>
+        <div class="pz-win__burst" aria-hidden="true"></div>
+        <div class="pz-win__card">
+          <p class="pz-win__title">빠밤! 이번 달 퍼즐 완성 🎉</p>
+          <img class="pz-win__img" alt="완성한 퍼즐 그림">
+          <div class="pz-win__btns">
+            <a class="btn btn--ghost pz-win__save">사진 저장</a>
+            <button type="button" class="btn pz-win__close">닫기</button>
+          </div>
+        </div>
+      </div>`);
+    box = document.getElementById("pz-win");
+    box.addEventListener("click", e => { if (e.target === box || e.target.closest(".pz-win__close")) box.hidden = true; });
+  }
+  const url = await puzzleWinImage();
+  box.querySelector(".pz-win__img").src = url;
+  const save = box.querySelector(".pz-win__save");
+  save.hidden = !url; save.href = url; save.download = `암기퍼즐-${puzzleMonthKey()}.jpg`;
+  // 꽃가루 — 가운데에서 사방으로 터진다
+  const colors = ["#f5c542", "#e8566c", "#5fb37a", "#5b8def", "#f08a3e", "#b77be0"];
+  box.querySelector(".pz-win__burst").innerHTML = Array.from({ length: 46 }, (_, i) => {
+    const a = Math.random() * Math.PI * 2, d = 160 + Math.random() * 260;
+    return `<i style="--dx:${(Math.cos(a) * d).toFixed(0)}px;--dy:${(Math.sin(a) * d - 80).toFixed(0)}px;--r:${(Math.random() * 720 - 360).toFixed(0)}deg;--c:${colors[i % colors.length]};--t:${(.9 + Math.random() * .7).toFixed(2)}s"></i>`;
+  }).join("");
+  box.hidden = false;
+  box.classList.remove("is-pop"); void box.offsetWidth; box.classList.add("is-pop"); // 다시 열어도 처음부터 움직이게
+}
+// 다 맞춘 퍼즐을 누르면 완성 그림을 다시 본다
+document.addEventListener("click", e => {
+  const pg = e.target.closest('#bk-toc[data-sec="memo"], #bk-toc-phone[data-sec="memo"], #memo-puzzle-view');
+  if (!pg || !pg.querySelector(".memo-puzzle.is-complete")) return;
+  if (e.target.closest("button, a, input, textarea, select")) return;
+  showPuzzleWin();
+});
 // 좁은 화면 — "퍼즐" 단추를 누르면 이번 달 퍼즐을 창으로 크게 (책의 그림·색 값을 옮겨 와서 같은 모습으로)
 function openMemoPuzzleView(){
   let box = document.getElementById("memo-puzzle-modal");
@@ -3034,6 +3220,7 @@ function renderBookPages(){
   if (isSet){ renderSettingsPages(); return; }
   if (isBoard){
     const n = ((homeData && homeData.posts) || []).length;
+    { const l = document.getElementById("board-list"); if (boardStick && l.clientHeight) l.scrollTop = l.scrollHeight; } // (폰) 쪽을 넘길 모습을 뜨기 전에 맨 아래로
     document.getElementById("bk").classList.add("is-step-ch");
     document.getElementById("btn-bk-toc").hidden = true;
     document.getElementById("bk-title").textContent = "나눔";
@@ -3100,16 +3287,26 @@ document.getElementById("bk-tabs").addEventListener("click", async e => {
   if (document.getElementById("bk").classList.contains("is-reading")){
     if (!(await confirmLeaveMemoTest())) return;
     if (!go) bookOpenedFor = false; // 다른 책갈피로 옮기면 책은 펼친 채로
-    turnDirOverride = tabRev; queueMicrotask(() => { turnDirOverride = null; });
-    if (go){ showView("view-gacha"); return; }
-    const sec = t.dataset.bkSec;
-    if (sec === "memo"){ openHomeSection("memo"); showView("view-memo"); return; } // 암기는 바로 암기 첫 화면
-    if (sec === "board" && !isPhoneBook()){ openHomeSection("board"); showView("view-board"); return; } // 나눔은 두 쪽을 합친 한 장
-    homeSec = sec;
-    // 폰(한 쪽만 보임)은 펼친 책에서 책갈피를 누를 때처럼 늘 목차(왼쪽 쪽)부터 — 암기에서 신약으로 가면 장 쪽이 먼저 떴다
-    homeStep = (sec === "ot" || sec === "nt") && (isPhoneBook() || !homeBookBySec[sec]) ? "toc" : "ch";
-    if (sec === "ot" || sec === "nt") homeBook = pickSecBook(sec); // 오른쪽 쪽에는 그 책갈피의 책 (신약 → 구약이면 창세기 등)
-    showView("view-home");
+    // 지금 두 쪽 모습(암기 퍼즐·나눔 대화 등)을 먼저 본뜬다 — 책갈피를 열며 쪽 내용을 바꾸기 전에.
+    // (예전엔 바꾼 뒤에 떠서, 넘기는 종이에 퍼즐·대화가 사라진 빈 쪽이 보였다)
+    const snap = canTurn() && !turnPending ? captureView() : null;
+    turnPending = true; // 아래 showView가 다시 뜨지 않게
+    try {
+      if (go) showView("view-gacha");
+      else {
+        const sec = t.dataset.bkSec;
+        if (sec === "memo"){ openHomeSection("memo"); showView("view-memo"); } // 암기는 바로 암기 첫 화면
+        else if (sec === "board" && !isPhoneBook()){ homeSec = "board"; homeStep = "ch"; showView("view-board"); openHomeSection("board"); } // 나눔은 두 쪽을 합친 한 장
+        else {
+          homeSec = sec;
+          // 폰(한 쪽만 보임)은 펼친 책에서 책갈피를 누를 때처럼 늘 목차(왼쪽 쪽)부터 — 암기에서 신약으로 가면 장 쪽이 먼저 떴다
+          homeStep = (sec === "ot" || sec === "nt") && (isPhoneBook() || !homeBookBySec[sec]) ? "toc" : "ch";
+          if (sec === "ot" || sec === "nt") homeBook = pickSecBook(sec); // 오른쪽 쪽에는 그 책갈피의 책 (신약 → 구약이면 창세기 등)
+          showView("view-home");
+        }
+      }
+    } finally { turnPending = false; }
+    if (snap) scheduleTurn(snap, !!tabRev);
     return;
   }
   turnDirOverride = tabRev; queueMicrotask(() => { turnDirOverride = null; });
@@ -3315,17 +3512,37 @@ function chatBodyHTML(text, cls){
 }
 function reactLabelHTML(e){ return e.startsWith("s:") ? stickerImgHTML(e.slice(2), "board-react__img") : `<span class="board-react__emoji">${e}</span>`; }
 
+// 댓글은 아래 기본 입력 칸에서 쓴다 — "댓글"을 누르면 그 글에 다는 댓글 모드 (입력 칸 위에 "○○님 글에 댓글" 줄)
+let boardReplyTo = null;
+function setBoardReply(id){
+  const p = id && homeData && homeData.posts.find(x => x.id === id);
+  boardReplyTo = p ? id : null;
+  const bar = document.getElementById("board-reply"), ta = document.getElementById("board-compose-text");
+  bar.hidden = !p;
+  if (p){
+    const { rest, id: st, photos } = parseSticker(p.text);
+    const peek = rest.trim().replace(/\s+/g, " ") || (photos.length ? "사진" : st ? "이모티콘" : "");
+    bar.querySelector(".chat-reply__who").textContent = p.mine ? "내 글" : `${p.author}님 글`;
+    bar.querySelector(".chat-reply__peek").textContent = peek;
+  }
+  ta.placeholder = p ? "댓글 달기" : "함께 나누고 싶은 이야기";
+  document.getElementById("btn-board-post").textContent = p ? "등록" : "전송";
+  document.querySelectorAll("#board-list .chat-msg").forEach(m => {
+    const on = !!p && m.dataset.post === id;
+    m.classList.toggle("is-replying", on);
+    const t = m.querySelector("[data-toggle-comments]"); if (t){ t.classList.toggle("is-open", on); t.setAttribute("aria-pressed", String(on)); }
+  });
+}
 function renderBoard(){
   const list = document.getElementById("board-list");
+  if (boardReplyTo && !((homeData && homeData.posts) || []).some(p => p.id === boardReplyTo)) setBoardReply(null); // 그 글이 지워졌으면 댓글 모드도 끝
   const posts = ((homeData && homeData.posts) || []).slice().reverse(); // 서버는 새 글이 먼저 — 채팅방은 옛 글부터
   if (!posts.length){ list.innerHTML = `<p class="board-empty">아직 올라온 글이 없어요. 첫 이야기를 남겨 주세요!</p>`; return; }
-  // 맨 아래(최신)를 보고 있었거나 처음 그리면, 다시 그린 뒤에도 맨 아래로
-  const atBottom = !list.querySelector(".chat-msg") || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
   let lastDay = "";
   list.innerHTML = posts.map(p => {
     const day = chatDay(p.at), sep = day && day !== lastDay ? `<div class="chat-day"><span>${day}</span></div>` : "";
     lastDay = day || lastDay;
-    const open = homeOpenComments.has(p.id);
+    const open = boardReplyTo === p.id; // 댓글 목록은 늘 펼쳐 둔다 — "댓글" 단추는 이 글에 댓글 쓰기(켜짐 = 지금 댓글 다는 중)
     const shown = ((homeData && homeData.emojis) || []).filter(e => p.reactions[e] > 0); // 반응은 기본 다섯 개만
     const reacts = shown.map(e => `<button type="button" class="board-react has-count${p.myReactions.includes(e) ? " is-on" : ""}" data-react="${escapeHtml(e)}" aria-pressed="${p.myReactions.includes(e)}">${reactLabelHTML(e)}<span class="board-react__n">${p.reactions[e]}</span></button>`).join("");
     const comments = p.comments.map(c => `
@@ -3335,7 +3552,7 @@ function renderBoard(){
         <span class="chat-cmt__meta">${chatTime(c.at)}${c.canDelete ? ` <button type="button" class="board-del" data-del-comment="${escapeHtml(c.id)}">삭제</button>` : ""}</span>
       </li>`).join("");
     return `${sep}
-      <article class="chat-msg${p.mine ? " is-mine" : ""}" data-post="${escapeHtml(p.id)}">
+      <article class="chat-msg${p.mine ? " is-mine" : ""}${boardReplyTo === p.id ? " is-replying" : ""}" data-post="${escapeHtml(p.id)}">
         ${p.mine ? "" : avatarHTML(p.author, p.anonymous)}
         <div class="chat-msg__main">
           ${p.mine ? (p.anonymous ? `<div class="chat-msg__name"><span class="board-badge board-badge--me">익명으로 올림</span></div>` : "") : `<div class="chat-msg__name">${escapeHtml(p.author)}</div>`}
@@ -3346,25 +3563,60 @@ function renderBoard(){
           <div class="chat-msg__tools">
             ${reacts}
             <button type="button" class="chat-tool" data-react-pick aria-label="반응 달기" title="반응 달기">☺︎＋</button>
-            <button type="button" class="chat-tool${open ? " is-open" : ""}" data-toggle-comments aria-expanded="${open}">댓글${p.comments.length ? ` <b>${p.comments.length}</b>` : ""}</button>
+            <button type="button" class="chat-tool${open ? " is-open" : ""}" data-toggle-comments aria-pressed="${open}">댓글${p.comments.length ? ` <b>${p.comments.length}</b>` : ""}</button>
           </div>
-          <div class="chat-cmts" ${open ? "" : "hidden"}>
+          <div class="chat-cmts" ${p.comments.length ? "" : "hidden"}>
             <ul class="chat-cmt-list">${comments}</ul>
-            <form class="chat-cmt-form" data-comment-form autocomplete="off">
-              <div class="chat-pending" hidden></div>
-              <div class="chat-cmt-form__row">
-                <textarea rows="1" maxlength="2000" placeholder="댓글 달기"></textarea>
-                <label class="board-comment-anon"><input type="checkbox"> 익명</label>
-                <button type="button" class="chat-emo chat-photo-btn" data-photo-pick aria-label="사진" title="사진"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="3.2" y="5" width="17.6" height="14" rx="2.6"/><circle cx="8.6" cy="10" r="1.6"/><path d="M4 17.2l4.6-4.4 3.4 3 3-2.6 5 4.6"/></svg></button><input type="file" class="chat-photo-input" accept="image/*" multiple hidden>
-                <button type="button" class="chat-emo" data-emo-pick aria-label="이모티콘"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9.2"/><circle cx="9" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="10" r=".9" fill="currentColor" stroke="none"/><path d="M8.2 14.2c1 1.4 2.3 2.1 3.8 2.1s2.8-.7 3.8-2.1"/></svg></button>
-                <button type="submit" class="chat-send">등록</button>
-              </div>
-            </form>
           </div>
         </div>
       </article>`;
   }).join("");
-  if (atBottom) list.scrollTop = list.scrollHeight;
+  if (boardStick) boardToBottom(); // 최신 글(맨 아래)을 보고 있으면 다시 그린 뒤에도 맨 아래로
+}
+// 나눔은 늘 최신 글(맨 아래)을 보여 준다 — 열 때마다 맨 아래로, 사진이 늦게 떠서 길어져도 따라 내려간다.
+// 위로 올려 옛 글을 보는 동안만 그 자리에 둔다 (다시 맨 아래로 내리면 또 따라간다)
+var boardStick = true; // (var — 이 줄보다 먼저 도는 showView에서도 쓴다)
+function boardToBottom(){
+  const list = document.getElementById("board-list");
+  list.scrollTop = list.scrollHeight;
+  requestAnimationFrame(() => { if (boardStick) list.scrollTop = list.scrollHeight; });
+}
+{
+  const list = document.getElementById("board-list");
+  // 사람이 직접 올렸을 때만 맨 아래 따라가기를 멈춘다 — 화면이 바뀌며 저절로 생기는 스크롤(크기 변화 등)로는 멈추지 않게
+  let userAt = 0;
+  const mark = () => { userAt = performance.now(); };
+  ["wheel", "touchmove", "pointerdown", "keydown"].forEach(t => list.addEventListener(t, mark, { passive: true }));
+  list.addEventListener("scroll", () => {
+    if (!list.clientHeight) return;
+    const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+    if (atBottom) boardStick = true;
+    else if (performance.now() - userAt < 1000) boardStick = false;
+  }, { passive: true });
+  list.addEventListener("load", () => { if (boardStick) list.scrollTop = list.scrollHeight; }, true); // 사진·이모티콘이 떠서 길어지면
+  // 나눔이 화면에 나타날 때(크기가 0 → 생김) — 늘 맨 아래 최신 글부터
+  let shownH = 0;
+  new ResizeObserver(() => {
+    const h = list.clientHeight;
+    if (h && !shownH){ boardStick = true; boardToBottom(); refreshBoardQuiet(); }
+    else if (h && boardStick) list.scrollTop = list.scrollHeight; // 입력 칸이 커져 목록이 줄어도 최신 글이 가려지지 않게
+    shownH = h;
+  }).observe(list);
+  // 나눔을 보고 있는 동안 20초마다 새 글을 받아 온다
+  setInterval(() => { if (list.clientHeight && document.visibilityState === "visible") refreshBoardQuiet(); }, 20000);
+}
+// 조용히 새로 받아 오기 — 바뀐 게 있을 때만 다시 그리고, 반응 고르는 중이면 다음 번에
+let boardQuietBusy = false;
+async function refreshBoardQuiet(){
+  if (boardQuietBusy || !getCurrentUser()) return;
+  boardQuietBusy = true;
+  try {
+    const before = JSON.stringify(homeData && homeData.posts);
+    const d = await api("/home");
+    if (!d || !Array.isArray(d.posts) || document.querySelector("#board-list .chat-react-row")) return;
+    homeData = d;
+    if (JSON.stringify(d.posts) !== before) drawHome();
+  } catch {} finally { boardQuietBusy = false; }
 }
 
 /* 이모티콘 고르는 판 — 입력 칸 위에 뜬다. 쓰임: 글에 붙이기 / 댓글에 붙이기 / 반응 달기 */
@@ -3471,14 +3723,99 @@ boardPicker.addEventListener("click", e => {
   const ta = form.querySelector("textarea"); if (ta && !matchMedia("(pointer: coarse)").matches) ta.focus();
 });
 document.getElementById("btn-board-emo").addEventListener("click", () => openBoardPicker({ kind: "compose" }));
-document.getElementById("board-compose").addEventListener("click", e => { if (onPhotoUi(e)) return; if (e.target.closest("[data-pending-x]")) setPending(e.currentTarget, null); });
+document.getElementById("board-compose").addEventListener("click", e => {
+  if (e.target.closest("[data-reply-x]")){ setBoardReply(null); return; } // 댓글 모드 그만 — 다시 글쓰기
+  if (onPhotoUi(e)) return; if (e.target.closest("[data-pending-x]")) setPending(e.currentTarget, null);
+});
+
+// 반응한 사람 — 반응 단추 아래에 작은 창: 위에 "전체 · ❤️ 2 · 🙏 1" 고르기, 아래에 이름 목록
+function openReactWho(p, chip){
+  closeReactWho();
+  const who = p.reactors || {}, emojis = ((homeData && homeData.emojis) || []).filter(e => (who[e] || []).length);
+  if (!emojis.length) return;
+  const me = (getCurrentUser() || {}).name;
+  const all = emojis.flatMap(e => who[e].map(n => ({ e, n })));
+  const box = document.createElement("div");
+  box.className = "react-who"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "반응한 사람");
+  const draw = sel => {
+    const rows = sel ? all.filter(r => r.e === sel) : all;
+    box.innerHTML = `
+      <div class="react-who__tabs">
+        <button type="button" class="${sel ? "" : "is-on"}" data-who-tab="">전체 <b>${all.length}</b></button>
+        ${emojis.map(e => `<button type="button" class="${sel === e ? "is-on" : ""}" data-who-tab="${escapeHtml(e)}">${e} <b>${who[e].length}</b></button>`).join("")}
+      </div>
+      <ul class="react-who__list">${rows.map(r => `
+        <li>${avatarHTML(r.n, false)}<span class="react-who__name">${escapeHtml(r.n)}${r.n === me ? ` <small>나</small>` : ""}</span><span class="react-who__e">${r.e}</span></li>`).join("")}
+      </ul>`;
+  };
+  draw(chip.dataset.react);
+  box.addEventListener("click", e => { const t = e.target.closest("[data-who-tab]"); if (t) draw(t.dataset.whoTab); });
+  document.body.appendChild(box);
+  // 단추 바로 아래 (화면 밖으로 나가면 위로)
+  const r = chip.getBoundingClientRect(), bw = box.offsetWidth, bh = box.offsetHeight;
+  const left = Math.max(8, Math.min(r.left, innerWidth - bw - 8));
+  const top = r.bottom + 6 + bh > innerHeight - 8 ? r.top - 6 - bh : r.bottom + 6;
+  Object.assign(box.style, { left: left + "px", top: Math.max(8, top) + "px" });
+}
+// 꾹 누르기(0.45초) — 반응한 사람 창을 연다
+let reactHeld = false;
+{
+  const list = document.getElementById("board-list");
+  let timer = 0, start = null;
+  const cancel = () => { clearTimeout(timer); timer = 0; start = null; };
+  list.addEventListener("pointerdown", e => {
+    const chip = e.target.closest("[data-react]"); if (!chip || e.button > 0) return;
+    reactHeld = false; start = { x: e.clientX, y: e.clientY };
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = 0;
+      const post = chip.closest("[data-post]"), p = post && homeData && homeData.posts.find(x => x.id === post.dataset.post);
+      if (!p) return;
+      reactHeld = true;
+      if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+      openReactWho(p, chip);
+    }, 450);
+  });
+  list.addEventListener("pointermove", e => { if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) cancel(); }); // 끌어 움직이면(스크롤) 꾹 누르기 아님
+  ["pointerup", "pointercancel", "pointerleave"].forEach(t => list.addEventListener(t, () => { clearTimeout(timer); timer = 0; start = null; }));
+  list.addEventListener("contextmenu", e => { if (e.target.closest("[data-react]")) e.preventDefault(); }); // 폰에서 꾹 누를 때 뜨는 메뉴 막기
+}
+function closeReactWho(){ document.querySelectorAll(".react-who").forEach(b => b.remove()); }
+document.addEventListener("pointerdown", e => { if (!e.target.closest(".react-who, [data-react]")) closeReactWho(); }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeReactWho(); });
+document.getElementById("board-list").addEventListener("scroll", closeReactWho, { passive: true });
+
+function openReactRow(btn){
+  closeReactRow();
+  const emojis = (homeData && homeData.emojis) || [];
+  const row = document.createElement("span");
+  row.className = "chat-react-row";
+  row.innerHTML = emojis.map(e => `<button type="button" class="chat-react-row__btn" data-react-quick="${escapeHtml(e)}" aria-label="${escapeHtml(e)} 반응">${e}</button>`).join("");
+  btn.hidden = true;
+  btn.after(row);
+}
+function closeReactRow(){
+  document.querySelectorAll("#board-list .chat-react-row").forEach(r => { const b = r.previousElementSibling; if (b && b.matches("[data-react-pick]")) b.hidden = false; r.remove(); });
+}
+// 반응 줄 밖을 누르거나 입력 칸에 글을 치면 다시 "반응 달기" 단추만
+document.addEventListener("pointerdown", e => {
+  if (!document.querySelector("#board-list .chat-react-row")) return;
+  if (e.target.closest(".chat-react-row, [data-react-pick]")) return;
+  closeReactRow();
+}, true);
+document.addEventListener("focusin", e => { if (e.target.matches("#board-compose textarea")) closeReactRow(); });
+document.addEventListener("input", e => { if (e.target.matches("#board-compose textarea")) closeReactRow(); });
 
 async function toggleReact(p, emoji){
   const on = !p.myReactions.includes(emoji);
   // 누르자마자 화면부터 바꾸고(서버를 기다리지 않게), 실패하면 되돌린다
+  const me = (getCurrentUser() || {}).name;
   const apply = turnOn => {
     p.reactions[emoji] = Math.max(0, (p.reactions[emoji] || 0) + (turnOn ? 1 : -1));
     p.myReactions = turnOn ? [...p.myReactions, emoji] : p.myReactions.filter(x => x !== emoji);
+    p.reactors = p.reactors || {};
+    const list = (p.reactors[emoji] || []).filter(n => n !== me);
+    p.reactors[emoji] = turnOn && me ? [...list, me] : list;
     renderBoard();
   };
   apply(on);
@@ -3497,9 +3834,12 @@ document.getElementById("board-compose").addEventListener("submit", async e => {
   btn.disabled = true;
   try {
     const text = await buildChatText(form, words);
-    await api("/home", { method: "POST", body: { action: "addPost", text, anonymous: anon.checked } });
+    const postId = boardReplyTo; // 댓글 모드면 그 글에 댓글로
+    if (postId) await api("/home", { method: "POST", body: { action: "addComment", postId, text, anonymous: anon.checked } });
+    else await api("/home", { method: "POST", body: { action: "addPost", text, anonymous: anon.checked } });
     ta.value = ""; ta.style.height = ""; anon.checked = false; clearPending(form);
-    const list = document.getElementById("board-list"); list.scrollTop = list.scrollHeight; // 내 글이 보이게 맨 아래로
+    if (postId){ homeOpenComments.add(postId); setBoardReply(null); } // 댓글을 달면 댓글 목록은 펼친 채로, 입력 칸은 글쓰기로 돌아온다
+    else boardStick = true; // 내 글이 보이게 맨 아래로
     await refreshBoard();
   } catch (err){ showAlertModal(err.message); }
   finally { btn.disabled = false; }
@@ -3508,6 +3848,7 @@ document.getElementById("board-compose").addEventListener("submit", async e => {
 const boardTa = document.getElementById("board-compose-text");
 boardTa.addEventListener("input", () => { boardTa.style.height = "auto"; boardTa.style.height = Math.min(boardTa.scrollHeight, 120) + "px"; });
 boardTa.addEventListener("keydown", e => {
+  if (e.key === "Escape" && boardReplyTo){ setBoardReply(null); return; } // Esc = 댓글 모드 그만
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches){ e.preventDefault(); boardTa.form.requestSubmit(); }
 });
 async function refreshBoard(){
@@ -3522,25 +3863,25 @@ document.getElementById("board-list").addEventListener("click", async e => {
 
   const toggle = e.target.closest("[data-toggle-comments]");
   if (toggle){
-    const box = post.querySelector(".chat-cmts");
-    const open = box.hidden;
-    box.hidden = !open;
-    toggle.classList.toggle("is-open", open);
-    toggle.setAttribute("aria-expanded", String(open));
-    if (open){ homeOpenComments.add(id); box.querySelector("textarea").focus(); } else homeOpenComments.delete(id);
+    // 댓글은 늘 보인다 — 누르면 아래 입력 칸이 이 글의 댓글 모드, 한 번 더 누르면 그만
+    if (boardReplyTo === id) setBoardReply(null);
+    else { setBoardReply(id); boardTa.focus(); }
     return;
   }
-  if (e.target.closest("[data-react-pick]")){ openBoardPicker({ kind: "react", postId: id }); return; }
+  // 반응 달기 — 단추 자리에 기본 반응 다섯 개가 펼쳐진다. 하나 고르면(또는 다른 곳을 누르거나 글을 치면) 다시 단추로
+  const pick = e.target.closest("[data-react-pick]");
+  if (pick){ openReactRow(pick); return; }
+  const quick = e.target.closest("[data-react-quick]");
+  if (quick){ closeReactRow(); toggleReact(p, quick.dataset.reactQuick); return; }
 
-  const emo = e.target.closest("[data-emo-pick]");
-  if (emo){ openBoardPicker({ kind: "comment", form: emo.closest("form") }); return; }
-  const px = e.target.closest("[data-pending-x]");
-  if (px){ setPending(px.closest("form"), null); return; }
-  if (onPhotoUi(e)) return;
   const pv = e.target.closest("[data-photo-view]");
   if (pv){ openPhotoView(pv.dataset.photoView); return; }
+  // 달린 반응 — 한 번 누르면 내 반응을 달고/빼고, 꾹 누르면 누가 달았는지 (아래 reactHold)
   const react = e.target.closest("[data-react]");
-  if (react){ toggleReact(p, react.dataset.react); return; }
+  if (react){
+    if (reactHeld){ reactHeld = false; return; } // 꾹 눌러 사람 목록을 연 뒤 손을 뗀 것 — 반응은 그대로
+    toggleReact(p, react.dataset.react); return;
+  }
 
   if (e.target.closest("[data-del-post]")){
     if (!(await showConfirmModal("이 글을 지울까요?\n달린 댓글도 함께 안 보이게 돼요.", "지우기"))) return;
@@ -3554,32 +3895,6 @@ document.getElementById("board-list").addEventListener("click", async e => {
     try { await api("/home", { method: "POST", body: { action: "deleteComment", id: delC.dataset.delComment } }); await refreshBoard(); }
     catch (err){ showAlertModal(err.message); }
   }
-});
-
-// 댓글 달기 (Enter = 등록, Shift+Enter = 줄바꿈) — 이모티콘만 보내도 된다
-document.getElementById("board-list").addEventListener("submit", async e => {
-  const form = e.target.closest("[data-comment-form]"); if (!form) return;
-  e.preventDefault();
-  const postId = form.closest("[data-post]").dataset.post;
-  const ta = form.querySelector("textarea"), anon = form.querySelector("input[type=checkbox]"), btn = form.querySelector("button[type=submit]");
-  const words = ta.value.trim();
-  if (!words && !form.dataset.sticker && !(form._photos || []).length){ ta.focus(); return; }
-  btn.disabled = true;
-  try {
-    const text = await buildChatText(form, words);
-    await api("/home", { method: "POST", body: { action: "addComment", postId, text, anonymous: anon.checked } });
-    homeOpenComments.add(postId);
-    await refreshBoard();
-  } catch (err){ showAlertModal(err.message); btn.disabled = false; }
-});
-document.getElementById("board-list").addEventListener("keydown", e => {
-  const ta = e.target.closest(".chat-cmt-form textarea"); if (!ta) return;
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); ta.form.requestSubmit(); }
-});
-// 댓글 칸은 쓰는 만큼 늘어난다
-document.getElementById("board-list").addEventListener("input", e => {
-  const ta = e.target.closest(".chat-cmt-form textarea"); if (!ta) return;
-  ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px";
 });
 
 /* ---------- 관리자: 홈 (어록) ---------- */
@@ -3750,75 +4065,82 @@ async function loadAdminDesign(){
 }
 var designPreview = null; // 관리자가 "미리 보기"로 잠깐 입힌 디자인 (이 화면에서만)
 const ymKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+// 달마다 디자인 · 퍼즐 어록 — 달 하나를 골라(‹ ›) 그 달 것을 정한다. 지난달부터 앞으로 열 달까지
+let designMonthSel = null;
+function designMonthKeys(){ const now = new Date(); return Array.from({ length: 12 }, (_, i) => ymKey(new Date(now.getFullYear(), now.getMonth() - 1 + i, 1))); }
 function renderAdminMonths(d){
-  const now = new Date(), months = d.months || {};
-  // 지난달 · 이번 달 · 앞으로 열 달
-  const keys = Array.from({ length: 12 }, (_, i) => ymKey(new Date(now.getFullYear(), now.getMonth() - 1 + i, 1)));
-  const cur = ymKey(now);
-  document.getElementById("design-admin-months").innerHTML = keys.map(k => {
-    const [y, m] = k.split("-");
-    const opts = [`<option value="">★ 기본 (${escapeHtml((d.themes.find(t => t.id === d.default) || {}).name || "흰색")})</option>`]
-      .concat(d.themes.map(t => `<option value="${escapeHtml(t.id)}"${months[k] === t.id ? " selected" : ""}>${escapeHtml(t.name)}</option>`));
-    return `<li class="design-admin__month${k === cur ? " is-now" : ""}">
-      <span class="design-admin__ym">${y}년 ${+m}월${k === cur ? " <small>이번 달</small>" : ""}</span>
-      <select data-design-month="${k}" aria-label="${y}년 ${+m}월 디자인">${opts.join("")}</select>
-    </li>`;
-  }).join("");
+  const keys = designMonthKeys(), cur = ymKey(new Date());
+  if (!keys.includes(designMonthSel)) designMonthSel = cur;
+  const k = designMonthSel, [y, m] = k.split("-"), months = d.months || {}, quotes = d.quotes || {}, q = quotes[k];
+  const defName = (d.themes.find(t => t.id === d.default) || {}).name || "흰색";
+  // 이 달 디자인 — 넣은 게 있으면 그것, 없으면 기본
+  const t = d.themes.find(x => x.id === months[k]);
+  const dot = sw => `<span class="design-admin__dot" style="--sw: linear-gradient(160deg, ${escapeHtml(sw[0])}, ${escapeHtml(sw[1] || sw[0])})"></span>`;
+  const viewing = designPreview || bookColor();
+  document.getElementById("month-set-design").innerHTML = t
+    ? `${dot(t.swatch || ["#ccc", "#999"])}<b>${escapeHtml(t.name)}</b>
+       <button type="button" class="btn btn--ghost" data-mact="try"${viewing === t.id ? " disabled" : ""}>${viewing === t.id ? "지금 보는 중" : "미리 보기"}</button>
+       <button type="button" class="btn btn--ghost design-admin__del" data-mact="drop">빼기</button>`
+    : "";
+  document.getElementById("month-set-design").hidden = !t; // 넣은 디자인이 없으면 "디자인" 옆엔 넣는 칸만 (그 달은 기본 디자인)
+  document.getElementById("month-set-new-label").textContent = t ? "다른 그림으로 바꾸기" : "이 달 디자인 넣기";
+  const nw = document.getElementById("month-set-new"); if (nw.dataset.month !== k){ nw.dataset.month = k; nw.open = false; } // 넣는 칸은 처음엔 접어 둔다 (달을 바꿀 때도)
+  document.getElementById("month-set-ym").innerHTML = `${y}년 ${+m}월${k === cur ? ` <small>이번 달</small>` : ""}`;
+  document.querySelector('[data-mnav="-1"]').disabled = k === keys[0];
+  document.querySelector('[data-mnav="1"]').disabled = k === keys[keys.length - 1];
+  document.getElementById("month-set-quote").value = q ? q.text : "";
+  document.getElementById("month-set-src").value = q ? q.source || "" : "";
+  // 정해 둔 달 한눈에 — 누르면 그 달로
+  const set = keys.filter(x => months[x] || quotes[x]);
+  document.getElementById("month-set-list").innerHTML = set.length
+    ? `<span class="month-set__list-label">정해 둔 달</span>` + set.map(x => {
+        const th = d.themes.find(t => t.id === months[x]);
+        return `<button type="button" class="month-set__chip${x === k ? " is-on" : ""}" data-mgo="${x}">${+x.split("-")[1]}월 · ${escapeHtml(th ? th.name : "기본")}${quotes[x] ? " · 어록" : ""}</button>`;
+      }).join("")
+    : `<span class="month-set__list-label">아직 정해 둔 달이 없어요 — 넣지 않은 달은 기본 디자인, 어록 없음</span>`;
 }
-document.getElementById("design-admin-months").addEventListener("change", async e => {
-  const sel = e.target.closest("[data-design-month]"); if (!sel) return;
-  const status = document.getElementById("design-admin-status");
-  sel.disabled = true;
+document.getElementById("month-set").addEventListener("click", async e => {
+  const nav = e.target.closest("[data-mnav]"), go = e.target.closest("[data-mgo]");
+  if (nav || go){
+    const keys = designMonthKeys();
+    designMonthSel = go ? go.dataset.mgo : keys[Math.max(0, Math.min(keys.length - 1, keys.indexOf(designMonthSel) + Number(nav.dataset.mnav)))];
+    document.getElementById("month-set-status").textContent = "";
+    renderAdminMonths(designAdmin || window.bookThemeList());
+    return;
+  }
+  const mact = e.target.closest("[data-mact]");
+  if (mact){
+    const d = designAdmin || window.bookThemeList(), k = designMonthSel, id = (d.months || {})[k], [y, m] = k.split("-");
+    const status = document.getElementById("design-admin-status");
+    if (mact.dataset.mact === "try"){ designPreview = id; applyBookColor(id); renderAdminDesign(); status.textContent = "이 화면에서만 잠깐 입혀 봤어요."; return; }
+    if (!(await showConfirmModal(`${y}년 ${+m}월 디자인을 뺄까요?\n그 달은 기본 디자인으로 돌아가요.`, "빼기"))) return;
+    mact.disabled = true;
+    try { await designPost({ action: "setMonth", month: k, id: "", drop: true }); designPreview = null; applyBookColor(bookColor()); status.textContent = `${y}년 ${+m}월 디자인을 뺐어요.`; }
+    catch (err){ status.textContent = err.message; }
+    renderAdminDesign();
+    return;
+  }
+  if (!e.target.closest("#month-set-save")) return;
+  const d = designAdmin || window.bookThemeList(), k = designMonthSel, [y, m] = k.split("-");
+  const btn = document.getElementById("month-set-save"), status = document.getElementById("month-set-status");
+  const text = document.getElementById("month-set-quote").value.trim(), source = document.getElementById("month-set-src").value.trim();
+  const q = (d.quotes || {})[k];
+  btn.disabled = true; status.textContent = "저장하는 중…";
   try {
-    await designPost({ action: "setMonth", month: sel.dataset.designMonth, id: sel.value });
-    designPreview = null;
-    const [y, m] = sel.dataset.designMonth.split("-");
-    status.textContent = `${y}년 ${+m}월 디자인을 정했어요.`;
+    if (text !== (q ? q.text : "") || source !== (q ? q.source || "" : "")) await designPost({ action: "setQuote", month: k, text, source });
+    status.textContent = `${y}년 ${+m}월을 저장했어요.`;
   } catch (err){ status.textContent = err.message; }
+  btn.disabled = false;
   renderAdminDesign();
 });
 function renderAdminDesign(){
-  const d = designAdmin || window.bookThemeList();
-  renderAdminMonths(d);
-  const mine = designPreview || bookColor();
-  document.getElementById("design-admin-list").innerHTML = d.themes.map(t => {
-    const sw = t.swatch || ["#ccc", "#999"];
-    const isDef = t.id === d.default;
-    return `<li class="design-admin__item" data-design="${escapeHtml(t.id)}">
-      <span class="design-admin__dot" style="--sw: linear-gradient(160deg, ${escapeHtml(sw[0])}, ${escapeHtml(sw[1] || sw[0])})"></span>
-      ${t.builtin
-        ? `<span class="design-admin__name"><b>${escapeHtml(t.name)}</b> <small>기본 제공</small></span>`
-        : `<input type="text" class="design-admin__name" value="${escapeHtml(t.name)}" maxlength="20" data-design-name aria-label="디자인 이름">
-           <button type="button" class="btn btn--ghost" data-design-act="rename">이름 저장</button>`}
-      <button type="button" class="btn btn--ghost${isDef ? " is-on" : ""}" data-design-act="default"${isDef ? " disabled" : ""}>${isDef ? "★ 기본" : "기본으로"}</button>
-      <button type="button" class="btn btn--ghost" data-design-act="try"${t.id === mine ? " disabled" : ""}>${t.id === mine ? "지금 보는 중" : "미리 보기"}</button>
-      ${t.builtin ? "" : `<button type="button" class="btn btn--ghost design-admin__del" data-design-act="delete">삭제</button>`}
-    </li>`;
-  }).join("");
+  renderAdminMonths(designAdmin || window.bookThemeList());
 }
 async function designPost(body){
   const r = await api("/themes", { method: "POST", body });
   if (r.themes){ designAdmin = r; window.bookThemeSetList(r); }
   return r;
 }
-document.getElementById("design-admin-list").addEventListener("click", async e => {
-  const b = e.target.closest("[data-design-act]"); if (!b) return;
-  const li = b.closest("[data-design]"), id = li.dataset.design, act = b.dataset.designAct;
-  const status = document.getElementById("design-admin-status");
-  if (act === "try"){ designPreview = id; applyBookColor(id); renderAdminDesign(); return; }
-  if (act === "delete"){
-    const name = li.querySelector("[data-design-name]").value;
-    if (!(await showConfirmModal(`"${name}" 디자인을 지울까요?\n이 디자인으로 정한 달은 기본 디자인으로 바뀌어요.`, "지우기"))) return;
-  }
-  b.disabled = true;
-  try {
-    if (act === "rename") await designPost({ action: "update", id, name: li.querySelector("[data-design-name]").value });
-    if (act === "default") await designPost({ action: "setDefault", id });
-    if (act === "delete") await designPost({ action: "delete", id });
-    status.textContent = { rename: "이름을 바꿨어요.", default: "기본 디자인을 바꿨어요.", delete: "지웠어요." }[act];
-  } catch (err){ status.textContent = err.message; }
-  renderAdminDesign();
-});
 const fileToBase64 = f => new Promise((res, rej) => {
   const r = new FileReader();
   r.onload = () => res(String(r.result).split(",")[1] || "");
@@ -3833,14 +4155,12 @@ document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
     document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(b => b.classList.remove("is-active"));
     btn.classList.add("is-active");
     setAdminPick(btn.dataset.adminTab, btn.textContent); // 좁은 화면 목록도 같은 메뉴로
-    ["members","home","content","memoplan","memotests","gacha","design","stickers"].forEach(t =>
+    ["members","content","memoplan","gacha","design","stickers"].forEach(t =>
       document.getElementById(`admin-${t}`).hidden = t !== btn.dataset.adminTab);
     if (btn.dataset.adminTab === "content"){ jumpToFirstEmptyChapter(); loadAssignCal("pilsa"); }
-    if (btn.dataset.adminTab === "memoplan") loadAssignCal("memo");
-    if (btn.dataset.adminTab === "home") loadAdminHome();
-    if (btn.dataset.adminTab === "memotests") loadAdminMemoTests();
+    if (btn.dataset.adminTab === "memoplan"){ loadAssignCal("memo"); loadAdminMemoTests(); } // 암기 결과도 암기 안에
     if (btn.dataset.adminTab === "gacha") loadAdminGacha(); // gacha.js
-    if (btn.dataset.adminTab === "design") loadAdminDesign();
+    if (btn.dataset.adminTab === "design"){ loadAdminDesign(); loadAdminHome(); } // 책 디자인 화면에 표지 어록도 함께
     if (btn.dataset.adminTab === "stickers") loadAdminStickers();
   });
 });
@@ -4244,3 +4564,14 @@ document.getElementById("btn-content-save").addEventListener("click", async () =
    시작
    =========================================================== */
 showView(AUTH.token && AUTH.user ? "view-home" : "view-auth");
+
+/* 관리자 화면 — 칸(section)마다 제목을 눌러 펼치고 접는다. 처음엔 모두 접혀 있다 */
+document.querySelectorAll(".admin-panel > section").forEach(sec => {
+  const h = sec.querySelector(":scope > h4"); if (!h) return;
+  sec.classList.add("admin-fold");
+  h.classList.add("admin-fold__head");
+  h.setAttribute("role", "button"); h.tabIndex = 0; h.setAttribute("aria-expanded", "false");
+  const toggle = () => { const open = sec.classList.toggle("is-open"); h.setAttribute("aria-expanded", String(open)); };
+  h.addEventListener("click", e => { if (!e.target.closest("button, a, input, select")) toggle(); });
+  h.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target === h){ e.preventDefault(); toggle(); } });
+});

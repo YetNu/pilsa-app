@@ -21,7 +21,7 @@
     let themes = (c ? c.themes : BUILTIN).filter(t => t && t.id && !missing[t.id]);
     if (!themes.some(t => t.id === "white") && !missing.white) themes = [...BUILTIN, ...themes];
     const def = c && themes.some(t => t.id === c.default) ? c.default : (themes[0] || BUILTIN[0]).id;
-    return { default: def, themes, months: (c && c.months) || {} };
+    return { default: def, themes, months: (c && c.months) || {}, quotes: (c && c.quotes) || {} };
   }
   const base = t => (t.builtin || t.id === "white" ? `/themes/${t.id}/` : `/api/themes/${t.id}/`);
   // 지금 입힐 디자인 — 관리자가 이번 달에 정한 디자인 (모든 회원 같게). 정하지 않은 달은 기본 디자인
@@ -72,7 +72,7 @@
   window.bookThemeApply = apply;
   // 서버에서 받은 최신 목록을 담아 두고, 지금 디자인이 사라졌으면 기본 디자인으로
   window.bookThemeSetList = function (data) {
-    try { localStorage.setItem("pilsa_book_themes", JSON.stringify({ default: data.default, themes: data.themes, months: data.months || {} })); } catch {}
+    try { localStorage.setItem("pilsa_book_themes", JSON.stringify({ default: data.default, themes: data.themes, months: data.months || {}, quotes: data.quotes || {} })); } catch {}
     return apply(chosen());
   };
   window.bookThemeMissing = function (id, part) {

@@ -103,17 +103,19 @@ exports.handler = async (event) => {
 function boardForUser({ posts, comments, reactions }, myName, isAdmin){
   const author = x => x.anonymous ? "익명" : x.name;
   return posts.slice().reverse().map(p => {
-    const counts = {}, mine = [];
+    const counts = {}, mine = [], who = {}; // who: 반응마다 누른 사람 이름 (카톡처럼 누가 달았는지 보여 준다)
     reactions.filter(r => r.postId === p.id).forEach(r => {
       const e = OLD_EMOJI[r.emoji] || r.emoji;
-      if (r.name === myName && mine.includes(e)) return; // 예전·새 이모티콘을 둘 다 누른 경우 한 번만
+      who[e] = who[e] || [];
+      if (who[e].includes(r.name)) return; // 예전·새 이모티콘을 둘 다 누른 경우 한 번만
+      who[e].push(r.name);
       counts[e] = (counts[e] || 0) + 1;
       if (r.name === myName) mine.push(e);
     });
     return {
       id: p.id, author: author(p), anonymous: p.anonymous, text: p.text, at: p.at,
       mine: p.name === myName, canDelete: p.name === myName || isAdmin,
-      reactions: counts, myReactions: mine,
+      reactions: counts, myReactions: mine, reactors: who,
       comments: comments.filter(c => c.postId === p.id).map(c => ({
         id: c.id, author: author(c), anonymous: c.anonymous, text: c.text, at: c.at,
         mine: c.name === myName, canDelete: c.name === myName || isAdmin,

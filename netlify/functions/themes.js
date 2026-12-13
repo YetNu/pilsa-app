@@ -8,8 +8,10 @@ const { requireAdmin } = require("./_auth");
 // GET  /api/themes                → { default, themes:[{ id, name, swatch, builtin? }] }   (누구나 — 로그인 전 표지도 디자인을 따라서)
 // GET  /api/themes/<id>/<파일>     → 그 디자인의 파일 (cover.css, corner-tl.svg …)          (누구나)
 // POST /api/themes  (관리자)
-//   createFull { name, swatch:[밝은 색, 어두운 색], files:[{ file, data(base64) }] } — 관리자 화면이 그림 2장으로 만든 도안·그림을 한 번에
+//   createFull { name, swatch:[밝은 색, 어두운 색], files:[{ file, data(base64) }], month? } — 관리자 화면이 그림 2장으로 만든 도안·그림을 한 번에
+//              (month를 주면 그 달 디자인으로 바로 정하고, 그 달에 있던 디자인은 안 쓰이면 지운다)
 //   update  { id, name, swatch }   delete { id }   setDefault { id }   setMonth { month:"YYYY-MM", id }  (그 달 모든 회원의 디자인)
+//   setQuote { month:"YYYY-MM", text, source }  (그 달 암기 퍼즐에 넣을 어록 — text가 비면 지운다)
 //
 // 저장소 안: "index" = { default, themes:[{ id, name, swatch, files:[], ready, at }] },  "f/<id>/<파일>" = 파일 내용
 
@@ -39,13 +41,22 @@ async function readIndex(s){
   return idx && Array.isArray(idx.themes) ? idx : { default: "white", themes: [] };
 }
 const writeIndex = (s, idx) => s.setJSON("index", idx);
+// 어느 달·기본에도 안 쓰이는 올린 디자인을 지운다 (목록이 따로 없어서 남겨 두면 찾을 길이 없다)
+async function dropIfUnused(s, idx, id){
+  if (!id || BUILTIN.some(b => b.id === id) || idx.default === id) return;
+  if (Object.values(idx.months || {}).includes(id)) return;
+  const t = idx.themes.find(x => x.id === id); if (!t) return;
+  try { await removeFiles(s, t); } catch {}
+  idx.themes = idx.themes.filter(x => x !== t);
+}
 const publicList = idx => {
   const themes = [...BUILTIN, ...idx.themes.filter(t => t.ready).map(({ id, name, swatch }) => ({ id, name, swatch }))];
   const def = themes.some(t => t.id === idx.default) ? idx.default : "white";
   // 달마다 정한 디자인 { "2026-12": "d…" } — 지워진 디자인은 뺀다
   const months = {};
   Object.entries(idx.months || {}).forEach(([m, id]) => { if (themes.some(t => t.id === id)) months[m] = id; });
-  return { default: def, themes, months };
+  // 달마다 암기 퍼즐에 넣을 어록 { "2026-12": { text, source } }
+  return { default: def, themes, months, quotes: idx.quotes || {} };
 };
 const cleanSwatch = sw => {
   const ok = c => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c);
@@ -93,6 +104,14 @@ exports.handler = async (event) => {
       await makeCorners(s, t);
       t.ready = true;
       idx.themes.push(t);
+      // month가 오면 — 그 달 디자인으로 바로 정한다. 그 달에 있던 디자인은 다른 달·기본에 안 쓰이면 지운다 (달마다 새로 넣는 방식)
+      const month = String(body.month || "");
+      if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)){
+        idx.months = idx.months || {};
+        const old = idx.months[month];
+        idx.months[month] = id;
+        await dropIfUnused(s, idx, old);
+      }
       await writeIndex(s, idx);
       return json(200, publicList(idx));
     }
@@ -125,11 +144,26 @@ exports.handler = async (event) => {
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return json(400, { error: "달을 알 수 없어요." });
       idx.months = idx.months || {};
       const id = body.id ? String(body.id) : "";
-      if (!id) delete idx.months[month];
+      const old = idx.months[month];
+      if (!id){ delete idx.months[month]; if (body.drop) await dropIfUnused(s, idx, old); } // drop: 빼면서 다른 데 안 쓰는 디자인은 지운다
       else {
         if (!BUILTIN.some(b => b.id === id) && !(find(id) && find(id).ready)) return json(404, { error: "디자인을 찾을 수 없어요." });
         idx.months[month] = id;
       }
+      await writeIndex(s, idx);
+      return json(200, publicList(idx));
+    }
+
+    // setQuote { month, text, source } — 그 달 암기 퍼즐 어록 (퍼즐을 맞추면 드러나고, 다 맞추면 크게 뜬다)
+    if (body.action === "setQuote"){
+      const month = String(body.month || "");
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return json(400, { error: "달을 알 수 없어요." });
+      const text = typeof body.text === "string" ? body.text.trim() : "";
+      const source = typeof body.source === "string" ? body.source.trim() : "";
+      if (text.length > 120) return json(400, { error: "어록은 120자까지 쓸 수 있어요." });
+      if (source.length > 40) return json(400, { error: "출처는 40자까지 쓸 수 있어요." });
+      idx.quotes = idx.quotes || {};
+      if (!text) delete idx.quotes[month]; else idx.quotes[month] = { text, source };
       await writeIndex(s, idx);
       return json(200, publicList(idx));
     }

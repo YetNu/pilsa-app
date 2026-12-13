@@ -737,7 +737,7 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 #memoplan-status:empty + .memoplan-strict{ margin-top:0; padding-top:0; border-top:0; }
 /* 관리자: 시험 결과 관리 */
 .memo-admin__head{ display:flex; align-items:center; gap:10px; margin-bottom:12px; }
-.memo-admin__head h4{ margin:0; font-size:1.05rem; }
+.memo-admin__head h4, .memo-admin__head h5{ margin:0; font-size:1.05rem; }
 /* 암기 시험 / 암기 테스트 고르기 (내 결과, 관리자 암기 결과) */
 .memo-kind-toggle{ display:inline-grid; grid-template-columns:1fr 1fr; gap:4px; padding:3px; border-radius:12px; background: var(--paper); margin-bottom:14px; }
 .memo-kind-toggle[hidden]{ display:none; }
@@ -2620,7 +2620,7 @@ body.is-home #view-home{ padding-top:0; }
 
 /* ===== 책 안 필사·암기 글씨 크게 (원문·입력칸·결과 글상자는 같은 크기·줄 높이를 지켜 줄바꿈 자리가 같다) ===== */
 @media (min-width: 800px){
-  #bk-reader-page .source-row__text, #bk-reader-page .verse-input-row__textarea,
+  #bk-reader-page .source-row__text, #bk-reader-page .verse-input-row__textarea, #bk-reader-page .verse-input-row__overlay,
   #bk-reader-page .memo-range__result .memo-result__text, #bk-reader-page .verse-input-row__source{ font-size:18px; line-height:30px; }
   #bk-reader-page .source-row .verse-input-row__num{ line-height:30px; }
   #bk-reader-page .verse-input-row__num{ font-size:.9rem; }
@@ -2921,7 +2921,7 @@ body.is-home #view-home{ padding-top:0; }
 .memo-puzzle{ position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; border-radius:inherit; overflow:hidden; }
 .memo-puzzle__veil{ fill: var(--bk-paper); fill-opacity:.62; }                    /* 아직 못 맞춘 조각 — 더 연하게 */
 .memo-puzzle__line{ fill:none; stroke: rgba(var(--bk-gold-rgb),.28); stroke-width:1; } /* 조각 금 */
-.memo-puzzle__tint{ fill: rgba(255,250,240,.08); }
+.memo-puzzle__tint{ fill: none; } /* 맞춘 조각 위에 흰빛을 덮지 않는다 — 그림 색 그대로 또렷하게 */
 .memo-puzzle__seam{ fill:none; stroke: rgba(90,58,26,.38); stroke-width:1.1; }      /* 맞춘 조각끼리의 금 (붙어 있어도 조각이 보이게) */
 .memo-puzzle__edge{ fill:none; stroke: rgba(255,255,255,.5); stroke-width:.9; }       /* 금 옆의 빛 — 살짝 도드라져 보이게 */
 /* 암기 첫 화면(오른쪽 쪽) 제목 — 다른 쪽 제목과 같은 모양, 아래 전체 진행 카드와 조금 띄운다 */
@@ -3168,3 +3168,166 @@ body.is-home #view-home{ padding-top:0; }
 :root[data-theme="dark"] .bk__board > .board-compose{ background:#2a2520; }
 :root[data-theme="dark"] .bk__board > .board-compose textarea, :root[data-theme="dark"] .chat-cmt-form textarea{ color: var(--ink); }
 :root[data-theme="dark"] .chat-cmt-form textarea{ background:#2a2520; }
+
+/* 표지 맨 위 "HOLY / BIBLE" — 가죽 성경책 표지처럼: 로마식 대문자(Cinzel) 두 줄을 가운데에 촘촘히,
+   장식 없이 금박만. 자리를 차지하지 않게 위에 띄워서 십자가·산 자리는 그대로 */
+.bk__front .bk__brand{
+  position:absolute; z-index:2; top: 11%; left: 0; right: 0; padding-left: 8px; /* 왼쪽 책등 몫만큼 가운데 맞춤 */
+  text-align:center; pointer-events:none;
+  font-family: 'Cinzel', var(--serif); font-weight: 600; font-style: normal;
+  font-size: clamp(2rem, 7vh, 3.4rem); letter-spacing: .04em; line-height: .98;
+  text-transform: uppercase;
+  background: linear-gradient(180deg, #EFD9A4 0%, #C9A35E 40%, #9C7434 70%, #C9A35E 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(255,248,230,.6)) drop-shadow(0 -.5px 0 rgba(80,50,15,.4)); /* 눌러 찍은 금박 */
+}
+/* 달마다 퍼즐 어록 (관리자) */
+.design-admin__month{ flex-wrap:wrap; }
+.design-admin__quote{ flex-basis:100%; font-size:.86rem; }
+.design-admin__quote summary{ cursor:pointer; color: var(--ink-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.design-admin__quote summary q{ color: var(--ink); }
+.design-admin__quote summary small{ opacity:.7; }
+.design-admin__quote textarea, .design-admin__quote input{ width:100%; box-sizing:border-box; margin-top:6px; padding: 6px 8px; border:1px solid var(--rule); border-radius:8px; background: var(--card); color: inherit; font: inherit; resize: vertical; }
+.design-admin__quote-row{ display:flex; gap:6px; align-items:center; }
+.design-admin__quote-row input{ flex:1; min-width:0; }
+.design-admin__quote-row .btn{ margin-top:6px; flex:none; }
+/* ===== 암기 퍼즐 어록 (맞춘 조각 안에서만 드러난다) ===== */
+.memo-puzzle__quote-bg{ fill: rgba(255,251,243,.86); stroke: rgba(var(--bk-gold-rgb),.65); stroke-width:1.2; }
+.memo-puzzle__quote-text{ font-family: var(--serif); font-weight:700; fill:#3a2814; }
+.memo-puzzle__quote-src{ font-family: var(--serif); fill:#7a5a36; }
+#bk-toc[data-sec="memo"]:has(.memo-puzzle.is-complete), #bk-toc-phone[data-sec="memo"]:has(.memo-puzzle.is-complete),
+#memo-puzzle-view:has(.memo-puzzle.is-complete){ cursor:pointer; } /* 다 맞추면 눌러서 완성 그림을 다시 본다 */
+
+/* ===== 퍼즐 완성 — 빠밤! ===== */
+.pz-win{ position:fixed; inset:0; z-index:1100; display:flex; align-items:center; justify-content:center; background: rgba(20,14,8,.62); padding: 16px; overflow:hidden; }
+.pz-win[hidden]{ display:none; }
+.pz-win__card{ position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; gap:12px; max-height:100%; }
+.pz-win__title{ margin:0; font-family: var(--serif); font-weight:800; font-size: clamp(1.2rem, 4.5vw, 1.8rem); color:#fff3c4;
+  text-shadow: 0 2px 0 #b9832e, 0 0 18px rgba(255,214,110,.8); letter-spacing:.02em; text-align:center; }
+.pz-win__img{ display:block; width: min(86vw, calc((100dvh - 170px) * .68)); aspect-ratio:.68; object-fit:cover; border-radius:10px;
+  box-shadow: 0 18px 50px rgba(0,0,0,.5), 0 0 60px rgba(255,210,110,.45); background:#fbf6ec; } /* 테두리 없이 그림만 */
+.pz-win__btns{ display:flex; gap:10px; }
+.pz-win__btns .btn{ min-width:96px; justify-content:center; }
+.pz-win__btns .pz-win__save{ background: rgba(255,255,255,.92); color:#3a2814; text-decoration:none; }
+.pz-win__btns .pz-win__save[hidden]{ display:none; }
+.pz-win__flash{ position:absolute; inset:0; z-index:3; background: radial-gradient(circle, #fff 0%, rgba(255,240,190,.9) 35%, transparent 70%); opacity:0; pointer-events:none; }
+.pz-win__burst{ position:absolute; left:50%; top:50%; z-index:4; width:0; height:0; pointer-events:none; }
+.pz-win__burst i{ position:absolute; left:-5px; top:-7px; width:10px; height:14px; border-radius:2px; background: var(--c); opacity:0; }
+.pz-win.is-pop{ animation: pzFade .25s ease-out both; }
+.pz-win.is-pop .pz-win__card{ animation: pzPop .75s cubic-bezier(.2,1.6,.4,1) both; }
+.pz-win.is-pop .pz-win__title{ animation: pzStamp .6s .35s cubic-bezier(.3,1.8,.5,1) both; }
+.pz-win.is-pop .pz-win__flash{ animation: pzFlash .7s ease-out both; }
+.pz-win.is-pop .pz-win__burst i{ animation: pzConfetti var(--t) cubic-bezier(.15,.7,.3,1) .12s both; }
+@keyframes pzFade{ from{ background: rgba(20,14,8,0); } }
+@keyframes pzPop{ 0%{ transform: scale(.15) rotate(-8deg); opacity:0; } 60%{ transform: scale(1.06) rotate(1.5deg); opacity:1; } 100%{ transform:none; } }
+@keyframes pzStamp{ 0%{ transform: scale(2.4); opacity:0; } 100%{ transform:none; opacity:1; } }
+@keyframes pzFlash{ 0%{ opacity:0; } 18%{ opacity:.95; } 100%{ opacity:0; } }
+@keyframes pzConfetti{ 0%{ opacity:1; transform: translate(0,0) rotate(0); } 75%{ opacity:1; } 100%{ opacity:0; transform: translate(var(--dx), calc(var(--dy) + 140px)) rotate(var(--r)); } }
+@media (prefers-reduced-motion: reduce){ .pz-win.is-pop *, .pz-win.is-pop{ animation:none !important; } }
+/* 댓글 모드 — 기본 입력 칸 위에 "○○님 글에 댓글" 줄 */
+.chat-reply{ display:flex; align-items:center; gap:8px; margin: 0 0 8px; padding: 6px 8px 6px 10px; border-radius:10px;
+  background: rgba(254,229,0,.22); border-left: 3px solid #e6c800; font-size:.82rem; color:#4a4a4a; }
+.chat-reply[hidden]{ display:none; }
+.chat-reply__mark{ color:#b59d00; font-weight:700; }
+.chat-reply__txt{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.chat-reply__who{ color:#191919; }
+.chat-reply__peek{ color: rgba(25,25,25,.55); margin-left:4px; }
+.chat-reply__x{ flex:none; width:24px; height:24px; border:none; border-radius:50%; background: rgba(0,0,0,.08); color:#555; cursor:pointer; font-size:.75rem; line-height:1; }
+.chat-reply__x:hover{ background: rgba(0,0,0,.14); }
+:root[data-theme="dark"] .chat-reply{ color: var(--ink-soft); }
+:root[data-theme="dark"] .chat-reply__who{ color: var(--ink); }
+/* 댓글을 다는 중인 글 — 말풍선에 노란 테두리 빛 */
+.chat-msg.is-replying .chat-msg-bubble, .chat-msg.is-replying .chat-photos, .chat-msg.is-replying .chat-msg-sticker{ box-shadow: 0 0 0 2px #f2d600, 0 2px 10px rgba(242,214,0,.35); }
+/* 반응 달기 — 단추 자리에 기본 반응 다섯 개가 펼쳐진다 */
+.chat-react-row{ display:inline-flex; align-items:center; gap:2px; padding: 2px 4px; border-radius:999px; background: rgba(255,255,255,.95);
+  box-shadow: 0 2px 10px rgba(0,0,0,.14), 0 0 0 1px rgba(0,0,0,.05); animation: chatReactIn .18s cubic-bezier(.3,1.5,.5,1) both; transform-origin: left center; }
+.chat-msg.is-mine .chat-react-row{ transform-origin: right center; }
+.chat-react-row__btn{ width:30px; height:30px; border:none; border-radius:50%; background:none; font-size:1.15rem; line-height:1; cursor:pointer; padding:0;
+  transition: transform .12s, background .12s; }
+.chat-react-row__btn:hover{ transform: scale(1.25); background: rgba(0,0,0,.05); }
+.chat-react-row__btn:active{ transform: scale(.9); }
+@keyframes chatReactIn{ from{ opacity:0; transform: scale(.4); } }
+:root[data-theme="dark"] .chat-react-row{ background: #2a2520; }
+/* 긴 퍼즐 어록이 칸 밖으로 튀어나가지 않게 — 칸 폭 안에서 "…"로 줄인다 (펼치면 입력 칸에서 전부 보인다) */
+.design-admin__month{ min-width:0; }
+.design-admin__quote{ min-width:0; max-width:100%; width:100%; }
+.design-admin__quote summary{ display:block; max-width:100%; }
+.design-admin__quote summary::before{ content:"▸ "; }
+.design-admin__quote[open] summary::before{ content:"▾ "; }
+.design-admin__quote summary::-webkit-details-marker{ display:none; }
+/* 반응 다섯 개는 "반응 달기" 단추와 같은 높이로 — 펼쳐도 아래 댓글이 밀려 내려가지 않게 */
+.chat-react-row{ height:20px; padding: 0 3px; gap:0; box-sizing:border-box; vertical-align:middle; box-shadow: 0 1px 4px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.05); }
+.chat-react-row__btn{ width:22px; height:20px; font-size:.82rem; border-radius:6px; }
+.chat-react-row__btn:hover{ transform: scale(1.3); background:none; }
+/* 달마다 디자인 · 퍼즐 어록 — 한 달씩 골라 정한다 */
+.month-set{ max-width: 560px; margin-top:10px; padding: 14px 16px; border:1px solid var(--rule); border-radius:12px; background: var(--card); display:flex; flex-direction:column; gap:10px; }
+.month-set__nav{ display:flex; align-items:center; justify-content:center; gap:14px; }
+.month-set__ym{ min-width: 9em; text-align:center; font-weight:700; font-size:1.05rem; }
+.month-set__ym small{ font-weight:400; font-size:.75rem; color: var(--gold, #c9a25e); margin-left:4px; }
+.month-set__arrow{ width:32px; height:32px; border-radius:50%; border:1px solid var(--rule); background:none; color:inherit; font-size:1.2rem; line-height:1; cursor:pointer; }
+.month-set__arrow:disabled{ opacity:.3; cursor:default; }
+.month-set__row{ display:grid; grid-template-columns: 5.5em 1fr; align-items:start; gap:8px; font-size:.9rem; }
+.month-set__row > span{ padding-top:7px; color: var(--ink-soft); }
+.month-set__row select, .month-set__row textarea, .month-set__row input{ width:100%; box-sizing:border-box; padding: 6px 8px; border:1px solid var(--rule); border-radius:8px; background: var(--paper, #fff); color:inherit; font:inherit; resize:vertical; }
+.month-set__foot{ display:flex; align-items:center; gap:10px; padding-left: calc(5.5em + 8px); }
+.month-set__foot .form-note{ margin:0; }
+.month-set__list{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding-top:8px; border-top:1px dashed var(--rule); font-size:.8rem; }
+.month-set__list-label{ color: var(--ink-soft); margin-right:2px; }
+.month-set__chip{ padding: 3px 10px; border-radius:999px; border:1px solid var(--rule); background:none; color:inherit; font-size:.78rem; cursor:pointer; }
+.month-set__chip.is-on{ border-color: var(--gold, #c9a25e); background: rgba(201,162,94,.12); }
+@media (max-width: 520px){ .month-set__row{ grid-template-columns: 1fr; gap:4px; } .month-set__row > span{ padding-top:0; } .month-set__foot{ padding-left:0; } }
+/* 달 칸 안 — 그 달 디자인 · 넣기/바꾸기 */
+.month-set{ max-width: 640px; }
+.month-set__design{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-height:34px; }
+.month-set__design small{ color: var(--ink-soft); margin-left:4px; }
+.month-set__design .btn{ padding: 4px 12px; font-size:.82rem; }
+.month-set__new{ margin-left: calc(5.5em + 8px); border:1px dashed var(--rule); border-radius:10px; padding: 8px 12px; }
+.month-set__new summary{ cursor:pointer; font-weight:600; font-size:.88rem; color: var(--gold, #c9a25e); }
+.month-set__new[open] summary{ margin-bottom:6px; }
+.month-set__new .design-img__slots{ grid-template-columns: repeat(2, minmax(0, 160px)); }
+#design-admin-status:empty{ display:none; }
+@media (max-width: 520px){ .month-set__new{ margin-left:0; } }
+.month-set__row[hidden]{ display:none; }
+.month-set__cell{ display:flex; flex-direction:column; gap:8px; min-width:0; }
+.month-set__cell .month-set__new{ margin-left:0; }
+.month-set__design[hidden]{ display:none; }
+/* 반응한 사람 — 달린 반응을 누르면 뜨는 작은 창 (카톡처럼) */
+.react-who{ position:fixed; z-index:1200; width: 230px; max-height: 300px; display:flex; flex-direction:column; background:#fff; color:#191919; border-radius:14px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.2), 0 0 0 1px rgba(0,0,0,.05); overflow:hidden; animation: chatReactIn .16s ease-out both; transform-origin: top left; }
+.react-who__tabs{ display:flex; gap:4px; padding: 8px 8px 6px; overflow-x:auto; border-bottom:1px solid rgba(0,0,0,.07); flex:none; }
+.react-who__tabs button{ flex:none; padding: 3px 9px; border-radius:999px; border:none; background: rgba(0,0,0,.05); color:#444; font-size:.8rem; cursor:pointer; white-space:nowrap; }
+.react-who__tabs button b{ font-weight:600; margin-left:2px; }
+.react-who__tabs button.is-on{ background:#FEE500; color:#191919; }
+.react-who__list{ list-style:none; margin:0; padding: 4px 0; overflow-y:auto; }
+.react-who__list li{ display:flex; align-items:center; gap:8px; padding: 5px 12px; font-size:.86rem; }
+.react-who__list .board-avatar{ width:26px; height:26px; font-size:.78rem; flex:none; }
+.react-who__name{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.react-who__name small{ color:#999; font-size:.72rem; }
+.react-who__e{ flex:none; font-size:1rem; }
+:root[data-theme="dark"] .react-who{ background:#2a2520; color: var(--ink); }
+/* 관리자 칸 펼치고 접기 — 한 장의 카드 안에 줄줄이 (설정 목록처럼). 제목 줄을 누르면 그 아래가 펼쳐진다 */
+.admin-panel:has(> .admin-fold){ padding:0; overflow:hidden; }
+.admin-panel > .admin-fold{ margin:0 !important; padding:0; border:none; border-radius:0; border-top:1px solid var(--rule); transition: background .2s; }
+.admin-panel > .admin-fold:first-of-type{ border-top:none; }
+.admin-fold > .admin-fold__head{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0; padding: 18px 20px;
+  font-size:1.02rem; font-weight:700; cursor:pointer; user-select:none; transition: color .15s, background .15s; }
+.admin-fold > .admin-fold__head:hover{ background: rgba(var(--accent-rgb, 201,162,94), .06); }
+.admin-fold > .admin-fold__head:focus-visible{ outline: 2px solid var(--gold, #c9a25e); outline-offset:-2px; }
+/* 오른쪽 둥근 꺾쇠 — 펼치면 위로 */
+.admin-fold > .admin-fold__head::after{ content:""; flex:none; width:28px; height:28px; border-radius:50%;
+  background: rgba(var(--ink-rgb), .06) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23786a5a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px no-repeat;
+  transition: transform .25s, background-color .2s; }
+.admin-fold.is-open > .admin-fold__head::after{ transform: rotate(180deg); background-color: rgba(var(--accent-rgb, 201,162,94), .18); }
+.admin-fold.is-open{ background: rgba(var(--accent-rgb, 201,162,94), .035); padding-bottom: 20px; }
+.admin-fold.is-open > .admin-fold__head{ color: var(--gold, #c9a25e); }
+.admin-fold:not(.is-open) > :not(.admin-fold__head){ display:none !important; }
+.admin-fold.is-open > :not(.admin-fold__head){ margin-left:20px; margin-right:20px; animation: foldIn .22s ease-out both; }
+.admin-fold.is-open > .form-note:first-of-type{ margin-top:0; }
+@keyframes foldIn{ from{ opacity:0; transform: translateY(-4px); } }
+/* 필사·암기 배정 달력 칸의 예전 위 줄·여백은 접는 칸에선 빼낸다 */
+.admin-panel > .admin-fold.assign-cal{ padding-top:0; }
+.gacha-admin__sub{ margin: 22px 0 6px; font-size:1rem; font-weight:700; }
+.memo-admin__head:has(#btn-memo-admin-back[hidden]) #memo-admin-title{ display:none; } /* 맨 처음(이름 고르기)엔 칸 제목 "암기 결과"와 겹치니 숨긴다 */
+.memo-admin__head:has(#btn-memo-admin-back[hidden]){ justify-content:flex-end; }
+.admin-panel:has(> .admin-fold){ gap:0 !important; row-gap:0 !important; } /* 예전 칸 사이 간격(책 디자인 화면 26px)이 접는 칸 사이에 빈 띠로 남았다 */
+.board-react{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; } /* 꾹 눌러도 글자 고르기·메뉴가 뜨지 않게 */
