@@ -39,6 +39,16 @@
     [...root.classList].filter(k => k.startsWith("bk-theme--")).forEach(k => root.classList.remove(k));
     root.classList.add("bk-theme--" + id);
     active = id;
+    applyCoverPos(id);
+  }
+  // 관리자가 맞춘 표지 그림 자리 — 가로·세로 %(--bk-cover-pos)와 확대(--bk-cover-zoom, 크기는 app.js fitCoverArt가 맞춘다)
+  function applyCoverPos(id, pos) {
+    const root = document.documentElement;
+    const t = list().themes.find(x => x.id === id);
+    const p = pos || (t && t.coverPos);
+    if (p) { root.style.setProperty("--bk-cover-pos", `${p.x}% ${p.y}%`); root.style.setProperty("--bk-cover-zoom", String((p.z || 100) / 100)); }
+    else { root.style.removeProperty("--bk-cover-pos"); root.style.removeProperty("--bk-cover-zoom"); }
+    window.dispatchEvent(new Event("bk-cover-pos"));
   }
   // 디자인 바꾸기 — 그 디자인의 도안 3개만 불러온다
   function apply(id) {
@@ -67,13 +77,16 @@
   }
 
   window.BOOK_THEME_PARTS = PARTS;
+  window.bookThemeCoverPos = (pos) => applyCoverPos(active, pos); // pos를 주면 잠깐 입혀 보기, 안 주면 저장된 값으로
   window.bookThemeList = list;
   window.bookThemeChosen = chosen;
   window.bookThemeApply = apply;
   // 서버에서 받은 최신 목록을 담아 두고, 지금 디자인이 사라졌으면 기본 디자인으로
   window.bookThemeSetList = function (data) {
     try { localStorage.setItem("pilsa_book_themes", JSON.stringify({ default: data.default, themes: data.themes, months: data.months || {}, memoArt: data.memoArt || {} })); } catch {}
-    return apply(chosen());
+    const r = apply(chosen());
+    applyCoverPos(active); // 같은 디자인이라도 자리가 바뀌었을 수 있다
+    return r;
   };
   window.bookThemeMissing = function (id, part) {
     if (missing[id]) return;

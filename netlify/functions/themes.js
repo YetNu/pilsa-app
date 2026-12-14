@@ -10,6 +10,7 @@ const { requireAdmin } = require("./_auth");
 // POST /api/themes  (관리자)
 //   createFull { name, swatch:[밝은 색, 어두운 색], files:[{ file, data(base64) }], month? } — 관리자 화면이 그림 2장으로 만든 도안·그림을 한 번에
 //              (month를 주면 그 달 디자인으로 바로 정하고, 그 달에 있던 디자인은 안 쓰이면 지운다)
+//   setCoverPos { id, x, y, z }  (표지 그림 자리·확대 — 관리자가 끌어서 맞춘다)
 //   update  { id, name, swatch }   delete { id }   setDefault { id }   setMonth { month:"YYYY-MM", id }  (그 달 모든 회원의 디자인)
 //   setMemoArt { chapter:1~22, kind:"plain"|"title", file:"x.jpg", data(base64) }  (암기 퍼즐 그림 — 장마다 제목 없는 그림·제목 있는 그림)
 //   clearMemoArt { chapter, kind }    setMemoQuote { chapter, text, source }  (그 장 퍼즐 완성 그림의 어록 — text가 비면 지운다)
@@ -53,7 +54,14 @@ async function dropIfUnused(s, idx, id){
   idx.themes = idx.themes.filter(x => x !== t);
 }
 const publicList = idx => {
-  const themes = [...BUILTIN, ...idx.themes.filter(t => t.ready).map(({ id, name, swatch }) => ({ id, name, swatch }))];
+  // cover: 표지 그림 파일 주소, coverPos: 관리자가 맞춘 표지 그림 자리 { x, y (0~100 %), z (100~300 % 확대) }
+  const themes = [...BUILTIN, ...idx.themes.filter(t => t.ready).map(({ id, name, swatch, files, coverPos }) => {
+    const o = { id, name, swatch };
+    const f = (files || []).find(n => /^cover\.(webp|jpe?g|png)$/i.test(n));
+    if (f) o.cover = `/api/themes/${id}/${f}`;
+    if (coverPos) o.coverPos = coverPos;
+    return o;
+  })];
   const def = themes.some(t => t.id === idx.default) ? idx.default : "white";
   // 달마다 정한 디자인 { "2026-12": "d…" } — 지워진 디자인은 뺀다
   const months = {};
@@ -202,6 +210,17 @@ exports.handler = async (event) => {
         cur[kind] = file;
       }
       if (cur.plain || cur.title || cur.quote) idx.memoArt[ch] = cur; else delete idx.memoArt[ch];
+      await writeIndex(s, idx);
+      return json(200, publicList(idx));
+    }
+
+    // setCoverPos { id, x, y, z } — 표지 그림의 가운데 자리(가로·세로 %)와 확대(%) — 모든 회원 표지에 같게
+    if (body.action === "setCoverPos"){
+      const t = find(body.id);
+      if (!t) return json(404, { error: "디자인을 찾을 수 없어요." });
+      const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(hi, Math.max(lo, n)) * 10) / 10 : d; };
+      const pos = { x: num(body.x, 0, 100, 50), y: num(body.y, 0, 100, 50), z: num(body.z, 100, 300, 100) };
+      if (pos.x === 50 && pos.y === 50 && pos.z === 100) delete t.coverPos; else t.coverPos = pos;
       await writeIndex(s, idx);
       return json(200, publicList(idx));
     }

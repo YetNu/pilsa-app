@@ -464,6 +464,30 @@ function fitCoverMount(){
   window.addEventListener("load", fitCoverMount);
   fitCoverMount();
 }
+// 표지 그림 확대 — 관리자가 맞춘 확대(--bk-cover-zoom)가 1보다 크면, 표지를 꽉 채우는 크기(cover)의 그만큼 배로 그린다.
+// (CSS만으로는 "cover의 1.3배"를 쓸 수 없어서 그림 크기를 알아 와 px로 정한다). 자리(--bk-cover-pos)는 CSS가 바로 쓴다
+const coverImgSize = {};
+function coverFitSize(iw, ih, W, H, z){ const k = Math.max(W / iw, H / ih) * z; return [iw * k, ih * k]; }
+function fitCoverArt(){
+  const front = document.querySelector(".bk__front"); if (!front) return;
+  const root = getComputedStyle(document.documentElement);
+  const z = parseFloat(root.getPropertyValue("--bk-cover-zoom")) || 1;
+  const url = cssUrl(getComputedStyle(elOf("bk")).getPropertyValue("--bk-cover-art"));
+  if (z <= 1.001 || !url){ front.style.removeProperty("--bk-cover-size"); return; }
+  const put = ([iw, ih]) => {
+    const W = front.offsetWidth, H = front.offsetHeight; if (!W || !H) return;
+    const [w, h] = coverFitSize(iw, ih, W, H, z);
+    front.style.setProperty("--bk-cover-size", `${w.toFixed(1)}px ${h.toFixed(1)}px`);
+  };
+  if (coverImgSize[url]) return put(coverImgSize[url]);
+  const img = new Image();
+  img.onload = () => { coverImgSize[url] = [img.naturalWidth, img.naturalHeight]; fitCoverArt(); };
+  img.src = url;
+}
+window.addEventListener("bk-cover-pos", () => requestAnimationFrame(fitCoverArt));
+{ const front = document.querySelector(".bk__front"); if (front && window.ResizeObserver) new ResizeObserver(() => fitCoverArt()).observe(front); }
+// 디자인 도안(css)이 늦게 와서 그림 주소가 나중에 바뀌어도 맞춘다
+new MutationObserver(() => requestAnimationFrame(fitCoverArt)).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 // 폰 — 덮인 책에서 바로 암기·뽑기 등을 열 때: 읽는 쪽을 먼저 제자리에 깔고, 그 위에서 표지만 넘어가게 한다.
 // (읽는 중이면 책장(표지 포함)을 숨기므로 그냥 두면 넘김이 안 보이고, 표지가 다 넘어갈 때까지 쪽을 숨기면 책이 통째로 사라져 보였다)
 let phoneOpenTimer = 0;
@@ -4101,6 +4125,7 @@ function renderAdminMonths(d){
   document.getElementById("month-set-design").innerHTML = t
     ? `${dot(t.swatch || ["#ccc", "#999"])}<b>${escapeHtml(t.name)}</b>
        <button type="button" class="btn btn--ghost" data-mact="try"${viewing === t.id ? " disabled" : ""}>${viewing === t.id ? "지금 보는 중" : "미리 보기"}</button>
+       ${t.cover ? `<button type="button" class="btn btn--ghost" data-mact="pos">표지 그림 맞추기</button>` : ""}
        <button type="button" class="btn btn--ghost design-admin__del" data-mact="drop">빼기</button>`
     : "";
   document.getElementById("month-set-design").hidden = !t; // 넣은 디자인이 없으면 "디자인" 옆엔 넣는 칸만 (그 달은 기본 디자인)
@@ -4130,6 +4155,7 @@ document.getElementById("month-set").addEventListener("click", async e => {
   if (mact){
     const d = designAdmin || window.bookThemeList(), k = designMonthSel, id = (d.months || {})[k], [y, m] = k.split("-");
     const status = document.getElementById("design-admin-status");
+    if (mact.dataset.mact === "pos"){ openCoverPos(d.themes.find(x => x.id === id)); return; }
     if (mact.dataset.mact === "try"){ designPreview = id; applyBookColor(id); renderAdminDesign(); status.textContent = "이 화면에서만 잠깐 입혀 봤어요."; return; }
     if (!(await showConfirmModal(`${y}년 ${+m}월 디자인을 뺄까요?\n그 달은 기본 디자인으로 돌아가요.`, "빼기"))) return;
     mact.disabled = true;
@@ -4141,6 +4167,145 @@ document.getElementById("month-set").addEventListener("click", async e => {
 });
 function renderAdminDesign(){
   renderAdminMonths(designAdmin || window.bookThemeList());
+  const ed = document.getElementById("cover-pos"); if (ed && !ed.hidden && ed.dataset.month !== designMonthSel) closeCoverPos(); // 달을 바꾸면 닫는다
+}
+/* ---------- 관리자: 표지 그림 맞추기 — 미리보기 표지에서 그림을 끌어 자리를, 막대로 확대를 정한다 (저장하면 모든 회원 표지에 같게) ---------- */
+let coverPosEd = null; // { theme, x, y, z, iw, ih }
+function coverPosBox(){
+  let ed = document.getElementById("cover-pos");
+  if (ed) return ed;
+  ed = document.createElement("div"); ed.id = "cover-pos"; ed.className = "cover-pos"; ed.hidden = true;
+  ed.innerHTML = `
+    <div class="cover-pos__frame" id="cover-pos-frame" tabindex="0" aria-label="표지 그림 — 끌거나 화살표 키로 옮기기"><i class="cover-pos__cross" aria-hidden="true"></i></div>
+    <div class="cover-pos__side">
+      <div class="cover-pos__group">
+        <span class="cover-pos__cap">위치</span>
+        <div class="cover-pos__pad" aria-label="그림 조금씩 옮기기">
+          <button type="button" data-nudge="0,-1" aria-label="위로" title="위로"><svg viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(0deg)"><path d="M6 14.5l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" data-nudge="-1,0" aria-label="왼쪽으로" title="왼쪽으로"><svg viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(-90deg)"><path d="M6 14.5l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" class="cover-pos__mid" data-cp="mid" aria-label="가운데로" title="가운데로"><i></i></button>
+          <button type="button" data-nudge="1,0" aria-label="오른쪽으로" title="오른쪽으로"><svg viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(90deg)"><path d="M6 14.5l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button type="button" data-nudge="0,1" aria-label="아래로" title="아래로"><svg viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(180deg)"><path d="M6 14.5l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+      <div class="cover-pos__group">
+        <span class="cover-pos__cap">확대 <b id="cover-pos-zv"></b></span>
+        <div class="cover-pos__zoom">
+          <button type="button" class="cover-pos__zb" data-zstep="-1" aria-label="조금 작게"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+          <input type="range" id="cover-pos-z" min="100" max="250" step="1" aria-label="확대">
+          <button type="button" class="cover-pos__zb" data-zstep="1" aria-label="조금 크게"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+        </div>
+      </div>
+      <div class="cover-pos__btns">
+        <button type="button" class="cover-pos__save" data-cp="save">저장</button>
+        <div class="cover-pos__sub">
+          <button type="button" data-cp="center">처음대로</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" data-cp="close">닫기</button>
+        </div>
+      </div>
+      <p class="form-note" id="cover-pos-status"></p>
+    </div>`;
+  document.getElementById("month-set-list").before(ed);
+  const frame = ed.querySelector("#cover-pos-frame");
+  // 끌기 — 그림을 끈 만큼 옮긴다 (그림이 틀보다 큰 쪽으로만 움직일 수 있다)
+  let drag = null;
+  frame.addEventListener("pointerdown", e => {
+    if (!coverPosEd) return;
+    frame.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY, px: coverPosEd.x, py: coverPosEd.y };
+    frame.classList.add("is-drag");
+  });
+  frame.addEventListener("pointermove", e => {
+    if (!drag || !coverPosEd) return;
+    const F = frame.getBoundingClientRect(), [w, h] = coverFitSize(coverPosEd.iw, coverPosEd.ih, F.width, F.height, coverPosEd.z / 100);
+    const ox = F.width - w, oy = F.height - h; // 남는 폭(음수 = 그림이 더 크다)
+    if (Math.abs(ox) > .5) coverPosEd.x = Math.min(100, Math.max(0, drag.px + (e.clientX - drag.x) / ox * 100));
+    if (Math.abs(oy) > .5) coverPosEd.y = Math.min(100, Math.max(0, drag.py + (e.clientY - drag.y) / oy * 100));
+    drawCoverPos();
+  });
+  const end = () => { drag = null; frame.classList.remove("is-drag"); };
+  frame.addEventListener("pointerup", end); frame.addEventListener("pointercancel", end);
+  ed.querySelector("#cover-pos-z").addEventListener("input", e => { if (!coverPosEd) return; coverPosEd.z = Number(e.target.value); drawCoverPos(); });
+  // 버튼으로 조금씩 — 미리보기에서 그림이 1px씩 움직이게 (누르고 있으면 계속, 점점 빠르게). 확대 ± 는 1%씩
+  const nudge = (dx, dy) => {
+    const c = coverPosEd; if (!c || !c.iw) return;
+    const F = frame.getBoundingClientRect(), [w, h] = coverFitSize(c.iw, c.ih, F.width, F.height, c.z / 100);
+    const ox = F.width - w, oy = F.height - h;
+    if (dx && Math.abs(ox) > .5) c.x = Math.min(100, Math.max(0, c.x + dx / ox * 100));
+    if (dy && Math.abs(oy) > .5) c.y = Math.min(100, Math.max(0, c.y + dy / oy * 100));
+    drawCoverPos();
+  };
+  const zstep = d => { const c = coverPosEd; if (!c) return; c.z = Math.min(250, Math.max(100, Math.round(c.z) + d)); drawCoverPos(); };
+  let rep = 0;
+  const stopRep = () => { clearTimeout(rep); rep = 0; };
+  ed.addEventListener("pointerdown", e => {
+    const b = e.target.closest("[data-nudge], [data-zstep]"); if (!b) return;
+    e.preventDefault();
+    const act = b.dataset.nudge ? () => { const [x, y] = b.dataset.nudge.split(",").map(Number); nudge(x, y); } : () => zstep(Number(b.dataset.zstep));
+    act();
+    let n = 0;
+    const loop = () => { act(); n++; rep = setTimeout(loop, n > 12 ? 25 : 70); };
+    stopRep(); rep = setTimeout(loop, 380);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(t => ed.addEventListener(t, e => { if (t !== "pointerleave" || e.target === ed) stopRep(); }));
+  document.addEventListener("pointerup", stopRep);
+  // 키보드 화살표 (Shift면 5배)
+  frame.addEventListener("keydown", e => {
+    const m = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]; if (!m) return;
+    e.preventDefault(); const k = e.shiftKey ? 5 : 1; nudge(m[0] * k, m[1] * k);
+  });
+  ed.addEventListener("click", async e => {
+    const b = e.target.closest("[data-cp]"); if (!b || !coverPosEd) return;
+    const status = ed.querySelector("#cover-pos-status");
+    if (b.dataset.cp === "center"){ Object.assign(coverPosEd, { x: 50, y: 50, z: 100 }); drawCoverPos(); return; }
+    if (b.dataset.cp === "mid"){ Object.assign(coverPosEd, { x: 50, y: 50 }); drawCoverPos(); return; }
+    if (b.dataset.cp === "close"){ closeCoverPos(); return; }
+    b.disabled = true; status.textContent = "저장하는 중…";
+    try {
+      const { theme, x, y, z } = coverPosEd;
+      await designPost({ action: "setCoverPos", id: theme.id, x, y, z });
+      status.textContent = "저장했어요. 모든 회원 표지에 이렇게 보여요.";
+    } catch (err){ status.textContent = err.message; }
+    b.disabled = false;
+  });
+  return ed;
+}
+function drawCoverPos(){
+  const c = coverPosEd; if (!c) return;
+  const ed = coverPosBox(), frame = ed.querySelector("#cover-pos-frame");
+  const F = frame.getBoundingClientRect();
+  const [w, h] = c.iw ? coverFitSize(c.iw, c.ih, F.width, F.height, c.z / 100) : [0, 0];
+  frame.style.backgroundImage = `url("${c.theme.cover}")`;
+  frame.style.backgroundSize = w ? `${w}px ${h}px` : "cover";
+  frame.style.backgroundPosition = `${c.x}% ${c.y}%`;
+  ed.querySelector("#cover-pos-z").value = c.z;
+  ed.querySelector("#cover-pos-zv").textContent = `${Math.round(c.z)}%`;
+  // 지금 이 디자인이 입혀져 있으면 진짜 표지에도 바로
+  if ((designPreview || bookColor()) === c.theme.id) window.bookThemeCoverPos({ x: c.x, y: c.y, z: c.z });
+}
+function openCoverPos(theme){
+  if (!theme || !theme.cover) return;
+  const p = theme.coverPos || { x: 50, y: 50, z: 100 };
+  coverPosEd = { theme, x: p.x, y: p.y, z: p.z || 100, iw: 0, ih: 0 };
+  const ed = coverPosBox(); ed.hidden = false; ed.dataset.month = designMonthSel;
+  ed.querySelector("#cover-pos-status").textContent = "";
+  // 미리보기 틀은 진짜 표지와 같은 모양(가로:세로)으로
+  // (책을 펼쳐 둔 폰 화면처럼 표지가 숨어 잴 수 없으면 책 크기 값으로)
+  const front = document.querySelector(".bk__front"), bs = getComputedStyle(elOf("bk"));
+  const fw = front && front.offsetWidth, fh = front && front.offsetHeight;
+  const ratio = fw && fh ? `${fw} / ${fh}` : (parseFloat(bs.getPropertyValue("--bk-w")) && parseFloat(bs.getPropertyValue("--bk-h")) ? `${parseFloat(bs.getPropertyValue("--bk-w"))} / ${parseFloat(bs.getPropertyValue("--bk-h"))}` : "");
+  if (ratio) ed.querySelector("#cover-pos-frame").style.aspectRatio = ratio;
+  const img = new Image();
+  img.onload = () => { if (coverPosEd && coverPosEd.theme === theme){ coverPosEd.iw = img.naturalWidth; coverPosEd.ih = img.naturalHeight; drawCoverPos(); } };
+  img.src = theme.cover;
+  drawCoverPos();
+  ed.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function closeCoverPos(){
+  const ed = document.getElementById("cover-pos"); if (ed) ed.hidden = true;
+  coverPosEd = null;
+  window.bookThemeCoverPos(); // 저장 안 한 것은 되돌린다 (저장했으면 저장한 값)
 }
 async function designPost(body){
   const r = await api("/themes", { method: "POST", body });
