@@ -140,7 +140,13 @@ function showView(id){
       mo.observe(rp, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"] }); // (class는 뽑기 기계처럼 계속 바뀌는 것이 있어 뺀다)
       setTimeout(() => mo.disconnect(), 2500);
     });
-    const place = () => { if (placed) return; placed = true; updateReader(); bkEl.classList.remove("is-reader-wait"); ghosts.forEach(g => g.remove()); ghosts = []; };
+    const place = () => {
+      if (placed) return; placed = true;
+      try { updateReader(); }
+      finally { bkEl.classList.remove("is-reader-wait"); ghosts.forEach(g => g.remove()); ghosts = []; }
+      // 안전장치 — 펼치는 동안 붙였던 본뜬 쪽이 어쩌다 남으면(빨리 연달아 누른 경우 등) 실제 쪽을 가려 반쪽이 깨져 보였다
+      setTimeout(() => { if (!bkEl.classList.contains("is-reader-wait")) document.querySelectorAll(".bk__open-ghost").forEach(g => g.remove()); }, 400);
+    };
     // 다 펼쳐진 순간 자리를 다시 잡는다 — 화면이 느려 1.6초 안전장치가 먼저 놓았더라도 마지막 크기에 맞춘다
     const onEnd = e => { if (e.target !== body || e.propertyName !== "width") return; body.removeEventListener("transitionend", onEnd); if (placed) updateReader(); else place(); };
     body.addEventListener("transitionend", onEnd);
@@ -2780,15 +2786,12 @@ function renderTabBadges(){
 function nextWeekPilsa(){ return bibleData ? thisWeekChapters(bibleData.startDate).find(a => !bibleDone.has(chapterKey(a.book, a.chapter))) || null : null; }
 function renderCoverMissions(){
   const ps = document.getElementById("cover-pilsa-sub"), ms = document.getElementById("cover-memo-sub");
-  if (!ps || !ms || !document.getElementById("bk-badge-mission")) return; // (예전 화면이 남아 있으면 — 멈추지 않게)
-  const bar = (id, d, n) => { document.getElementById(id).style.width = n ? `${Math.round(d / n * 100)}%` : "0"; };
-  let left = 0;
+  if (!ps || !ms) return;
   if (bibleData){
     const week = thisWeekChapters(bibleData.startDate);
     const done = week.filter(a => bibleDone.has(chapterKey(a.book, a.chapter))).length;
     ps.textContent = !week.length ? "이번 주 배정 없음" : `${done} / ${week.length}장`; // 이번 주 한 장 / 이번 주 배정
-    bar("cover-pilsa-bar", done, week.length); left += week.length - done;
-    document.getElementById("btn-cover-pilsa").disabled = !week.length; // 배정이 없으면 눌러도 열리지 않는다
+    document.getElementById("btn-cover-pilsa").disabled = !week.length || done >= week.length; // 배정이 없거나 이번 주 필사를 다 했으면 눌리지 않는다
     const nx = nextWeekPilsa(); if (nx) fetchChapter(nx.book, nx.chapter).catch(() => {}); // 누르면 바로 보이게 미리 받아 둔다
   } else ps.textContent = "";
   const me = getCurrentUser();
@@ -2796,43 +2799,14 @@ function renderCoverMissions(){
     const mine = memoChecksOf(me.name), week = getMemoWeek(0).slots.flat();
     const done = week.filter(v => mine.has(memoKey(v.chapter, v.verse))).length;
     ms.textContent = !week.length ? "이번 주 배정 없음" : `${done} / ${week.length}절`; // 이번 주 외운 절 / 이번 주 배정
-    bar("cover-memo-bar", done, week.length); left += week.length - done;
-    document.getElementById("btn-cover-memo").disabled = !week.length;
+    document.getElementById("btn-cover-memo").disabled = !week.length || done >= week.length; // 이번 주 암기를 다 했으면 눌리지 않는다
   } else ms.textContent = "";
-  const badge = document.getElementById("bk-badge-mission");
-  badge.textContent = left; badge.hidden = !(left > 0); // 이번 주에 남은 필사 장 + 암기 절
-  document.getElementById("btn-cover-pilsa").classList.toggle("is-done", !!bibleData && !nextWeekPilsa());
 }
-// 미션 카드 — 책 안의 움직임(transform)에 끌려가지 않게 body에 두고, 책갈피 바로 옆(왼쪽)에 띄운다
-const missionPop = document.getElementById("bk-mission-pop"), missionTab = document.getElementById("bk-tab-mission");
-if (missionPop) document.body.appendChild(missionPop);
-function placeMissionPop(){
-  const r = missionTab.getBoundingClientRect(), w = missionPop.offsetWidth, h = missionPop.offsetHeight;
-  const left = Math.max(8, Math.min(r.left - w - 10, window.innerWidth - w - 8));
-  const top = Math.max(8, Math.min(r.top - 6, window.innerHeight - h - 8));
-  missionPop.style.left = left + "px"; missionPop.style.top = top + "px";
-}
-function closeMissionPop(){ if (!missionPop) return; missionPop.hidden = true; missionTab.setAttribute("aria-expanded", "false"); missionTab.classList.remove("is-pop"); }
-if (missionTab && missionPop) missionTab.addEventListener("click", e => {
-  e.stopPropagation();
-  if (!missionPop.hidden){ closeMissionPop(); return; }
-  renderCoverMissions();
-  missionPop.hidden = false; missionTab.setAttribute("aria-expanded", "true"); missionTab.classList.add("is-pop");
-  placeMissionPop();
-  missionPop.classList.remove("is-in"); void missionPop.offsetWidth; missionPop.classList.add("is-in");
-  if (!bibleData) loadBibleData().then(renderCoverMissions).catch(() => {});
-  if (!memoData) api("/memorize").then(d => { if (!memoData) memoData = d; renderCoverMissions(); }).catch(() => {});
-});
-document.addEventListener("click", e => { if (missionPop && !missionPop.hidden && !missionPop.contains(e.target) && e.target !== missionTab) closeMissionPop(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && missionPop && !missionPop.hidden) closeMissionPop(); });
-window.addEventListener("resize", () => { if (missionPop && !missionPop.hidden) placeMissionPop(); });
-window.addEventListener("scroll", () => { if (missionPop && !missionPop.hidden) placeMissionPop(); }, { passive: true });
 // 받아 오기를 잠깐(최대 ms) 기다린다 — 실패해도 그대로 연다 (열린 화면이 다시 받아 오며 오류를 보여 준다)
 function waitBriefly(p, ms){ return Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, ms))]); }
 let coverGoing = false;
 document.getElementById("btn-cover-pilsa").addEventListener("click", async () => {
   if (coverGoing) return;
-  closeMissionPop();
   if (elOf("bk").classList.contains("is-reading") && !(await confirmLeaveMemoTest())) return; // 암기 시험 중이면 먼저 묻는다
   const next = nextWeekPilsa();
   // 본문을 먼저 받아 둔다 — 표지가 넘어가는 동안 펼칠 쪽에 본문이 바로 보이게
@@ -2848,7 +2822,6 @@ document.getElementById("btn-cover-pilsa").addEventListener("click", async () =>
 // 암기 미션 — 이번 주 배정 중 아직 안 외운 첫 절의 장(다 외웠으면 이번 주 첫 장)을 열어 절 고르는 화면으로
 document.getElementById("btn-cover-memo").addEventListener("click", async () => {
   if (coverGoing) return;
-  closeMissionPop();
   if (elOf("bk").classList.contains("is-reading") && !(await confirmLeaveMemoTest())) return;
   // 암기 기록을 먼저 받아 둔다 (아직 없을 때만)
   if (!memoData){
@@ -3085,28 +3058,6 @@ document.addEventListener("click", e => {
 });
 
 /* ---------- 퍼즐 완성 — 제목 있는 그림 + 이름 + "암기 완료!" ---------- */
-let pzMeasure = null;
-// 폭 maxW 안에서 줄을 나눈다 — 띄어쓰기 단위로, 한 낱말이 너무 길면 글자 단위로
-function wrapText(text, font, maxW){
-  pzMeasure = pzMeasure || document.createElement("canvas").getContext("2d");
-  pzMeasure.font = font;
-  const out = [];
-  String(text).split(/\n/).forEach(para => {
-    let line = "";
-    para.split(/\s+/).filter(Boolean).forEach(word => {
-      const tryLine = line ? line + " " + word : word;
-      if (pzMeasure.measureText(tryLine).width <= maxW){ line = tryLine; return; }
-      if (line) out.push(line);
-      line = "";
-      for (const ch of word){
-        if (pzMeasure.measureText(line + ch).width > maxW && line){ out.push(line); line = ""; }
-        line += ch;
-      }
-    });
-    if (line) out.push(line);
-  });
-  return out;
-}
 // 캔버스에 쓸 수 있는 색으로 — 디자인 값(color-mix 등)을 한 번 거쳐 바꾼다
 function canvasColor(css, fallback){
   const x = (canvasColor.c = canvasColor.c || document.createElement("canvas").getContext("2d"));
@@ -3120,38 +3071,19 @@ function canvasColor(css, fallback){
   return x.fillStyle;
 }
 // 완성 그림 가운데에 — 맑은 흰 종이 카드(금빛 가는 테두리) 위에 어록 · ── ✝ ── · 출처
-function drawCoverQuote(x, q, Wd, Hd){
-  const serif = getComputedStyle(document.documentElement).getPropertyValue("--serif").trim() || "serif";
+// 완성 그림 테두리 — 그림 바깥을 두르는 금빛 띠 하나 (안쪽 가는 줄 없이). 띠 폭 b, 그 안에 그림이 들어간다
+function drawWinFrame(x, W, H, b){
   const gold = canvasColor(getComputedStyle(document.getElementById("bk")).getPropertyValue("--bk-gold").trim(), "#c9a25e");
-  const fs = Wd * .042, lh = fs * 1.8, maxW = Wd * .6;
-  const lines = wrapText(q.text, `500 ${fs}px ${serif}`, maxW);
-  const sfs = fs * .78, ruleH = q.source ? fs * 1.6 : 0, srcH = q.source ? sfs * 1.5 : 0;
-  const textW = Math.max(...lines.map(t => pzMeasure.measureText(t).width), q.source ? fs * 8 : 0);
-  const padX = fs * 1.6, padY = fs * 1.3;
-  const w = Math.min(Wd * .82, textW + padX * 2), h = lines.length * lh + ruleH + srcH + padY * 2;
-  const cx = Wd / 2, top = (Hd - h) / 2, left = cx - w / 2, r = fs * .7;
-  const rr = (a, b, ww, hh, rad) => { x.beginPath(); if (x.roundRect) x.roundRect(a, b, ww, hh, rad); else x.rect(a, b, ww, hh); };
-  // 바탕 — 테두리 없이, 가장자리가 스르르 사라지는 연한 흰 빛 (그림자만 그려 번지게: 모든 브라우저에서 같게)
+  const g = x.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, "#FFF1C9"); g.addColorStop(.3, gold); g.addColorStop(.55, "#F6DFA0"); g.addColorStop(1, "#A9772F");
   x.save();
-  const off = Wd * 4, blur = fs * 2.2;
-  x.shadowColor = "rgba(255,252,246,.62)"; x.shadowBlur = blur; x.shadowOffsetX = off;
-  x.fillStyle = "#000"; rr(left - off + blur * .35, top + blur * .35, w - blur * .7, h - blur * .7, r * 2); x.fill();
-  x.restore();
-  // 어록
-  x.save();
-  x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "#3a2814"; x.font = `500 ${fs}px ${serif}`;
-  x.shadowColor = "rgba(255,250,238,.95)"; x.shadowBlur = fs * .45; // 바탕이 연해도 글자가 또렷하게 — 글자 둘레에 흰 빛
-  lines.forEach((t, i) => x.fillText(t, cx, top + padY + lh * (i + .5)));
-  if (q.source){
-    // ── ✝ ──
-    const ry = top + padY + lines.length * lh + ruleH * .5, rw = Math.min(fs * 9, w * .6), gap = fs * .6;
-    x.strokeStyle = gold; x.lineWidth = 1.5;
-    x.beginPath(); x.moveTo(cx - rw / 2, ry); x.lineTo(cx - gap, ry); x.moveTo(cx + gap, ry); x.lineTo(cx + rw / 2, ry); x.stroke();
-    x.fillStyle = gold; x.font = `${fs * .85}px ${serif}`; x.fillText("✝", cx, ry);
-    // 출처
-    x.fillStyle = "#5e4326"; x.font = `500 ${sfs}px ${serif}`;
-    x.fillText(q.source, cx, ry + ruleH * .5 + srcH * .5);
-  }
+  x.fillStyle = g;
+  x.beginPath(); if (x.roundRect) x.roundRect(0, 0, W, H, b * 1.1); else x.rect(0, 0, W, H); x.fill();
+  // 띠 바깥 가장자리 살짝 어둡게, 안쪽(그림 닿는 곳) 가장자리는 그늘 — 액자처럼 도톰해 보이게
+  x.strokeStyle = "rgba(90,58,18,.55)"; x.lineWidth = 2;
+  x.beginPath(); if (x.roundRect) x.roundRect(1, 1, W - 2, H - 2, b * 1.1); else x.rect(1, 1, W - 2, H - 2); x.stroke();
+  x.strokeStyle = "rgba(70,45,12,.6)"; x.lineWidth = 3;
+  x.beginPath(); if (x.roundRect) x.roundRect(b - 1.5, b - 1.5, W - b * 2 + 3, H - b * 2 + 3, b * .5); else x.rect(b - 1.5, b - 1.5, W - b * 2 + 3, H - b * 2 + 3); x.stroke();
   x.restore();
 }
 // 오른쪽 아래 — 금빛 가는 줄 · "요한계시록 9장" · 붓글씨 이름, 그 왼쪽 위에 붉은 "암기 완료!" 도장
@@ -3211,12 +3143,17 @@ function puzzleWinImage(ch){
     const draw = img => {
       // 그림 비율 그대로 (없으면 쪽 비율)
       const Wd = 1000, Hd = img ? Math.round(Wd * img.naturalHeight / img.naturalWidth) : Math.round(Wd / .68);
-      const c = document.createElement("canvas"); c.width = Wd; c.height = Hd;
+      // 그림 바깥에 금빛 테두리 띠(b)를 두른다 — 테두리가 그림 위에 겹치지 않게, 캔버스를 띠만큼 키운다
+      const b = Math.round(Wd * .026);
+      const c = document.createElement("canvas"); c.width = Wd + b * 2; c.height = Hd + b * 2;
       const x = c.getContext("2d");
+      drawWinFrame(x, c.width, c.height, b);
+      x.save(); x.translate(b, b);
+      x.beginPath(); if (x.roundRect) x.roundRect(0, 0, Wd, Hd, b * .5); else x.rect(0, 0, Wd, Hd); x.clip();
       x.fillStyle = paper; x.fillRect(0, 0, Wd, Hd);
       if (img) x.drawImage(img, 0, 0, Wd, Hd);
-      if (a.quote && a.quote.text) drawCoverQuote(x, a.quote, Wd, Hd); // 관리자가 그 장에 넣은 어록 — 가운데, 연한 흰 빛 위에
       drawPuzzleSign(x, me.name || "", ch, Wd, Hd);
+      x.restore();
       try { resolve(c.toDataURL("image/jpeg", .92)); } catch { resolve(""); }
     };
     const go = () => {
@@ -4224,13 +4161,11 @@ function renderMemoArtAdmin(){
     slot.classList.toggle("has-img", !!url);
     slot.querySelector(".design-img__thumb").style.backgroundImage = url ? `url("${url}")` : "";
   });
-  const ta = document.getElementById("memo-art-quote"), src = document.getElementById("memo-art-src");
-  if (ta.dataset.ch !== String(ch)){ ta.dataset.ch = String(ch); ta.value = a.quote ? a.quote.text : ""; src.value = a.quote ? a.quote.source || "" : ""; }
   // 넣어 둔 장 한눈에 — 누르면 그 장으로
-  const set = Object.keys(all).map(Number).sort((x, y) => x - y);
+  const set = Object.keys(all).filter(c => all[c].plain || all[c].title).map(Number).sort((x, y) => x - y);
   document.getElementById("memo-art-list").innerHTML = set.length
     ? `<span class="month-set__list-label">넣어 둔 장</span>` + set.map(c => {
-        const o = all[c], bits = [o.plain ? "퍼즐" : "", o.title ? "완성" : "", o.quote ? "어록" : ""].filter(Boolean).join("·");
+        const o = all[c], bits = [o.plain ? "퍼즐" : "", o.title ? "완성" : ""].filter(Boolean).join("·");
         return `<button type="button" class="month-set__chip${c === ch ? " is-on" : ""}" data-art-go="${c}">${c}장 · ${bits}</button>`;
       }).join("")
     : `<span class="month-set__list-label">아직 넣어 둔 장이 없어요</span>`;
@@ -4282,15 +4217,6 @@ if (memoArtBox){
       try { await designPost({ action: "clearMemoArt", chapter: memoArtCh, kind: slot.dataset.artKind }); status.textContent = "그림을 뺐어요."; renderAllPuzzles(); }
       catch (err){ status.textContent = err.message; }
       slot.classList.remove("is-busy"); renderMemoArtAdmin(); return;
-    }
-    if (e.target.closest("#memo-art-save")){
-      const btn = e.target.closest("#memo-art-save"), status = document.getElementById("memo-art-status");
-      btn.disabled = true; status.textContent = "저장하는 중…";
-      try {
-        await designPost({ action: "setMemoQuote", chapter: memoArtCh, text: document.getElementById("memo-art-quote").value, source: document.getElementById("memo-art-src").value });
-        status.textContent = `${memoArtCh}장 어록을 저장했어요.`;
-      } catch (err){ status.textContent = err.message; }
-      btn.disabled = false; document.getElementById("memo-art-quote").dataset.ch = ""; renderMemoArtAdmin();
     }
   });
   box.querySelectorAll("[data-art-kind]").forEach(slot => {

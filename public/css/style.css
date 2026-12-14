@@ -2917,7 +2917,9 @@ body.is-home #view-home{ padding-top:0; }
 
 /* 암기 왼쪽 쪽 퍼즐 — 쪽 그림 위에 깔린다 (금빛 테두리·모서리 문양과 글자는 그 위) */
 #bk-toc[data-sec="memo"]::before{ z-index:1; }
-#bk-toc[data-sec="memo"] > :not(.memo-puzzle){ position:relative; z-index:2; }
+#bk-toc[data-sec="memo"] > :not(.memo-puzzle):not(.bk__part){ position:relative; z-index:2; }
+/* 펼치는 동안 붙여 두는 본뜬 쪽은 퍼즐·퍼즐 이동 단추보다 위에, 제자리(쪽 전체)에 — 위 규칙에 걸려 밀려나면 왼쪽 반이 퍼즐로 깨져 보였다 */
+#bk-toc > .bk__part.bk__open-ghost{ position:absolute; z-index:6; }
 .memo-puzzle{ position:absolute; inset:0; width:100%; height:100%; z-index:0; pointer-events:none; border-radius:inherit; overflow:hidden; }
 .memo-puzzle__veil{ fill: var(--bk-paper); fill-opacity:.62; }                    /* 아직 못 맞춘 조각 — 더 연하게 */
 .memo-puzzle__line{ fill:none; stroke: rgba(var(--bk-gold-rgb),.28); stroke-width:1; } /* 조각 금 */
@@ -3204,7 +3206,7 @@ body.is-home #view-home{ padding-top:0; }
 .pz-win__card{ position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; gap:12px; max-height:100%; }
 .pz-win__title{ margin:0; font-family: var(--serif); font-weight:800; font-size: clamp(1.2rem, 4.5vw, 1.8rem); color:#fff3c4;
   text-shadow: 0 2px 0 #b9832e, 0 0 18px rgba(255,214,110,.8); letter-spacing:.02em; text-align:center; }
-.pz-win__img{ display:block; width: min(86vw, calc((100dvh - 170px) * .68)); aspect-ratio:.68; object-fit:cover; border-radius:10px;
+.pz-win__img{ display:block; width:auto; height:auto; max-width: 86vw; max-height: calc(100dvh - 170px); object-fit:contain; border-radius:12px; /* 잘리지 않게 그림 비율 그대로 (테두리 위·아래까지 다 보이게) */
   box-shadow: 0 18px 50px rgba(0,0,0,.5), 0 0 60px rgba(255,210,110,.45); background:#fbf6ec; } /* 테두리 없이 그림만 */
 .pz-win__btns{ display:flex; gap:10px; }
 .pz-win__btns .btn{ min-width:96px; justify-content:center; }
@@ -3332,37 +3334,6 @@ body.is-home #view-home{ padding-top:0; }
 .admin-panel:has(> .admin-fold){ gap:0 !important; row-gap:0 !important; } /* 예전 칸 사이 간격(책 디자인 화면 26px)이 접는 칸 사이에 빈 띠로 남았다 */
 .board-react{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; } /* 꾹 눌러도 글자 고르기·메뉴가 뜨지 않게 */
 
-/* ===== 미션 책갈피 + 미션 카드 (표지의 "필사 미션 · 암기 미션" 단추를 옮겨 왔다) ===== */
-.bk__tab.is-mission{ background:#B79BDB; color:#331A5C; }
-.bk .bk__tabs .bk__tab.is-mission.is-pop{ filter: saturate(1.15) brightness(1.06); box-shadow: 4px 4px 12px rgba(0,0,0,.3); }
-.bk-mission-pop{
-  position:fixed; z-index:1200; width: 236px; padding: 14px 14px 12px; border-radius: 14px;
-  background: var(--bk-paper, #FCF7EE); color:#3a2814;
-  border: 1px solid rgba(var(--bk-gold-rgb, 201,162,94), .55);
-  box-shadow: 0 14px 36px rgba(40,24,8,.28), 0 2px 6px rgba(40,24,8,.12);
-  display:flex; flex-direction:column; gap:8px;
-}
-.bk-mission-pop[hidden]{ display:none; }
-.bk-mission-pop.is-in{ animation: missionIn .22s cubic-bezier(.2,1.3,.4,1) both; }
-@keyframes missionIn{ from{ opacity:0; transform: translateX(10px) scale(.96); } }
-.bk-mission-pop__title{ margin:0 2px 2px; font-family: var(--serif); font-weight:700; font-size:.82rem; letter-spacing:.2em; color:#8a6a44; }
-.bk-mission-pop__item{
-  display:grid; grid-template-columns: 1fr auto; align-items:center; gap: 6px 10px; text-align:left;
-  padding: 11px 12px 12px; border-radius: 10px; cursor:pointer; font:inherit; color:inherit;
-  background: rgba(255,255,255,.7); border: 1px solid rgba(var(--bk-gold-rgb, 201,162,94), .35);
-  transition: transform .15s, box-shadow .15s, background-color .15s;
-}
-.bk-mission-pop__item:hover:not(:disabled){ transform: translateY(-1px); background:#fff; box-shadow: 0 4px 12px rgba(60,36,12,.14); }
-.bk-mission-pop__item:disabled{ cursor:default; opacity:.55; }
-.bk-mission-pop__item.is-pilsa{ border-left: 4px solid #E9C07A; }
-.bk-mission-pop__item.is-memo{ border-left: 4px solid #E89A8C; }
-.bk-mission-pop__name{ font-family: var(--serif); font-weight:700; font-size: 1rem; letter-spacing:.12em; }
-.bk-mission-pop__sub{ font-family: var(--mono); font-size:.8rem; color:#7a5a36; font-weight:600; }
-.bk-mission-pop__bar{ grid-column: 1 / -1; height:5px; border-radius:3px; background: rgba(var(--ink-rgb, 60,40,20), .08); overflow:hidden; }
-.bk-mission-pop__bar i{ display:block; height:100%; width:0; border-radius:inherit; background: linear-gradient(90deg, #d9a54a, #c9584a); transition: width .4s; }
-.bk-mission-pop__item.is-pilsa .bk-mission-pop__bar i{ background: linear-gradient(90deg, #E9C07A, #c99a3e); }
-.bk-mission-pop__item.is-memo .bk-mission-pop__bar i{ background: linear-gradient(90deg, #E89A8C, #c9584a); }
-
 /* ===== 장별 암기 퍼즐 ===== */
 /* 아직 미션이 오지 않은 조각 — 더 짙게 덮고 금도 흐리게 (외워 체크해도 미션이 와야 열린다) */
 .memo-puzzle__veil.is-locked{ fill-opacity:.8; }
@@ -3420,3 +3391,26 @@ body.is-home #view-home{ padding-top:0; }
   .bk.is-reading.is-phone-open .bk__body > :not(.bk__cover){ visibility:hidden; }
   .bk.is-reading.is-phone-open .bk__reader{ visibility:visible; }
 }
+
+/* 표지 미션(필사 미션 · 암기 미션) 뒤 — 예전 어록 바탕처럼 가장자리가 번지듯 옅은 빛을 깔아 그림 위에서도 잘 보이게 */
+:root .bk:not(.bk--auth) .bk__front .bk__missions{ background:none; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; isolation:isolate; }
+/* 바탕은 뒤에 따로 깔고, 가장자리로 갈수록 투명해지게(가림막) — 흐림·바탕의 네모난 경계선이 보이지 않는다 */
+:root .bk:not(.bk--auth) .bk__front .bk__missions::after{
+  content:""; position:absolute; z-index:-1; inset: -42% -12%; pointer-events:none;
+  background: color-mix(in srgb, var(--bk-paper, #FCF7EE) 72%, transparent);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  /* 직사각형 — 가로·세로 가림막을 겹쳐 네 변만 부드럽게 사라진다 (둥근 타원이 아니라) */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 16%, #000 84%, transparent), linear-gradient(to bottom, transparent, #000 26%, #000 74%, transparent);
+  -webkit-mask-composite: source-in;
+          mask-image: linear-gradient(to right, transparent, #000 16%, #000 84%, transparent), linear-gradient(to bottom, transparent, #000 26%, #000 74%, transparent);
+          mask-composite: intersect;
+}
+:root .bk .bk__front .bk__mission{ color: #4A3420; -webkit-backdrop-filter:none; backdrop-filter:none; }
+:root .bk .bk__front .bk__mission-sub{ color: #6E4E30; font-weight:600; }
+:root .bk .bk__front .bk__mission + .bk__mission::before,
+:root .bk .bk__front .bk__mission-name::after{ background: rgba(110,78,48,.5); }
+/* 표지 미션의 진행(5 / 5장) — 더 크고 또렷하게 */
+:root .bk .bk__front .bk__mission-sub{ font-size: 1em; font-weight:700; letter-spacing:.04em; margin-top:.15em; }
+:root .bk .bk__front .bk__mission:disabled{ opacity:.6; cursor:default; }
+.bk:not(.bk--auth) .bk__front{ --mis-h: 4.3em; } /* 진행 글씨를 키운 만큼 줄 높이도 */
+:root .bk .bk__front .bk__mission-sub{ white-space:nowrap; } /* 좁은 폰에서 "5 / 5"와 "장"이 두 줄로 갈라지지 않게 */

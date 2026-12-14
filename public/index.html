@@ -148,6 +148,17 @@
               <figure class="bk__photo is-empty" id="home-hero"><!-- 처음엔 사진 없음 — 새로고침하자마자 빈 사진 틀 대신 로고가 보이게 (홈 사진은 쓰지 않는다) -->
                 <img id="home-photo" alt="" hidden>
               </figure>
+              <!-- 표지 맨 아래 — 이번 주 필사·암기로 바로 (남은 개수는 app.js renderCoverMissions가 채운다) -->
+              <nav class="bk__missions" id="bk-missions" aria-label="바로 가기">
+                <button type="button" class="bk__mission" id="btn-cover-pilsa">
+                  <span class="bk__mission-name">필사 미션</span>
+                  <span class="bk__mission-sub" id="cover-pilsa-sub"></span>
+                </button>
+                <button type="button" class="bk__mission" id="btn-cover-memo">
+                  <span class="bk__mission-name">암기 미션</span>
+                  <span class="bk__mission-sub" id="cover-memo-sub"></span>
+                </button>
+              </nav>
             </div>
             <div class="bk__back" id="bk-toc"></div>
           </div>
@@ -571,7 +582,7 @@
             <div class="admin-panel" id="admin-memoplan" hidden>
               <!-- 암기 퍼즐 그림: 장마다 그림 2장(제목 없는 것 = 퍼즐, 제목 있는 것 = 다 맞추면 크게) + 어록 (서버: netlify/functions/themes.js) -->
               <section class="memo-art-admin" id="memo-art-admin">
-                <h4>암기 퍼즐 그림 · 어록</h4>
+                <h4>암기 퍼즐 그림</h4>
                 <p class="form-note">장마다 그림 2장을 넣어요. <b>① 제목 없는 그림</b>은 암기 왼쪽 쪽에 퍼즐로 깔리고(조각 수 = 그 장 절 수), 미션으로 배정된 절을 외울 때마다 한 조각씩 드러나요.
                   퍼즐을 다 맞추면 <b>② 제목 있는 그림</b>이 크게 뜨고, 그 위 가운데에 <b>어록</b>, 오른쪽 아래에 이름과 "암기 완료!"가 들어가요. 그림을 안 넣은 장은 그 달 책 디자인 그림을 써요.</p>
                 <div class="month-set__nav memo-art-admin__nav">
@@ -595,12 +606,7 @@
                     <small>완성 — 눌러서 고르거나 끌어다 놓기</small>
                   </label>
                 </div>
-                <label class="month-set__row"><span>어록</span><textarea id="memo-art-quote" rows="3" maxlength="120" placeholder="퍼즐 완성 그림 가운데에 들어갈 말씀 (비우면 어록 없이)"></textarea></label>
-                <label class="month-set__row"><span>출처</span><input type="text" id="memo-art-src" maxlength="40" placeholder="선택 — 예: 요한계시록 21:4"></label>
-                <div class="month-set__foot">
-                  <button type="button" class="btn btn--primary" id="memo-art-save">어록 저장</button>
-                  <span class="form-note" id="memo-art-status"></span>
-                </div>
+                <div class="month-set__foot"><span class="form-note" id="memo-art-status"></span></div>
                 <div class="month-set__list" id="memo-art-list"></div>
               </section>
               <section>
@@ -718,7 +724,6 @@
             <svg class="bk__goback-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
           </button>
           <!-- 미션 책갈피 — 누르면 옆에 "필사 미션 · 암기 미션" 카드가 뜨고, 고르면 이번 주 남은 것으로 바로 간다 (app.js renderCoverMissions) -->
-          <button type="button" class="bk__tab is-mission" id="bk-tab-mission" aria-haspopup="true" aria-expanded="false">미션<span class="bk__tab-badge" id="bk-badge-mission" hidden></span></button>
           <button type="button" class="bk__tab is-ot" data-bk-sec="ot">구약<span class="bk__tab-badge" id="bk-badge-ot" hidden></span></button>
           <button type="button" class="bk__tab is-nt" data-bk-sec="nt">신약<span class="bk__tab-badge" id="bk-badge-nt" hidden></span></button>
           <button type="button" class="bk__tab is-memo" data-bk-sec="memo">암기<span class="bk__tab-badge" id="bk-badge-memo" hidden></span></button>
@@ -726,20 +731,6 @@
           <button type="button" class="bk__tab is-gacha" data-bk-go="gacha">뽑기<span class="bk__tab-badge" id="bk-gacha-badge" hidden></span></button>
           <button type="button" class="bk__tab is-settings" data-bk-sec="settings">설정</button>
         </nav>
-        <!-- 미션 카드 (미션 책갈피 옆에 뜬다) -->
-        <div class="bk-mission-pop" id="bk-mission-pop" role="menu" hidden>
-          <p class="bk-mission-pop__title">이번 주 미션</p>
-          <button type="button" class="bk-mission-pop__item is-pilsa" id="btn-cover-pilsa" role="menuitem">
-            <span class="bk-mission-pop__name">필사 미션</span>
-            <span class="bk-mission-pop__sub" id="cover-pilsa-sub"></span>
-            <span class="bk-mission-pop__bar"><i id="cover-pilsa-bar"></i></span>
-          </button>
-          <button type="button" class="bk-mission-pop__item is-memo" id="btn-cover-memo" role="menuitem">
-            <span class="bk-mission-pop__name">암기 미션</span>
-            <span class="bk-mission-pop__sub" id="cover-memo-sub"></span>
-            <span class="bk-mission-pop__bar"><i id="cover-memo-bar"></i></span>
-          </button>
-        </div>
       </div>
 
     </section>
