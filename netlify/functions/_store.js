@@ -79,17 +79,39 @@ async function client(){
 const SHORT_TTL_MS = 20 * 1000;   // 회원 목록/제출 기록: 자주 바뀌니 짧게
 const CONTENT_TTL_MS = 2 * 60 * 1000; // 필사 원문: 관리자만 가끔 바꾸니 좀 더 길게
 
-const cache = { users: null, submissions: null, chapters: null, memoChecks: null, board: null }; // 각각 { at, data }
+const cache = {};    // { [이름]: { at, data } }
+const inflight = {}; // { [이름]: 지금 읽는 중인 Promise } — 같은 때 들어온 같은 읽기는 시트를 한 번만 부른다
+const gen = {};      // { [이름]: 비운 횟수 } — 읽는 도중 쓰기로 비워졌으면 그 읽기 결과는 담지 않는다
 
-function cacheGet(key, ttl){
+// 구글이 "1분 읽기 한도 넘음"으로 거절했는지
+function isQuotaError(err){
+  const m = String((err && err.message) || "");
+  return (err && (err.code === 429 || err.status === 429)) || /quota exceeded|rate ?limit/i.test(m);
+}
+// 캐시를 거쳐 읽는다 — ttl 안이면 담아 둔 것, 아니면 fn()으로 새로 읽어 담는다.
+// 한도에 걸려 못 읽으면, 예전에 읽어 둔 것이 있으면 (오래됐어도) 그것을 돌려준다 — 화면이 오류로 멈추지 않게
+async function cached(key, ttl, fn){
   const c = cache[key];
-  return c && Date.now() - c.at < ttl ? c.data : null;
+  if (c && Date.now() - c.at < ttl) return c.data;
+  if (inflight[key]) return inflight[key];
+  const g = gen[key] || 0;
+  const p = (async () => {
+    try {
+      const data = await fn();
+      if ((gen[key] || 0) === g) cache[key] = { at: Date.now(), data };
+      return data;
+    } catch (err) {
+      if (c && isQuotaError(err)){ console.warn(`[store] 시트 읽기 한도 — "${key}"는 담아 둔 값으로`); return c.data; }
+      throw err;
+    } finally {
+      if (inflight[key] === p) delete inflight[key];
+    }
+  })();
+  inflight[key] = p;
+  return p;
 }
-function cacheSet(key, data){
-  cache[key] = { at: Date.now(), data };
-}
-function cacheClear(key){
-  cache[key] = null;
+function cacheClear(...keys){
+  keys.forEach(key => { cache[key] = null; delete inflight[key]; gen[key] = (gen[key] || 0) + 1; });
 }
 
 // 시트는 줄 끝의 빈 칸을 잘라서 돌려준다 — 그대로 다시 쓰면 그 칸은 덮어쓰지 않아 예전 값이 남으므로 칸 수를 맞춘다
@@ -121,15 +143,13 @@ async function replaceRows(sheets, title, lastCol, firstRow, rows, oldCount){
 
 /* ---------- Users ---------- */
 
-async function getUsers(){
-  const cached = cacheGet("users", SHORT_TTL_MS);
-  if (cached) return cached;
+function getUsers(){ return cached("users", SHORT_TTL_MS, readUsers); }
+async function readUsers(){
   const sheets = await client();
   const res = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: rng("Users", "A2:E") });
   const data = (res.data.values || []).map(r => ({
     name: r[0], passwordHash: r[1], nickname: r[2] || "", status: r[3], role: r[4],
   }));
-  cacheSet("users", data);
   return data;
 }
 
@@ -191,16 +211,14 @@ async function reorderUsers(orderedNames){
 
 /* ---------- Submissions ---------- */
 
-async function getSubmissions(){
-  const cached = cacheGet("submissions", SHORT_TTL_MS);
-  if (cached) return cached;
+function getSubmissions(){ return cached("submissions", SHORT_TTL_MS, readSubmissions); }
+async function readSubmissions(){
   const sheets = await client();
   const res = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: rng("Submissions", "A2:E") });
   const data = (res.data.values || []).map(r => ({
     name: r[0], dayIndex: r[1] === "" || r[1] == null ? null : Number(r[1]), at: r[2],
     book: r[3] || "", chapter: r[4] ? Number(r[4]) : 0,
   }));
-  cacheSet("submissions", data);
   return data;
 }
 
@@ -220,7 +238,9 @@ async function addSubmission(sub){
 
 /* ---------- Config ---------- */
 
-async function getConfig(){
+// 설정은 거의 모든 요청이 읽는다 — 짧게 캐시 (바꾸면 바로 비운다)
+function getConfig(){ return cached("config", SHORT_TTL_MS, readConfig); }
+async function readConfig(){
   const sheets = await client();
   const res = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: rng("Config", "A2:B") });
   const rows = res.data.values || [];
@@ -279,10 +299,12 @@ async function setConfig(patch){
       rows[idx] = [key, value];
     }
   }
+  cacheClear("config");
 }
 
 // 배정 달력에서 날짜 하나의 개수를 바꾼다 — kind: "pilsa" | "memo", count: 0~5 또는 null(기본대로)
 async function setScheduleOverride(kind, date, count){
+  cacheClear("config"); // 고치기 전에는 늘 새로 읽는다 (다른 서버에서 바꾼 것을 덮어쓰지 않게)
   const key = kind === "memo" ? "memo_overrides" : "pilsa_overrides";
   const all = { ...(await getConfig())[key] };
   if (count === null) delete all[date]; else all[date] = count;
@@ -294,14 +316,12 @@ async function setScheduleOverride(kind, date, count){
 
 // 절 하나하나가 아니라 Chapters 표 전체를 캐시한다 — 회원이 각자 다른 책/장을 열어도
 // (관리자가 방금 저장한 게 아닌 이상) 한 번 읽은 원문으로 돌려막을 수 있기 때문
-async function getChaptersRaw(){
-  const cached = cacheGet("chapters", CONTENT_TTL_MS);
-  if (cached) return cached;
-  const sheets = await client();
-  const res = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: rng("Chapters", "A2:D") });
-  const data = res.data.values || [];
-  cacheSet("chapters", data);
-  return data;
+function getChaptersRaw(){
+  return cached("chapters", CONTENT_TTL_MS, async () => {
+    const sheets = await client();
+    const res = await sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: rng("Chapters", "A2:D") });
+    return res.data.values || [];
+  });
 }
 
 async function getChapterVerses(book, chapter){
@@ -440,9 +460,8 @@ async function readMemoRows(sheets, range){
 // 체크/해제를 행 수정·삭제가 아니라 기록 추가(append)로만 남기고, 같은 절은 맨 마지막 기록이
 // 현재 상태다 — 여러 사람이 동시에 체크해도 서로의 행 위치를 건드리지 않아 꼬이지 않는다.
 // 반환: { [이름]: ["장:절", ...] } (현재 체크되어 있는 절만)
-async function getMemoChecks(){
-  const cached = cacheGet("memoChecks", SHORT_TTL_MS);
-  if (cached) return cached;
+function getMemoChecks(){ return cached("memoChecks", SHORT_TTL_MS, readMemoChecks); }
+async function readMemoChecks(){
   const sheets = await client();
   const rows = await readMemoRows(sheets, rng("Memorize", "A2:E"));
   const sets = {};
@@ -455,7 +474,6 @@ async function getMemoChecks(){
   });
   const data = {};
   Object.keys(sets).forEach(name => { data[name] = [...sets[name]]; });
-  cacheSet("memoChecks", data);
   return data;
 }
 
@@ -472,10 +490,12 @@ const memoTab = kind => kind === "practice" ? "MemoPractice" : "MemoTests";
 
 // 반환: [{ name, at, chapter, from, to, answers: [{ verse, text }], sent, seen, kind }] — 탭마다 최근 것이 먼저
 // (sent: 결과를 받은 시각, seen: 본인이 결과를 확인한 시각 — 없으면 "")
-async function getMemoTests(){
-  const sheets = await client();
-  const [exam, practice] = await Promise.all([readMemoTestTab(sheets, "exam"), readMemoTestTab(sheets, "practice")]);
-  return [...exam, ...practice];
+function getMemoTests(){
+  return cached("memoTests", SHORT_TTL_MS, async () => {
+    const sheets = await client();
+    const [exam, practice] = await Promise.all([readMemoTestTab(sheets, "exam"), readMemoTestTab(sheets, "practice")]);
+    return [...exam, ...practice];
+  });
 }
 async function readMemoTestTab(sheets, kind){
   // 예전 방식(values.append)이 A열이 아닌 엉뚱한 열에 붙여 둔 기록도 찾아낸다 — 이름 다음 칸이 제출시각이면 그 자리부터를 한 줄로 본다
@@ -497,56 +517,64 @@ async function readMemoTestTab(sheets, kind){
 
 // 채점자가 한 사람의 테스트 결과를 보냄 — 그 줄(이름 + 제출시각으로 찾음)의 "보냄"에 시각 기록. 반환: 찾았는지
 async function markMemoTestSent(name, at){
-  const sheets = await client();
-  const rows = await readMemoRows(sheets, rng("MemoTests", "A2:B"));
-  const idx = rows.findIndex(r => r[0] === name && r[1] === at);
-  if (idx === -1) return false;
-  const sheetRow = idx + 2;
-  await sheets.spreadsheets.values.update({
-    spreadsheetId: SHEET_ID, range: rng("MemoTests", `G${sheetRow}`), valueInputOption: "RAW",
-    requestBody: { values: [[new Date().toISOString()]] },
-  });
-  return true;
+  try {
+    const sheets = await client();
+    const rows = await readMemoRows(sheets, rng("MemoTests", "A2:B"));
+    const idx = rows.findIndex(r => r[0] === name && r[1] === at);
+    if (idx === -1) return false;
+    const sheetRow = idx + 2;
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SHEET_ID, range: rng("MemoTests", `G${sheetRow}`), valueInputOption: "RAW",
+      requestBody: { values: [[new Date().toISOString()]] },
+    });
+    return true;
+  } finally { cacheClear("memoTests"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 // 본인이 받은 결과 창을 닫으면 "확인"에 시각만 남긴다 (기록은 지우지 않음) — 결과를 받은 본인 줄만, 두 탭 모두
 async function markMemoTestsSeen(name, ats){
-  const sheets = await client();
-  const now = new Date().toISOString();
-  const data = [];
-  for (const kind of ["exam", "practice"]){
-    const rows = await readMemoRows(sheets, rng(memoTab(kind), "A2:H"));
-    rows.forEach((r, i) => {
-      if (r[0] !== name || !ats.includes(r[1]) || !r[6] || r[7]) return;
-      data.push({ range: rng(memoTab(kind), `H${i + 2}`), values: [[now]] });
-    });
-  }
-  if (data.length){ // 여러 줄이어도 한 번에 쓴다
-    await sheets.spreadsheets.values.batchUpdate({ spreadsheetId: SHEET_ID, requestBody: { valueInputOption: "RAW", data } });
-  }
-  return data.length;
+  try {
+    const sheets = await client();
+    const now = new Date().toISOString();
+    const data = [];
+    for (const kind of ["exam", "practice"]){
+      const rows = await readMemoRows(sheets, rng(memoTab(kind), "A2:H"));
+      rows.forEach((r, i) => {
+        if (r[0] !== name || !ats.includes(r[1]) || !r[6] || r[7]) return;
+        data.push({ range: rng(memoTab(kind), `H${i + 2}`), values: [[now]] });
+      });
+    }
+    if (data.length){ // 여러 줄이어도 한 번에 쓴다
+      await sheets.spreadsheets.values.batchUpdate({ spreadsheetId: SHEET_ID, requestBody: { valueInputOption: "RAW", data } });
+    }
+    return data.length;
+  } finally { cacheClear("memoTests"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 // 관리자: 기록 한 줄 지우기 (그 종류의 탭에서 이름 + 제출시각으로 찾음)
 async function deleteMemoTest(name, at, kind){
-  const sheets = await client();
-  const rows = await readMemoRows(sheets, rng(memoTab(kind), "A2:B"));
-  const idx = rows.findIndex(r => r[0] === name && r[1] === at);
-  if (idx === -1) return false;
-  await deleteDataRow(sheets, memoTab(kind), idx);
-  return true;
+  try {
+    const sheets = await client();
+    const rows = await readMemoRows(sheets, rng(memoTab(kind), "A2:B"));
+    const idx = rows.findIndex(r => r[0] === name && r[1] === at);
+    if (idx === -1) return false;
+    await deleteDataRow(sheets, memoTab(kind), idx);
+    return true;
+  } finally { cacheClear("memoTests"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 async function addMemoTest(test){
-  const sheets = await client();
-  const tab = memoTab(test.kind);
-  await appendRows(sheets, tab, [[test.name, test.at, test.chapter, test.from, test.to, JSON.stringify(test.answers), test.sent || "", test.seen || "",
-    test.parts && test.parts.length > 1 ? JSON.stringify(test.parts) : ""]]);
-  // 정말 남았는지 다시 읽어 확인한다 — 남지 않았으면 "저장됨"이라고 거짓으로 알리지 않고 오류를 낸다
-  const saved = await readMemoRows(sheets, rng(tab, "A2:B"));
-  if (!saved.some(r => r[0] === test.name && r[1] === test.at)){
-    throw new Error("기록이 시트에 저장되지 않았어요. 관리자에게 알려 주세요.");
-  }
+  try {
+    const sheets = await client();
+    const tab = memoTab(test.kind);
+    await appendRows(sheets, tab, [[test.name, test.at, test.chapter, test.from, test.to, JSON.stringify(test.answers), test.sent || "", test.seen || "",
+      test.parts && test.parts.length > 1 ? JSON.stringify(test.parts) : ""]]);
+    // 정말 남았는지 다시 읽어 확인한다 — 남지 않았으면 "저장됨"이라고 거짓으로 알리지 않고 오류를 낸다
+    const saved = await readMemoRows(sheets, rng(tab, "A2:B"));
+    if (!saved.some(r => r[0] === test.name && r[1] === test.at)){
+      throw new Error("기록이 시트에 저장되지 않았어요. 관리자에게 알려 주세요.");
+    }
+  } finally { cacheClear("memoTests"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 /* ---------- 뽑기 (Gacha) ---------- */
@@ -572,48 +600,55 @@ async function rewriteSheet(sheets, title, lastCol, rows){
 
 // 반환: [{ id, name }]
 async function getGachaSets(){
-  const sheets = await client();
-  const rows = (await readMemoRows(sheets, rng("GachaSets", "A2:B"))).filter(r => r[0]);
+  const rows = await cached("gachaSets", SHORT_TTL_MS, async () => (await readMemoRows(await client(), rng("GachaSets", "A2:B"))).filter(r => r[0]));
   if (!rows.length) return [{ id: DEFAULT_GACHA_SET, name: "기본" }];
   return rows.map(r => ({ id: String(r[0]), name: String(r[1] || "") }));
 }
 async function saveGachaSets(sets){
-  const sheets = await client();
-  await rewriteSheet(sheets, "GachaSets", "B", sets.map(x => [x.id, x.name]));
+  try {
+    const sheets = await client();
+    await rewriteSheet(sheets, "GachaSets", "B", sets.map(x => [x.id, x.name]));
+  } finally { cacheClear("gachaSets"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 // 뽑기 하나 추가 — 표에 이미 뽑기가 적혀 있으면 한 줄만 붙인다 (표가 비어 있으면 "기본"까지 함께 적는다)
 async function addGachaSet(set){
-  const sheets = await client();
-  const rows = (await readMemoRows(sheets, rng("GachaSets", "A2:B"))).filter(r => r[0]);
-  if (!rows.length){ await saveGachaSets([...(await getGachaSets()), set]); return; }
-  await appendRows(sheets, "GachaSets", [[set.id, set.name]]);
+  try {
+    cacheClear("gachaSets"); // 고치기 전엔 새로 읽는다
+    const sheets = await client();
+    const rows = (await readMemoRows(sheets, rng("GachaSets", "A2:B"))).filter(r => r[0]);
+    if (!rows.length){ await saveGachaSets([...(await getGachaSets()), set]); return; }
+    await appendRows(sheets, "GachaSets", [[set.id, set.name]]);
+  } finally { cacheClear("gachaSets"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 // 반환: [{ set, type: "win" | "pen", text }]
 async function getGachaItems(){
-  const sheets = await client();
-  const rows = await readMemoRows(sheets, rng("GachaItems", "A2:C"));
+  const rows = await cached("gachaItems", SHORT_TTL_MS, async () => readMemoRows(await client(), rng("GachaItems", "A2:C")));
   return rows.filter(r => r[1]).map(r => ({ set: String(r[2] || DEFAULT_GACHA_SET), type: gachaTypeOf(r[0]), text: String(r[1]) }));
 }
 
 // 한 뽑기의 항목 목록을 통째로 바꾼다 (다른 뽑기의 항목은 그대로)
 async function setGachaItems(setId, items){
-  const sheets = await client();
-  const all = await getGachaItems();
-  const rows = [];
-  // 뽑기 순서대로 묶어서 쓴다 — 바꾸는 뽑기는 원래 자리에, 처음이면 맨 뒤에
-  const order = [...new Set([...all.map(it => it.set), setId])];
-  for (const id of order){
-    const list = id === setId ? items : all.filter(it => it.set === id);
-    list.forEach(it => rows.push([GACHA_TYPE_LABEL[it.type], it.text, id]));
-  }
-  await rewriteSheet(sheets, "GachaItems", "C", rows);
+  try {
+    cacheClear("gachaItems"); // 고치기 전엔 새로 읽는다
+    const sheets = await client();
+    const all = await getGachaItems();
+    const rows = [];
+    // 뽑기 순서대로 묶어서 쓴다 — 바꾸는 뽑기는 원래 자리에, 처음이면 맨 뒤에
+    const order = [...new Set([...all.map(it => it.set), setId])];
+    for (const id of order){
+      const list = id === setId ? items : all.filter(it => it.set === id);
+      list.forEach(it => rows.push([GACHA_TYPE_LABEL[it.type], it.text, id]));
+    }
+    await rewriteSheet(sheets, "GachaItems", "C", rows);
+  } finally { cacheClear("gachaItems"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 // 반환: { [뽑기번호]: { [이름]: 남은 횟수 } }
-async function getGachaTokens(){
-  const sheets = await client();
-  const rows = await readMemoRows(sheets, rng("GachaTokens", "A2:C"));
+// fresh: 뽑기처럼 남은 기회를 줄이기 직전에는 캐시 없이 새로 읽는다
+async function getGachaTokens({ fresh } = {}){
+  if (fresh) cacheClear("gachaTokens");
+  const rows = await cached("gachaTokens", SHORT_TTL_MS, async () => readMemoRows(await client(), rng("GachaTokens", "A2:C")));
   const map = {};
   // 같은 이름이 여러 줄이면 첫 줄 기준 (setGachaTokens가 모든 줄을 같은 값으로 맞춘다)
   rows.forEach(r => {
@@ -626,71 +661,81 @@ async function getGachaTokens(){
 }
 
 async function setGachaTokens(setId, name, count){
-  const sheets = await client();
-  const rows = await readMemoRows(sheets, rng("GachaTokens", "A2:C"));
-  const idxs = rows.map((r, i) => r[0] === name && String(r[2] || DEFAULT_GACHA_SET) === setId ? i : -1).filter(i => i >= 0);
-  if (!idxs.length){
-    await appendRows(sheets, "GachaTokens", [[name, count, setId]]);
-    return;
-  }
-  // 동시에 들어온 요청 때문에 같은 이름이 두 줄 이상 생겼을 수 있다 — 전부 같은 값으로 맞춘다
-  for (const idx of idxs){
-    await sheets.spreadsheets.values.update({
-      spreadsheetId: SHEET_ID, range: rng("GachaTokens", `B${idx + 2}:C${idx + 2}`), valueInputOption: "RAW", requestBody: { values: [[count, setId]] },
-    });
-  }
+  try {
+    const sheets = await client();
+    const rows = await readMemoRows(sheets, rng("GachaTokens", "A2:C"));
+    const idxs = rows.map((r, i) => r[0] === name && String(r[2] || DEFAULT_GACHA_SET) === setId ? i : -1).filter(i => i >= 0);
+    if (!idxs.length){
+      await appendRows(sheets, "GachaTokens", [[name, count, setId]]);
+      return;
+    }
+    // 동시에 들어온 요청 때문에 같은 이름이 두 줄 이상 생겼을 수 있다 — 전부 같은 값으로 맞춘다
+    for (const idx of idxs){
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SHEET_ID, range: rng("GachaTokens", `B${idx + 2}:C${idx + 2}`), valueInputOption: "RAW", requestBody: { values: [[count, setId]] },
+      });
+    }
+  } finally { cacheClear("gachaTokens"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 // 뽑기 하나를 없앤다 — 그 뽑기의 항목과 회원별 기회도 함께 (뽑은 기록은 남김)
 async function deleteGachaSet(setId){
-  const sheets = await client();
-  const [sets, items, tokenRows] = await Promise.all([
-    getGachaSets(), getGachaItems(), readMemoRows(sheets, rng("GachaTokens", "A2:C")),
-  ]);
-  // 서로 다른 탭이라 한꺼번에 고쳐도 된다
-  await Promise.all([
-    saveGachaSets(sets.filter(x => x.id !== setId)),
-    rewriteSheet(sheets, "GachaItems", "C",
-      items.filter(it => it.set !== setId).map(it => [GACHA_TYPE_LABEL[it.type], it.text, it.set])),
-    rewriteSheet(sheets, "GachaTokens", "C",
-      tokenRows.filter(r => r[0] && String(r[2] || DEFAULT_GACHA_SET) !== setId).map(r => [r[0], r[1], String(r[2] || DEFAULT_GACHA_SET)])),
-  ]);
+  try {
+    cacheClear("gachaSets", "gachaItems", "gachaTokens"); // 고치기 전엔 새로 읽는다
+    const sheets = await client();
+    const [sets, items, tokenRows] = await Promise.all([
+      getGachaSets(), getGachaItems(), readMemoRows(sheets, rng("GachaTokens", "A2:C")),
+    ]);
+    // 서로 다른 탭이라 한꺼번에 고쳐도 된다
+    await Promise.all([
+      saveGachaSets(sets.filter(x => x.id !== setId)),
+      rewriteSheet(sheets, "GachaItems", "C",
+        items.filter(it => it.set !== setId).map(it => [GACHA_TYPE_LABEL[it.type], it.text, it.set])),
+      rewriteSheet(sheets, "GachaTokens", "C",
+        tokenRows.filter(r => r[0] && String(r[2] || DEFAULT_GACHA_SET) !== setId).map(r => [r[0], r[1], String(r[2] || DEFAULT_GACHA_SET)])),
+    ]);
+  } finally { cacheClear("gachaSets", "gachaItems", "gachaTokens"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 async function addGachaLog(entry){
-  const sheets = await client();
-  await appendRows(sheets, "GachaLog", [[entry.name, entry.at, entry.text, GACHA_TYPE_LABEL[entry.type], entry.setName || ""]]);
+  try {
+    const sheets = await client();
+    await appendRows(sheets, "GachaLog", [[entry.name, entry.at, entry.text, GACHA_TYPE_LABEL[entry.type], entry.setName || ""]]);
+  } finally { cacheClear("gachaLog"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 // 반환: [{ name, at, text, type, setName, used }] — 최근 것이 먼저 (used: 사용 처리한 시각, 안 했으면 "")
 async function getGachaLog(limit = 50){
-  const sheets = await client();
-  const rows = await readMemoRows(sheets, rng("GachaLog", "A2:F"));
+  const rows = await cached("gachaLog", SHORT_TTL_MS, async () => readMemoRows(await client(), rng("GachaLog", "A2:F")));
   return rows.filter(r => r[0]).slice(-limit).reverse()
     .map(r => ({ name: r[0], at: r[1], text: r[2] || "", type: gachaTypeOf(r[3]), setName: r[4] || "", used: r[5] || "" }));
 }
 
 // 뽑은 기록을 사용함 / 안 함으로 표시 (이름 + 시각으로 찾음)
 async function setGachaLogUsed(name, at, used){
-  const sheets = await client();
-  const rows = await readMemoRows(sheets, rng("GachaLog", "A2:B"));
-  const idx = rows.findIndex(r => r[0] === name && r[1] === at);
-  if (idx === -1) return false;
-  await sheets.spreadsheets.values.update({
-    spreadsheetId: SHEET_ID, range: rng("GachaLog", `F${idx + 2}`), valueInputOption: "RAW",
-    requestBody: { values: [[used ? new Date().toISOString() : ""]] },
-  });
-  return true;
+  try {
+    const sheets = await client();
+    const rows = await readMemoRows(sheets, rng("GachaLog", "A2:B"));
+    const idx = rows.findIndex(r => r[0] === name && r[1] === at);
+    if (idx === -1) return false;
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SHEET_ID, range: rng("GachaLog", `F${idx + 2}`), valueInputOption: "RAW",
+      requestBody: { values: [[used ? new Date().toISOString() : ""]] },
+    });
+    return true;
+  } finally { cacheClear("gachaLog"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 // 뽑은 기록 한 줄 지우기 (이름 + 시각으로 찾음)
 async function deleteGachaLog(name, at){
-  const sheets = await client();
-  const rows = await readMemoRows(sheets, rng("GachaLog", "A2:B"));
-  const idx = rows.findIndex(r => r[0] === name && r[1] === at);
-  if (idx === -1) return false;
-  await deleteDataRow(sheets, "GachaLog", idx);
-  return true;
+  try {
+    const sheets = await client();
+    const rows = await readMemoRows(sheets, rng("GachaLog", "A2:B"));
+    const idx = rows.findIndex(r => r[0] === name && r[1] === at);
+    if (idx === -1) return false;
+    await deleteDataRow(sheets, "GachaLog", idx);
+    return true;
+  } finally { cacheClear("gachaLog"); } // 쓰고 나면 (중간에 돌아가도) 담아 둔 것을 비운다
 }
 
 
@@ -723,9 +768,8 @@ const deleteQuote = id => deleteRowById("Quotes", "C", id);
 
 // 게시판은 여러 사람이 자주 읽으니 아주 짧게만 캐시한다 (쓰면 바로 비운다)
 const BOARD_TTL_MS = 8 * 1000;
-async function getBoard(){
-  const cached = cacheGet("board", BOARD_TTL_MS);
-  if (cached) return cached;
+function getBoard(){ return cached("board", BOARD_TTL_MS, readBoard); }
+async function readBoard(){
   const sheets = await client();
   const [p, c, r] = await Promise.all([
     readMemoRows(sheets, rng("Posts", "A2:E")),
@@ -739,7 +783,6 @@ async function getBoard(){
   r.filter(x => x[0]).forEach(x => state.set(`${x[0]}\u0000${x[1]}\u0000${x[2]}`, { postId: String(x[0]), name: x[1], emoji: x[2], on: x[3] === "1" }));
   const reactions = [...state.values()].filter(x => x.on);
   const data = { posts, comments, reactions };
-  cacheSet("board", data);
   return data;
 }
 async function addPost({ name, anonymous, text }){

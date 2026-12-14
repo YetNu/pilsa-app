@@ -27,9 +27,8 @@ exports.handler = async (event) => {
     const isAdmin = me.role === "admin";
 
     if (event.httpMethod === "GET"){
-      const [quotes, board] = await Promise.all([store.getQuotes(), store.getBoard()]);
+      const board = await store.getBoard(); // (표지 어록은 이제 쓰지 않아 읽지 않는다 — 시트 읽기를 하나 줄인다)
       return json(200, {
-        quotes,
         posts: boardForUser(board, me.name, isAdmin),
         emojis: EMOJIS,
       });

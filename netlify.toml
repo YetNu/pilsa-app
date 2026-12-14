@@ -10,3 +10,25 @@
   from = "/api/*"
   to = "/.netlify/functions/:splat"
   status = 200
+
+# 화면 파일(html·js·css)은 브라우저가 늘 새것인지 확인하게 — 예전 index.html과 새 app.js가 섞이면 스크립트가 중간에 멈춘다
+[[headers]]
+  for = "/*.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/themes/*"
+  [headers.values]
+    Cache-Control = "no-cache"

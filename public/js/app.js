@@ -15,7 +15,20 @@ const AUTH = {
 
 function getCurrentUser(){ return AUTH.user; }
 
-async function api(path, { method = "GET", body } = {}){
+// 같은 GET을 동시에 여러 곳에서 부르면(첫 화면에서 /memorize 등) 서버에는 한 번만 보낸다 — 시트 읽기 한도를 아끼려고.
+// 받은 값은 부른 곳마다 따로 복사해 준다 (한 곳에서 고쳐도 다른 곳 값은 그대로)
+const apiInflight = new Map();
+function api(path, opts = {}){
+  if ((opts.method || "GET") !== "GET") return apiCall(path, opts);
+  const key = path + "|" + (AUTH.token || "");
+  let p = apiInflight.get(key);
+  if (!p){
+    p = apiCall(path, opts).finally(() => apiInflight.delete(key));
+    apiInflight.set(key, p);
+  }
+  return p.then(d => (typeof structuredClone === "function" ? structuredClone(d) : JSON.parse(JSON.stringify(d))));
+}
+async function apiCall(path, { method = "GET", body } = {}){
   const headers = { "Content-Type": "application/json" };
   if (AUTH.token) headers.Authorization = `Bearer ${AUTH.token}`;
 
@@ -86,8 +99,10 @@ function showView(id){
   else if (!inBook && wasReading) leaveReader();
   // (책이 읽는 모양이 된 뒤에 — 그 전엔 목록 높이가 0이라 내려가지 않는다)
   if (id === "view-board" && boardWasHidden){ boardStick = true; const l = document.getElementById("board-list"); l.scrollTop = l.scrollHeight; }
-  // 덮인 책을 지금 펼쳤으면 — 표지가 다 넘어가 두 쪽이 자리 잡은 뒤에 그 위에 내용을 놓는다
-  if (opening && inBook){
+  // 덮인 책을 지금 펼쳤으면 — 표지가 다 넘어가 두 쪽이 자리 잡은 뒤에 그 위에 내용을 놓는다.
+  // 폰은 읽는 중이면 책장(표지)을 숨기고 한 쪽만 보이므로 기다릴 것이 없다 — 기다리면 그동안 책장도 읽는 쪽도 숨어 책이 통째로 사라져 보였다
+  if (opening && inBook && isPhoneBook()) phoneOpenOver(bkEl);
+  else if (opening && inBook){
     bkEl.classList.add("is-reader-wait");
     closeGhosts.forEach(g => g.remove()); closeGhosts = [];
     const body = document.getElementById("bk-body");
@@ -442,6 +457,22 @@ function fitCoverMount(){
   window.addEventListener("resize", fitCoverMount);
   window.addEventListener("load", fitCoverMount);
   fitCoverMount();
+}
+// 폰 — 덮인 책에서 바로 암기·뽑기 등을 열 때: 읽는 쪽을 먼저 제자리에 깔고, 그 위에서 표지만 넘어가게 한다.
+// (읽는 중이면 책장(표지 포함)을 숨기므로 그냥 두면 넘김이 안 보이고, 표지가 다 넘어갈 때까지 쪽을 숨기면 책이 통째로 사라져 보였다)
+let phoneOpenTimer = 0;
+function phoneOpenOver(bkEl){
+  bkEl.classList.remove("is-reader-wait");
+  closeGhosts.forEach(g => g.remove()); closeGhosts = [];
+  const body = elOf("bk-body"), rd = elOf("bk-reader");
+  const done = () => { clearTimeout(phoneOpenTimer); bkEl.classList.remove("is-phone-open"); body.style.left = body.style.top = body.style.width = body.style.height = ""; };
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+  bkEl.classList.add("is-phone-open");
+  // 책장(표지)을 읽는 쪽 자리에 그대로 겹친다
+  body.style.left = rd.offsetLeft + "px"; body.style.top = rd.offsetTop + "px";
+  body.style.width = rd.offsetWidth + "px"; body.style.height = rd.offsetHeight + "px";
+  clearTimeout(phoneOpenTimer);
+  phoneOpenTimer = setTimeout(done, 800); // 폰 표지 넘김 .7초
 }
 // 폰 — 한 쪽이 화면을 채우며 살짝 커진다
 function flipReaderPhone(){
@@ -1278,7 +1309,7 @@ function renderMemoHome(){
   document.getElementById("btn-memo-review").hidden = memoReviewOn() && !(memoData.myTests || []).length;
   updateMemoTestLabels();
 
-  ["bk-toc", "bk-toc-phone"].forEach(id => renderMemoPuzzle(document.getElementById(id))); // 외운 절이 바뀌면 퍼즐도
+  renderAllPuzzles(); // 외운 절이 바뀌면 퍼즐도
   const mine = memoChecksOf(getCurrentUser().name);
   const doneByChapter = {};
   mine.forEach(key => { const c = key.split(":")[0]; doneByChapter[c] = (doneByChapter[c] || 0) + 1; });
@@ -2661,16 +2692,14 @@ document.getElementById("btn-memo-admin-back").addEventListener("click", () => {
 });
 
 /* ===========================================================
-   홈 — 사진 · 어록(무작위) · 성경 단추 · 게시판(글, 댓글, 감정표현, 익명)
+   홈 — 성경책 표지 · 게시판(글, 댓글, 감정표현, 익명)
    =========================================================== */
-let homeData = null;          // 마지막으로 불러온 /home 응답 { quotes, posts, emojis }
-let homeQuoteIdx = -1;
+let homeData = null;          // 마지막으로 불러온 /home 응답 { posts, emojis }
 const homeOpenComments = new Set(); // 댓글을 펼쳐 둔 글 (다시 그려도 펼친 채로)
 
 async function renderHome(){
   if (homeData) drawHome(); // 지난번 것으로 먼저 그려 두고 새로 받는다
   else document.getElementById("board-list").innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
-  homeQuoteIdx = -1;
   if (homeSec){ const step = homeStep; openHomeSection(homeSec, homeSec === "memo" ? null : homeBook); homeStep = step; renderBookPages(); } else closeHomeBook();
   const weekReq = Promise.all([
     loadBibleData(),
@@ -2684,7 +2713,6 @@ async function renderHome(){
 function drawHome(){
   renderTabBadges();
   renderHomePhoto();
-  renderHomeQuote();
   renderBoard();
   if (bibleData) renderHomeWeek();
 }
@@ -2692,49 +2720,11 @@ function drawHome(){
 // 표지에는 홈 사진 대신 늘 로고 — 사진은 쓰지 않는다
 function renderHomePhoto(){
   document.getElementById("home-hero").classList.add("is-empty");
-  fitHomeQuote();
 }
 
-function renderHomeQuote(next){
-  const quotes = (homeData && homeData.quotes) || [];
-  const box = document.getElementById("home-quote");
-  box.hidden = !quotes.length;
-  if (!quotes.length) return;
-  if (homeQuoteIdx === -1 || next || homeQuoteIdx >= quotes.length){
-    let i = Math.floor(Math.random() * quotes.length);
-    if (quotes.length > 1 && i === homeQuoteIdx) i = (i + 1) % quotes.length; // 다른 어록 보기면 같은 게 또 나오지 않게
-    homeQuoteIdx = i;
-  }
-  const q = quotes[homeQuoteIdx];
-  document.getElementById("home-quote-text").textContent = q.text;
-  document.getElementById("home-quote-source").textContent = q.source || ""; // 출처 앞 표시 대신 위에 ── ✝ ── 구분선
-  document.getElementById("home-quote-rule").hidden = !q.source;
-  document.getElementById("btn-quote-next").hidden = quotes.length < 2;
-  if (next){ box.classList.remove("is-swap"); void box.offsetWidth; box.classList.add("is-swap"); }
-  fitHomeQuote();
-}
-// 표지 말씀은 자르지 않고 다 보여 준다 — 표지 아래 테두리를 넘으면 글씨를 조금씩 줄여 맞춘다
-function fitHomeQuote(){
-  const box = document.getElementById("home-quote"), text = document.getElementById("home-quote-text");
-  if (box.hidden || document.getElementById("bk").classList.contains("is-open")) return; // 펼친 동안은 표지가 돌아가 있어 잴 수 없다
-  const front = box.closest(".bk__front");
-  text.style.fontSize = "";
-  // 어록은 미션 단추 바로 위에 아래쪽을 붙여 둔다 (CSS) — 출처가 늘 같은 자리에 있고, 길면 위로 자라므로
-  // 위쪽이 사진(없으면 십자가) 아래를 넘지 않게 글씨를 줄인다
-  const photo = document.getElementById("home-hero");
-  const above = photo.classList.contains("is-empty") ? front.querySelector(".bk__emblem") : photo;
-  const over = () => getComputedStyle(box).position === "absolute"
-    ? box.getBoundingClientRect().top < above.getBoundingClientRect().bottom + 8
-    : box.getBoundingClientRect().bottom > front.getBoundingClientRect().bottom - parseFloat(getComputedStyle(front).paddingBottom);
-  let size = parseFloat(getComputedStyle(text).fontSize), min = size * .6;
-  while (over() && size > min){ size -= 0.5; text.style.fontSize = size + "px"; }
-}
-window.addEventListener("resize", fitHomeQuote);
-if (document.fonts) document.fonts.ready.then(fitHomeQuote); // 글꼴이 늦게 오면 글 높이가 바뀌니 다시 맞춘다
-document.getElementById("btn-quote-next").addEventListener("click", () => renderHomeQuote(true));
 
 /* ---------- 홈 성경책 ----------
-   닫힌 표지 정면 = 사진·어록. 옆면 책갈피 셋(구약 · 신약 · 암기)을 누르면 표지가 넘어가며 펼쳐진다.
+   닫힌 표지 정면 = 로고. 옆면 책갈피 셋(구약 · 신약 · 암기)을 누르면 표지가 넘어가며 펼쳐진다.
    넓은 화면: 왼쪽 쪽(표지 뒷면) = 목차(그 묶음의 책과 진행), 오른쪽 쪽 = 고른 책의 장.
    폰: 표지가 넘어가 사라지고 한 쪽만 — 목차를 먼저, 책을 고르면 장 쪽으로 ("‹ 목차"로 돌아감).
    암기 책갈피 = 요한계시록 암기 22장 (요한계시록 필사는 신약 목차에 다른 책처럼 있다) */
@@ -2786,14 +2776,18 @@ function renderTabBadges(){
   renderCoverMissions();
 }
 
-// 표지 맨 아래 "필사 미션 · 암기 미션" — 이번 주 배정 중 한 만큼(3 / 5장)을 보여 주고, 누르면 바로 그 화면으로
+// 미션 책갈피 — 누르면 옆에 "필사 미션 · 암기 미션" 카드. 이번 주 배정 중 한 만큼(3 / 5장)을 보여 주고, 고르면 바로 그 화면으로
 function nextWeekPilsa(){ return bibleData ? thisWeekChapters(bibleData.startDate).find(a => !bibleDone.has(chapterKey(a.book, a.chapter))) || null : null; }
 function renderCoverMissions(){
   const ps = document.getElementById("cover-pilsa-sub"), ms = document.getElementById("cover-memo-sub");
+  if (!ps || !ms || !document.getElementById("bk-badge-mission")) return; // (예전 화면이 남아 있으면 — 멈추지 않게)
+  const bar = (id, d, n) => { document.getElementById(id).style.width = n ? `${Math.round(d / n * 100)}%` : "0"; };
+  let left = 0;
   if (bibleData){
     const week = thisWeekChapters(bibleData.startDate);
     const done = week.filter(a => bibleDone.has(chapterKey(a.book, a.chapter))).length;
     ps.textContent = !week.length ? "이번 주 배정 없음" : `${done} / ${week.length}장`; // 이번 주 한 장 / 이번 주 배정
+    bar("cover-pilsa-bar", done, week.length); left += week.length - done;
     document.getElementById("btn-cover-pilsa").disabled = !week.length; // 배정이 없으면 눌러도 열리지 않는다
     const nx = nextWeekPilsa(); if (nx) fetchChapter(nx.book, nx.chapter).catch(() => {}); // 누르면 바로 보이게 미리 받아 둔다
   } else ps.textContent = "";
@@ -2802,14 +2796,44 @@ function renderCoverMissions(){
     const mine = memoChecksOf(me.name), week = getMemoWeek(0).slots.flat();
     const done = week.filter(v => mine.has(memoKey(v.chapter, v.verse))).length;
     ms.textContent = !week.length ? "이번 주 배정 없음" : `${done} / ${week.length}절`; // 이번 주 외운 절 / 이번 주 배정
+    bar("cover-memo-bar", done, week.length); left += week.length - done;
     document.getElementById("btn-cover-memo").disabled = !week.length;
   } else ms.textContent = "";
+  const badge = document.getElementById("bk-badge-mission");
+  badge.textContent = left; badge.hidden = !(left > 0); // 이번 주에 남은 필사 장 + 암기 절
+  document.getElementById("btn-cover-pilsa").classList.toggle("is-done", !!bibleData && !nextWeekPilsa());
 }
+// 미션 카드 — 책 안의 움직임(transform)에 끌려가지 않게 body에 두고, 책갈피 바로 옆(왼쪽)에 띄운다
+const missionPop = document.getElementById("bk-mission-pop"), missionTab = document.getElementById("bk-tab-mission");
+if (missionPop) document.body.appendChild(missionPop);
+function placeMissionPop(){
+  const r = missionTab.getBoundingClientRect(), w = missionPop.offsetWidth, h = missionPop.offsetHeight;
+  const left = Math.max(8, Math.min(r.left - w - 10, window.innerWidth - w - 8));
+  const top = Math.max(8, Math.min(r.top - 6, window.innerHeight - h - 8));
+  missionPop.style.left = left + "px"; missionPop.style.top = top + "px";
+}
+function closeMissionPop(){ if (!missionPop) return; missionPop.hidden = true; missionTab.setAttribute("aria-expanded", "false"); missionTab.classList.remove("is-pop"); }
+if (missionTab && missionPop) missionTab.addEventListener("click", e => {
+  e.stopPropagation();
+  if (!missionPop.hidden){ closeMissionPop(); return; }
+  renderCoverMissions();
+  missionPop.hidden = false; missionTab.setAttribute("aria-expanded", "true"); missionTab.classList.add("is-pop");
+  placeMissionPop();
+  missionPop.classList.remove("is-in"); void missionPop.offsetWidth; missionPop.classList.add("is-in");
+  if (!bibleData) loadBibleData().then(renderCoverMissions).catch(() => {});
+  if (!memoData) api("/memorize").then(d => { if (!memoData) memoData = d; renderCoverMissions(); }).catch(() => {});
+});
+document.addEventListener("click", e => { if (missionPop && !missionPop.hidden && !missionPop.contains(e.target) && e.target !== missionTab) closeMissionPop(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && missionPop && !missionPop.hidden) closeMissionPop(); });
+window.addEventListener("resize", () => { if (missionPop && !missionPop.hidden) placeMissionPop(); });
+window.addEventListener("scroll", () => { if (missionPop && !missionPop.hidden) placeMissionPop(); }, { passive: true });
 // 받아 오기를 잠깐(최대 ms) 기다린다 — 실패해도 그대로 연다 (열린 화면이 다시 받아 오며 오류를 보여 준다)
 function waitBriefly(p, ms){ return Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, ms))]); }
 let coverGoing = false;
 document.getElementById("btn-cover-pilsa").addEventListener("click", async () => {
   if (coverGoing) return;
+  closeMissionPop();
+  if (elOf("bk").classList.contains("is-reading") && !(await confirmLeaveMemoTest())) return; // 암기 시험 중이면 먼저 묻는다
   const next = nextWeekPilsa();
   // 본문을 먼저 받아 둔다 — 표지가 넘어가는 동안 펼칠 쪽에 본문이 바로 보이게
   if (next && !chapterCache.has(chapterKey(next.book, next.chapter))){
@@ -2824,6 +2848,8 @@ document.getElementById("btn-cover-pilsa").addEventListener("click", async () =>
 // 암기 미션 — 이번 주 배정 중 아직 안 외운 첫 절의 장(다 외웠으면 이번 주 첫 장)을 열어 절 고르는 화면으로
 document.getElementById("btn-cover-memo").addEventListener("click", async () => {
   if (coverGoing) return;
+  closeMissionPop();
+  if (elOf("bk").classList.contains("is-reading") && !(await confirmLeaveMemoTest())) return;
   // 암기 기록을 먼저 받아 둔다 (아직 없을 때만)
   if (!memoData){
     coverGoing = true;
@@ -2864,7 +2890,6 @@ function openHomeSection(sec, book){
 }
 function closeHomeBook(){
   homeSec = null; bookOpenedFor = false;
-  setTimeout(fitHomeQuote, 950); // 펼친 동안 창 크기가 바뀌었을 수 있으니 다 덮인 뒤 다시 맞춘다
   document.getElementById("bk").classList.remove("is-open", "is-step-ch");
   document.getElementById("bk-page").setAttribute("aria-hidden", "true");
   document.querySelectorAll(".bk__tab.is-on").forEach(t => t.classList.remove("is-on"));
@@ -2875,16 +2900,35 @@ function closeHomeBook(){
 
 // 목차 (왼쪽 쪽, 폰에서는 오른쪽 쪽의 첫 화면)
 /* ---------- 암기 왼쪽 쪽 퍼즐 ----------
-   이번 달에 배정된 절 수만큼 조각으로 나눈 퍼즐. 쪽 그림 위에 종이색 막을 덮어 더 연하게 하고,
-   외운 절(체크한 절)마다 조각 하나의 막을 걷어 선명한 그림을 드러낸다 (조각은 살짝 도드라져 보이게).
-   어느 절이 어느 조각인지는 랜덤 — 달·회원마다 정해진 순서로 섞어 다시 열어도 같은 자리 */
-function memoMonthVerses(){
-  if (!memoData || !memoData.startDate) return [];
-  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
-  const days = new Date(y, m + 1, 0).getDate(), out = [];
-  for (let d = 1; d <= days; d++)
-    out.push(...getMemoVersesForDate(toISODate(new Date(y, m, d)), memoData.startDate, memoData.startChapter));
+   장마다 퍼즐 하나 — 조각 수 = 그 장의 절 수. 관리자가 장마다 넣은 "제목 없는 그림"을 쪽에 깔고,
+   그 위에 종이색 막을 덮어 연하게 한 뒤, 외운 절(체크한 절)마다 조각 하나의 막을 걷어 선명한 그림을 드러낸다.
+   단, 미션으로 배정된 절(이번 주까지 — 지난 주 것 포함)만 조각이 열린다. 아직 배정 안 된 절은 미리 체크해도 조각은 그대로
+   (암기 완료 체크는 된다 — 퍼즐만 안 열린다).
+   다 맞추면 "제목 있는 그림"이 크게 뜨고, 가운데에 그 장 어록(연한 흰 빛 위), 오른쪽 아래에 이름 · "암기 완료!" 도장. 그 뒤엔 퍼즐을 누르면 다시 본다.
+   어느 절이 어느 조각인지는 랜덤 — 장·회원마다 정해진 순서로 섞어 다시 열어도 같은 자리 */
+let pzChapter = null; // 지금 보는 퍼즐의 장 (null = 이번 미션 장으로 자동)
+// 미션으로 배정된 절 — 암기 시작일부터 이번 주 토요일까지 배정된 절 (memoKey 모음)
+function memoAssignedKeys(){
+  const out = new Set();
+  if (!memoData || !memoData.startDate) return out;
+  const end = getWeekDates(0)[6];
+  for (let d = memoData.startDate, guard = 0; d <= end && guard < 3000; d = addDays(d, 1), guard++)
+    getMemoVersesForDate(d, memoData.startDate, memoData.startChapter).forEach(v => out.add(memoKey(v.chapter, v.verse)));
   return out;
+}
+// 이번 미션 장 — 이번 주 배정 중 아직 안 외운 첫 절의 장 → 이번 주 첫 장 → 시작 장
+function memoMissionChapter(){
+  const me = getCurrentUser();
+  const week = memoData ? getMemoWeek(0).slots.flat() : [];
+  const mine = me ? memoChecksOf(me.name) : new Set();
+  const v = week.find(x => !mine.has(memoKey(x.chapter, x.verse))) || week[week.length - 1];
+  return v ? v.chapter : ((memoData && memoData.startChapter) || MEMO_DEFAULT_START_CHAPTER);
+}
+const puzzleChapter = () => pzChapter || memoMissionChapter();
+// 관리자가 넣은 그 장 그림·어록 { plain, title, quote:{ text, source } } (없으면 빈 것)
+function memoArtOf(ch){
+  const l = window.bookThemeList ? window.bookThemeList() : null;
+  return (l && l.memoArt && l.memoArt[ch]) || {};
 }
 function seededShuffle(arr, seedText){
   let h = 2166136261;
@@ -2921,25 +2965,36 @@ function cssUrl(raw){
   const m = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(raw || "");
   return m ? new URL(m[1], location.origin + "/css/style.css").href : "";
 }
+// 퍼즐 상태 — 그 장의 조각 수·연 조각·맞춘 조각
+function puzzleState(ch){
+  const me = getCurrentUser(), N = REVELATION.verses[ch - 1] || 0;
+  const done = me ? memoChecksOf(me.name) : new Set(), open = memoAssignedKeys();
+  const keys = Array.from({ length: N }, (_, i) => memoKey(ch, i + 1));
+  const solved = new Set(keys.filter(k => done.has(k) && open.has(k)));
+  const active = new Set(keys.filter(k => open.has(k)));
+  return { N, keys, solved, active, complete: N > 0 && solved.size === N };
+}
 function renderMemoPuzzle(el){
   if (!el) return;
   el.querySelector(".memo-puzzle")?.remove();
+  el.querySelector(".memo-pz-nav")?.remove();
   if (el.dataset.sec !== "memo") return;
   const PW0 = el.clientWidth, PH0 = el.clientHeight;
-  const verses = memoMonthVerses(), N = verses.length;
-  if (!PW0 || !PH0 || !N) return;
-  // 퍼즐은 쪽의 금빛 테두리(::before) 안에만 — 바깥은 선명한 그림 그대로
+  const me = getCurrentUser();
+  if (!PW0 || !PH0 || !me || !memoData) return;
+  const ch = puzzleChapter(), st = puzzleState(ch), N = st.N;
+  if (!N) return;
+  // 그림은 쪽 전체(테두리 바깥 가장자리까지)에 깔고, 조각은 금빛 테두리(::before) 안에만.
+  // 테두리 바깥 띠는 늘 맞춘 조각처럼 선명하게 드러나 있다
   const fb = getComputedStyle(el, "::before"), has = fb.content && fb.content !== "none";
   const X0 = has ? parseFloat(fb.left) || 0 : 0, Y0 = has ? parseFloat(fb.top) || 0 : 0;
   const W = PW0 - X0 - (has ? parseFloat(fb.right) || 0 : 0), H = PH0 - Y0 - (has ? parseFloat(fb.bottom) || 0 : 0);
   const T = `translate(${X0.toFixed(1)} ${Y0.toFixed(1)})`;
-  const me = getCurrentUser(), now = new Date();
-  const done = memoChecksOf(me.name);
   // 줄 수·줄마다 칸 수 — 조각이 정사각형에 가깝게, 모두 N개 (줄마다 칸 수가 하나씩 다를 수 있다)
   const rows = Math.max(1, Math.round(Math.sqrt(N * H / W))), base = Math.floor(N / rows), extra = N % rows;
   const counts = Array.from({ length: rows }, (_, r) => base + (r < extra ? 1 : 0)).filter(c => c > 0);
   const R = counts.length, rh = H / R, cell = Math.min(rh, W / Math.max(...counts));
-  const { list: order, rnd } = seededShuffle(verses.map(v => memoKey(v.chapter, v.verse)), `${me.name}|${now.getFullYear()}-${now.getMonth()}`);
+  const { list: order, rnd } = seededShuffle(st.keys, `${me.name}|rev${ch}`);
   const xs = counts.map(c => Array.from({ length: c + 1 }, (_, i) => W * i / c));
   // 경계마다 혹 방향 (랜덤이지만 같은 순서로 늘 같게)
   const vDir = counts.map(c => Array.from({ length: c + 1 }, (_, i) => i === 0 || i === c ? 0 : (rnd() < .5 ? 1 : -1)));
@@ -2953,32 +3008,33 @@ function renderMemoPuzzle(el){
     const y0 = r * rh, y1 = (r + 1) * rh;
     for (let i = 0; i < c; i++){
       const x0 = xs[r][i], x1 = xs[r][i + 1], segs = [];
-      // 위 변 (왼→오) — 경계의 혹 방향 d는 아래쪽이 +1, 이 변은 오른쪽 진행이라 오른쪽 법선 = 아래(+y)
       if (hSegs[r]) hSegs[r].filter(s => s.x0 >= x0 - .01 && s.x1 <= x1 + .01).forEach(s => segs.push(...pzEdge(s.x0, y0, s.x1, y0, s.d, cell)));
       else segs.push([[x1, y0]]);
-      // 오른쪽 변 (위→아래) — 오른쪽 진행 기준 법선은 왼쪽(-x)이라, 오른쪽(+x)이 +1이 되게 뒤집는다
       segs.push(...pzEdge(x1, y0, x1, y1, -vDir[r][i + 1], cell));
-      // 아래 변 (오→왼) — 아래 경계를 왼→오로 만든 뒤 뒤집는다
       if (hSegs[r + 1]){
         const fw = []; const list = hSegs[r + 1].filter(s => s.x0 >= x0 - .01 && s.x1 <= x1 + .01);
         list.forEach(s => fw.push(...pzEdge(s.x0, y1, s.x1, y1, s.d, cell)));
         segs.push(...pzReverse([x0, y1], fw));
       } else segs.push([[x0, y1]]);
-      // 왼쪽 변 (아래→위) — 위→아래로 만든 뒤 뒤집는다
       segs.push(...pzReverse([x0, y0], pzEdge(x0, y0, x0, y1, -vDir[r][i], cell)));
       pieces.push(`M${x0.toFixed(1)} ${y0.toFixed(1)}${pzPath(segs)}Z`);
     }
   });
-  const solved = pieces.filter((_, i) => done.has(order[i])), open = pieces.filter((_, i) => !done.has(order[i]));
+  const solved = pieces.filter((_, i) => st.solved.has(order[i]));
+  const todo = pieces.filter((_, i) => !st.solved.has(order[i]) && st.active.has(order[i]));   // 미션인데 아직 못 외운 조각
+  const locked = pieces.filter((_, i) => !st.active.has(order[i]));                            // 아직 미션이 오지 않은 조각
   const cs = getComputedStyle(el);
-  // 드러낼 그림 — 그림 디자인은 표지 바탕 그림(선명한 원본), 흰색 책은 쪽 그림 그대로. 쪽 그림과 같은 자리·크기로
+  // 그 장 그림(제목 없는 것) — 없으면 이 달 디자인 그림으로 대신
+  const chArt = memoArtOf(ch).plain;
   const coverArt = cssUrl(cs.getPropertyValue("--bk-cover-art"));
-  const art = coverArt || cssUrl(cs.getPropertyValue("--bk-page-art"));
-  const fit = coverArt || /cover/.test(cs.getPropertyValue("--bk-page-art-size")) ? "slice" : "meet";
+  const art = chArt ? new URL(chArt, location.origin).href : (coverArt || cssUrl(cs.getPropertyValue("--bk-page-art")));
+  const fit = chArt || coverArt || /cover/.test(cs.getPropertyValue("--bk-page-art-size")) ? "slice" : "meet";
   const id = `pz-${el.id}`;
-  const complete = solved.length === N;
+  // 그림은 쪽 전체에 꼭 맞춘다
+  const img = (extra = "") => art ? `<image href="${escapeHtml(art)}" x="0" y="0" width="${PW0}" height="${PH0}" preserveAspectRatio="xMidYMid ${fit}"${extra}/>` : "";
+  const rim = X0 || Y0; // 테두리 바깥 띠가 있는지
   el.insertAdjacentHTML("afterbegin", `
-    <svg class="memo-puzzle${complete ? " is-complete" : ""}" viewBox="0 0 ${PW0} ${PH0}" aria-hidden="true">
+    <svg class="memo-puzzle${st.complete ? " is-complete" : ""}" viewBox="0 0 ${PW0} ${PH0}" aria-hidden="true">
       <defs>
         <clipPath id="${id}-c"><path transform="${T}" d="${solved.join("")}"/></clipPath>
         <clipPath id="${id}-o"><path clip-rule="evenodd" d="M0 0H${PW0}V${PH0}H0Z M${X0} ${Y0}v${H}h${W}v${-H}Z"/></clipPath>
@@ -2992,32 +3048,43 @@ function renderMemoPuzzle(el){
           <feDropShadow in="lit" dx="0" dy="${(cell * .025).toFixed(1)}" stdDeviation="${(cell * .03).toFixed(1)}" flood-color="#4a2e12" flood-opacity=".38"/>
         </filter>
       </defs>
-      ${art ? `<g filter="url(#${id}-f)"><image href="${escapeHtml(art)}" width="${PW0}" height="${PH0}" preserveAspectRatio="xMidYMax ${fit}" clip-path="url(#${id}-o)"/></g>
+      ${img()}
+      ${rim && art ? `<g filter="url(#${id}-f)"><g clip-path="url(#${id}-o)">${img()}</g></g>
       <path class="memo-puzzle__seam" d="M${X0} ${Y0}v${H}h${W}v${-H}Z"/>` : ""}
-      <path class="memo-puzzle__veil" transform="${T}" d="${open.join("")}"/>
-      ${solved.length ? `<g filter="url(#${id}-f)"><g clip-path="url(#${id}-c)">
-        ${art ? `<image href="${escapeHtml(art)}" x="0" y="0" width="${PW0}" height="${PH0}" preserveAspectRatio="xMidYMax ${fit}"/>` : ""}
-        <rect class="memo-puzzle__tint" width="${PW0}" height="${PH0}"/></g></g>
+      <path class="memo-puzzle__veil" transform="${T}" d="${todo.join("")}"/>
+      <path class="memo-puzzle__veil is-locked" transform="${T}" d="${locked.join("")}"/>
+      ${solved.length ? `<g filter="url(#${id}-f)"><g clip-path="url(#${id}-c)">${img()}</g></g>
       <path class="memo-puzzle__seam" transform="${T}" d="${solved.join("")}"/>
       <path class="memo-puzzle__edge" d="${solved.join("")}" transform="translate(${(X0 + .8).toFixed(1)} ${(Y0 + .8).toFixed(1)})"/>` : ""}
-      <path class="memo-puzzle__line" transform="${T}" d="${open.join("")}"/>
+      <path class="memo-puzzle__line" transform="${T}" d="${todo.join("")}"/>
+      <path class="memo-puzzle__line is-locked" transform="${T}" d="${locked.join("")}"/>
     </svg>`);
-  // 이번 달 퍼즐을 다 맞췄으면 — 그림과 어록이 "빠밤!" 하고 뜬다 (달마다 한 번. 그 뒤엔 퍼즐을 누르면 다시 볼 수 있다)
-  if (complete && el.offsetParent){
-    const k = `pilsa_puzzle_win_${me.name}_${puzzleMonthKey()}`;
+  // 아래 가운데 — 어느 장 퍼즐인지 · 맞춘 조각 수, 옆 장으로 넘기는 ‹ ›
+  el.insertAdjacentHTML("beforeend", `
+    <div class="memo-pz-nav">
+      <button type="button" class="memo-pz-nav__btn" data-pz-go="-1" aria-label="이전 장 퍼즐"${ch <= 1 ? " disabled" : ""}>‹</button>
+      <span class="memo-pz-nav__label"><b>${ch}장</b> 퍼즐 <i>${st.solved.size} / ${N}</i></span>
+      <button type="button" class="memo-pz-nav__btn" data-pz-go="1" aria-label="다음 장 퍼즐"${ch >= REVELATION.verses.length ? " disabled" : ""}>›</button>
+    </div>`);
+  // 그 장 퍼즐을 다 맞췄으면 — 제목 있는 그림이 "빠밤!" 하고 뜬다 (장마다 한 번. 그 뒤엔 퍼즐을 누르면 다시 볼 수 있다)
+  if (st.complete && el.offsetParent){
+    const k = `pilsa_puzzle_win_${me.name}_rev${ch}`;
     let seen = true; try { seen = !!localStorage.getItem(k); } catch {}
-    if (!seen){ try { localStorage.setItem(k, "1"); } catch {} setTimeout(() => showPuzzleWin(), 450); }
+    if (!seen){ try { localStorage.setItem(k, "1"); } catch {} setTimeout(() => showPuzzleWin(ch), 450); }
   }
 }
+// 퍼즐을 그리는 모든 쪽 (넓은 화면 왼쪽 쪽 · 폰 목차 쪽 · 폰 퍼즐 창)
+function renderAllPuzzles(){ ["bk-toc", "bk-toc-phone", "memo-puzzle-view"].forEach(id => renderMemoPuzzle(document.getElementById(id))); }
+// ‹ › — 다른 장 퍼즐 보기 (이번 미션 장으로 돌아오면 다시 자동)
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-pz-go]"); if (!b) return;
+  e.stopPropagation();
+  const next = Math.max(1, Math.min(REVELATION.verses.length, puzzleChapter() + Number(b.dataset.pzGo)));
+  pzChapter = next === memoMissionChapter() ? null : next;
+  renderAllPuzzles();
+});
 
-/* ---------- 암기 퍼즐 어록 · 완성 축하 ---------- */
-function puzzleMonthKey(d = new Date()){ return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
-// 관리자가 이번 달에 정한 퍼즐 어록 { text, source } (없으면 null)
-function puzzleQuote(){
-  const l = window.bookThemeList ? window.bookThemeList() : null;
-  const q = l && l.quotes ? l.quotes[puzzleMonthKey()] : null;
-  return q && q.text ? q : null;
-}
+/* ---------- 퍼즐 완성 — 제목 있는 그림 + 이름 + "암기 완료!" ---------- */
 let pzMeasure = null;
 // 폭 maxW 안에서 줄을 나눈다 — 띄어쓰기 단위로, 한 낱말이 너무 길면 글자 단위로
 function wrapText(text, font, maxW){
@@ -3046,10 +3113,11 @@ function canvasColor(css, fallback){
   x.fillStyle = fallback; x.fillStyle = css || fallback;
   return x.fillStyle;
 }
-// "rgba(..) 0px 1px 2px, …" — 첫 그림자만 { color, x, y, blur }
-function parseShadow(v){
-  const m = /^(rgba?\([^)]*\)|#[0-9a-f]+|[a-z]+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/i.exec((v || "").trim());
-  return m ? { color: m[1], x: +m[2], y: +m[3], blur: +m[4] } : null;
+// 캔버스에 쓸 수 있는 색으로 — 디자인 값(color-mix 등)을 한 번 거쳐 바꾼다
+function canvasColor(css, fallback){
+  const x = (canvasColor.c = canvasColor.c || document.createElement("canvas").getContext("2d"));
+  x.fillStyle = fallback; x.fillStyle = css || fallback;
+  return x.fillStyle;
 }
 // 완성 그림 가운데에 — 맑은 흰 종이 카드(금빛 가는 테두리) 위에 어록 · ── ✝ ── · 출처
 function drawCoverQuote(x, q, Wd, Hd){
@@ -3086,34 +3154,83 @@ function drawCoverQuote(x, q, Wd, Hd){
   }
   x.restore();
 }
-// 완성 그림 — 이번 달 그림(표지 그림, 흰색 책은 쪽 그림) 위에 금빛 테두리와 어록을 그린 한 장
-function puzzleWinImage(){
+// 오른쪽 아래 — 금빛 가는 줄 · "요한계시록 9장" · 붓글씨 이름, 그 왼쪽 위에 붉은 "암기 완료!" 도장
+function drawPuzzleSign(x, name, ch, Wd, Hd){
+  const serif = getComputedStyle(document.documentElement).getPropertyValue("--serif").trim() || "serif";
+  const gold = canvasColor(getComputedStyle(document.getElementById("bk")).getPropertyValue("--bk-gold").trim(), "#c9a25e");
+  const pad = Wd * .07, right = Wd - pad, bottom = Hd - pad * .9;
+  // 아래쪽을 살짝 어둡게 — 어느 그림 위에서도 글씨가 또렷하게
+  const g = x.createLinearGradient(0, Hd * .62, 0, Hd);
+  g.addColorStop(0, "rgba(20,12,4,0)"); g.addColorStop(1, "rgba(20,12,4,.55)");
+  x.fillStyle = g; x.fillRect(0, Hd * .62, Wd, Hd * .38);
+  // 이름 (붓글씨)
+  const nfs = Wd * .11;
+  x.save();
+  x.textAlign = "right"; x.textBaseline = "alphabetic";
+  x.font = `${nfs}px 'Nanum Brush Script', ${serif}`;
+  const ng = x.createLinearGradient(0, bottom - nfs, 0, bottom);
+  ng.addColorStop(0, "#FFF4D6"); ng.addColorStop(.55, "#F3D58E"); ng.addColorStop(1, "#D9A94E");
+  x.shadowColor = "rgba(0,0,0,.55)"; x.shadowBlur = nfs * .18; x.shadowOffsetY = nfs * .04;
+  x.fillStyle = ng; x.fillText(name, right, bottom);
+  const nameW = x.measureText(name).width;
+  x.restore();
+  // 이름 위 — 금빛 줄과 장 이름
+  const lineY = bottom - nfs * 1.02, lw = Math.max(nameW, Wd * .3);
+  x.save();
+  x.strokeStyle = gold; x.lineWidth = 1.6; x.globalAlpha = .9;
+  x.beginPath(); x.moveTo(right - lw, lineY); x.lineTo(right, lineY); x.stroke();
+  x.fillStyle = gold; x.beginPath(); x.arc(right - lw, lineY, 2.6, 0, Math.PI * 2); x.fill();
+  x.globalAlpha = 1;
+  const sfs = Wd * .03;
+  x.font = `600 ${sfs}px ${serif}`; x.textAlign = "right"; x.textBaseline = "bottom";
+  x.fillStyle = "#FBEFD2"; x.shadowColor = "rgba(0,0,0,.5)"; x.shadowBlur = 4;
+  x.fillText(`${REVELATION.book} ${ch}장`, right, lineY - sfs * .45);
+  x.restore();
+  // "암기 완료!" 도장 — 붉은 둥근 도장, 살짝 기울여
+  const r = Wd * .095, cx = right - lw - r * .55, cy = lineY - r * 1.15;
+  x.save();
+  x.translate(Math.max(cx, pad + r), cy); x.rotate(-.21);
+  x.globalAlpha = .93;
+  x.strokeStyle = "#C8352B"; x.fillStyle = "rgba(255,246,236,.9)";
+  x.lineWidth = r * .07; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill(); x.stroke();
+  x.lineWidth = r * .025; x.beginPath(); x.arc(0, 0, r * .84, 0, Math.PI * 2); x.stroke();
+  x.fillStyle = "#C8352B"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.font = `800 ${r * .36}px ${serif}`; x.fillText("암기", 0, -r * .2);
+  x.font = `800 ${r * .36}px ${serif}`; x.fillText("완료!", 0, r * .24);
+  x.restore();
+}
+// 완성 그림 — 그 장의 제목 있는 그림(없으면 제목 없는 그림 → 디자인 그림) 위에 이름·도장
+function puzzleWinImage(ch){
   const cs = getComputedStyle(document.getElementById("bk"));
-  const art = cssUrl(cs.getPropertyValue("--bk-cover-art")) || cssUrl(cs.getPropertyValue("--bk-page-art"));
+  const a = memoArtOf(ch);
+  const art = (a.title || a.plain) ? new URL(a.title || a.plain, location.origin).href
+    : cssUrl(cs.getPropertyValue("--bk-cover-art")) || cssUrl(cs.getPropertyValue("--bk-page-art"));
   const paper = cs.getPropertyValue("--bk-paper").trim() || "#fbf6ec";
-  const gold = cs.getPropertyValue("--bk-gold-rgb").trim() || "201,162,94";
-  const Wd = 900, Hd = Math.round(900 / .68);
+  const me = getCurrentUser() || {};
   return new Promise(resolve => {
-    const rrect = (x, a, b, w, h, r) => { x.beginPath(); if (x.roundRect) x.roundRect(a, b, w, h, r); else x.rect(a, b, w, h); };
     const draw = img => {
+      // 그림 비율 그대로 (없으면 쪽 비율)
+      const Wd = 1000, Hd = img ? Math.round(Wd * img.naturalHeight / img.naturalWidth) : Math.round(Wd / .68);
       const c = document.createElement("canvas"); c.width = Wd; c.height = Hd;
       const x = c.getContext("2d");
       x.fillStyle = paper; x.fillRect(0, 0, Wd, Hd);
-      if (img){ // 꽉 채우고 아래를 맞춘다 (퍼즐과 같게)
-        const s = Math.max(Wd / img.naturalWidth, Hd / img.naturalHeight), iw = img.naturalWidth * s, ih = img.naturalHeight * s;
-        x.drawImage(img, (Wd - iw) / 2, Hd - ih, iw, ih);
-      }
-      const q = puzzleQuote();
-      if (q) drawCoverQuote(x, q, Wd, Hd);
-      try { resolve(c.toDataURL("image/jpeg", .9)); } catch { resolve(""); }
+      if (img) x.drawImage(img, 0, 0, Wd, Hd);
+      if (a.quote && a.quote.text) drawCoverQuote(x, a.quote, Wd, Hd); // 관리자가 그 장에 넣은 어록 — 가운데, 연한 흰 빛 위에
+      drawPuzzleSign(x, me.name || "", ch, Wd, Hd);
+      try { resolve(c.toDataURL("image/jpeg", .92)); } catch { resolve(""); }
     };
-    if (!art) return draw(null);
-    const img = new Image(); img.crossOrigin = "anonymous";
-    img.onload = () => draw(img); img.onerror = () => draw(null);
-    img.src = art;
+    const go = () => {
+      if (!art) return draw(null);
+      const img = new Image(); img.crossOrigin = "anonymous";
+      img.onload = () => draw(img); img.onerror = () => draw(null);
+      img.src = art;
+    };
+    // 붓글씨 글꼴을 먼저 받아 둔다 (안 받으면 캔버스에 기본 글꼴로 그려진다)
+    const f = document.fonts && document.fonts.load ? document.fonts.load(`40px 'Nanum Brush Script'`).catch(() => {}) : Promise.resolve();
+    Promise.race([f, new Promise(r => setTimeout(r, 1500))]).then(go);
   });
 }
-async function showPuzzleWin(){
+async function showPuzzleWin(ch = puzzleChapter()){
   let box = document.getElementById("pz-win");
   if (!box){
     document.body.insertAdjacentHTML("beforeend", `
@@ -3121,7 +3238,7 @@ async function showPuzzleWin(){
         <div class="pz-win__flash"></div>
         <div class="pz-win__burst" aria-hidden="true"></div>
         <div class="pz-win__card">
-          <p class="pz-win__title">빠밤! 이번 달 퍼즐 완성 🎉</p>
+          <p class="pz-win__title"></p>
           <img class="pz-win__img" alt="완성한 퍼즐 그림">
           <div class="pz-win__btns">
             <a class="btn btn--ghost pz-win__save">사진 저장</a>
@@ -3132,10 +3249,11 @@ async function showPuzzleWin(){
     box = document.getElementById("pz-win");
     box.addEventListener("click", e => { if (e.target === box || e.target.closest(".pz-win__close")) box.hidden = true; });
   }
-  const url = await puzzleWinImage();
+  box.querySelector(".pz-win__title").textContent = `빠밤! ${ch}장 퍼즐 완성 🎉`;
+  const url = await puzzleWinImage(ch);
   box.querySelector(".pz-win__img").src = url;
   const save = box.querySelector(".pz-win__save");
-  save.hidden = !url; save.href = url; save.download = `암기퍼즐-${puzzleMonthKey()}.jpg`;
+  save.hidden = !url; save.href = url; save.download = `암기퍼즐-요한계시록${ch}장.jpg`;
   // 꽃가루 — 가운데에서 사방으로 터진다
   const colors = ["#f5c542", "#e8566c", "#5fb37a", "#5b8def", "#f08a3e", "#b77be0"];
   box.querySelector(".pz-win__burst").innerHTML = Array.from({ length: 46 }, (_, i) => {
@@ -3145,14 +3263,15 @@ async function showPuzzleWin(){
   box.hidden = false;
   box.classList.remove("is-pop"); void box.offsetWidth; box.classList.add("is-pop"); // 다시 열어도 처음부터 움직이게
 }
-// 다 맞춘 퍼즐을 누르면 완성 그림을 다시 본다
+// 다 맞춘 퍼즐을 누르면 완성 그림(제목 있는 그림)을 다시 본다
 document.addEventListener("click", e => {
   const pg = e.target.closest('#bk-toc[data-sec="memo"], #bk-toc-phone[data-sec="memo"], #memo-puzzle-view');
   if (!pg || !pg.querySelector(".memo-puzzle.is-complete")) return;
   if (e.target.closest("button, a, input, textarea, select")) return;
   showPuzzleWin();
 });
-// 좁은 화면 — "퍼즐" 단추를 누르면 이번 달 퍼즐을 창으로 크게 (책의 그림·색 값을 옮겨 와서 같은 모습으로)
+// 좁은 화면 — "퍼즐" 단추를 누르면 퍼즐을 창으로. 넓은 화면의 왼쪽 쪽과 같은 모습이 되게
+// 책(#bk)의 디자인 값(그림·색·모서리 문양·테두리)을 모두 옮겨 오고, 쪽 크기·비율도 넓은 화면의 한 쪽과 같게 한다
 function openMemoPuzzleView(){
   let box = document.getElementById("memo-puzzle-modal");
   if (!box){
@@ -3167,11 +3286,15 @@ function openMemoPuzzleView(){
     box.addEventListener("click", e => { if (e.target === box || e.target.closest(".memo-puzzle-modal__close")) box.hidden = true; });
   }
   const page = document.getElementById("memo-puzzle-view"), src = getComputedStyle(document.getElementById("bk"));
-  ["--bk-cover-art", "--bk-page-art", "--bk-page-art-size", "--bk-page-art-pos", "--bk-paper", "--bk-gold-rgb"].forEach(v => {
+  const names = new Set(["--bk-cover-art", "--bk-page-art", "--bk-page-art-size", "--bk-page-art-pos", "--bk-paper", "--bk-gold", "--bk-gold-rgb",
+    "--bk-corner-tl", "--bk-corner-tr", "--bk-corner-bl", "--bk-corner-br", "--bk-frame", "--bk-frame-slice", "--bk-frame-width", "--bk-shade"]);
+  for (let i = 0; i < src.length; i++) if (src[i].startsWith("--bk-")) names.add(src[i]);
+  names.forEach(v => {
     let val = src.getPropertyValue(v).trim();
-    if (/^url\(/.test(val) || /url\(/.test(val)) val = val.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/g, (m, u) => `url("${new URL(u, location.origin + "/css/style.css").href}")`);
+    if (/url\(/.test(val)) val = val.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/g, (m, u) => `url("${new URL(u, location.origin + "/css/style.css").href}")`);
     page.style.setProperty(v, val);
   });
+  page.classList.toggle("is-art-theme", /bk-theme--d/.test(document.documentElement.className)); // 그림 디자인은 테두리가 쪽 끝 가까이
   box.hidden = false;
   renderMemoPuzzle(page);
 }
@@ -3409,6 +3532,7 @@ async function refreshBookThemes(){
     const data = await res.json();
     window.bookThemeSetList(data);
     if (!document.getElementById("bk-settings").hidden) renderSettingsPages();
+    renderAllPuzzles(); // 장마다 퍼즐 그림이 새로 왔을 수 있다
     return data;
   } catch { return null; } // 서버가 안 되면 담아 둔 목록 그대로
 }
@@ -3897,46 +4021,6 @@ document.getElementById("board-list").addEventListener("click", async e => {
   }
 });
 
-/* ---------- 관리자: 홈 (어록) ---------- */
-async function loadAdminHome(){
-  const status = document.getElementById("home-admin-quote-status");
-  status.textContent = "불러오는 중…";
-  try { homeData = await api("/home"); status.textContent = ""; }
-  catch (err){ status.textContent = err.message; return; }
-  renderAdminHome();
-}
-function renderAdminHome(){
-  const quotes = homeData.quotes || [];
-  document.getElementById("home-admin-quotes").innerHTML = quotes.map(q => `
-    <li class="home-admin__quote">
-      <div><p>${escapeHtml(q.text)}</p>${q.source ? `<small>— ${escapeHtml(q.source)}</small>` : ""}</div>
-      <button type="button" class="btn btn--ghost" data-del-quote="${escapeHtml(q.id)}">삭제</button>
-    </li>`).join("") || `<li class="form-note">아직 등록한 어록이 없어요.</li>`;
-
-}
-document.getElementById("home-admin-quote-form").addEventListener("submit", async e => {
-  e.preventDefault();
-  const ta = document.getElementById("home-admin-quote-text"), src = document.getElementById("home-admin-quote-source");
-  const status = document.getElementById("home-admin-quote-status");
-  if (!ta.value.trim()){ ta.focus(); return; }
-  status.textContent = "저장하는 중…";
-  try {
-    const r = await api("/home", { method: "POST", body: { action: "addQuote", text: ta.value, source: src.value } });
-    homeData.quotes = r.quotes; ta.value = ""; src.value = "";
-    status.textContent = "등록했어요.";
-    renderAdminHome();
-  } catch (err){ status.textContent = err.message; }
-});
-document.getElementById("home-admin-quotes").addEventListener("click", async e => {
-  const b = e.target.closest("[data-del-quote]"); if (!b) return;
-  if (!(await showConfirmModal("이 어록을 지울까요?", "지우기"))) return;
-  const status = document.getElementById("home-admin-quote-status");
-  try {
-    const r = await api("/home", { method: "POST", body: { action: "deleteQuote", id: b.dataset.delQuote } });
-    homeData.quotes = r.quotes; status.textContent = "지웠어요.";
-    renderAdminHome();
-  } catch (err){ status.textContent = err.message; }
-});
 
 /* ---------- 이모티콘 (관리자가 올린 그림 — 서버: netlify/functions/stickers.js) ----------
    글·댓글 맨 앞 "[[s:<id>]]" = 크게 보낸 이모티콘, 반응 "s:<id>" = 이모티콘으로 단 반응 */
@@ -4065,13 +4149,13 @@ async function loadAdminDesign(){
 }
 var designPreview = null; // 관리자가 "미리 보기"로 잠깐 입힌 디자인 (이 화면에서만)
 const ymKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-// 달마다 디자인 · 퍼즐 어록 — 달 하나를 골라(‹ ›) 그 달 것을 정한다. 지난달부터 앞으로 열 달까지
+// 달마다 디자인 — 달 하나를 골라(‹ ›) 그 달 것을 정한다. 지난달부터 앞으로 열 달까지
 let designMonthSel = null;
 function designMonthKeys(){ const now = new Date(); return Array.from({ length: 12 }, (_, i) => ymKey(new Date(now.getFullYear(), now.getMonth() - 1 + i, 1))); }
 function renderAdminMonths(d){
   const keys = designMonthKeys(), cur = ymKey(new Date());
   if (!keys.includes(designMonthSel)) designMonthSel = cur;
-  const k = designMonthSel, [y, m] = k.split("-"), months = d.months || {}, quotes = d.quotes || {}, q = quotes[k];
+  const k = designMonthSel, [y, m] = k.split("-"), months = d.months || {};
   const defName = (d.themes.find(t => t.id === d.default) || {}).name || "흰색";
   // 이 달 디자인 — 넣은 게 있으면 그것, 없으면 기본
   const t = d.themes.find(x => x.id === months[k]);
@@ -4088,23 +4172,20 @@ function renderAdminMonths(d){
   document.getElementById("month-set-ym").innerHTML = `${y}년 ${+m}월${k === cur ? ` <small>이번 달</small>` : ""}`;
   document.querySelector('[data-mnav="-1"]').disabled = k === keys[0];
   document.querySelector('[data-mnav="1"]').disabled = k === keys[keys.length - 1];
-  document.getElementById("month-set-quote").value = q ? q.text : "";
-  document.getElementById("month-set-src").value = q ? q.source || "" : "";
   // 정해 둔 달 한눈에 — 누르면 그 달로
-  const set = keys.filter(x => months[x] || quotes[x]);
+  const set = keys.filter(x => months[x]);
   document.getElementById("month-set-list").innerHTML = set.length
     ? `<span class="month-set__list-label">정해 둔 달</span>` + set.map(x => {
         const th = d.themes.find(t => t.id === months[x]);
-        return `<button type="button" class="month-set__chip${x === k ? " is-on" : ""}" data-mgo="${x}">${+x.split("-")[1]}월 · ${escapeHtml(th ? th.name : "기본")}${quotes[x] ? " · 어록" : ""}</button>`;
+        return `<button type="button" class="month-set__chip${x === k ? " is-on" : ""}" data-mgo="${x}">${+x.split("-")[1]}월 · ${escapeHtml(th ? th.name : "기본")}</button>`;
       }).join("")
-    : `<span class="month-set__list-label">아직 정해 둔 달이 없어요 — 넣지 않은 달은 기본 디자인, 어록 없음</span>`;
+    : `<span class="month-set__list-label">아직 정해 둔 달이 없어요 — 넣지 않은 달은 기본 디자인</span>`;
 }
 document.getElementById("month-set").addEventListener("click", async e => {
   const nav = e.target.closest("[data-mnav]"), go = e.target.closest("[data-mgo]");
   if (nav || go){
     const keys = designMonthKeys();
     designMonthSel = go ? go.dataset.mgo : keys[Math.max(0, Math.min(keys.length - 1, keys.indexOf(designMonthSel) + Number(nav.dataset.mnav)))];
-    document.getElementById("month-set-status").textContent = "";
     renderAdminMonths(designAdmin || window.bookThemeList());
     return;
   }
@@ -4120,18 +4201,6 @@ document.getElementById("month-set").addEventListener("click", async e => {
     renderAdminDesign();
     return;
   }
-  if (!e.target.closest("#month-set-save")) return;
-  const d = designAdmin || window.bookThemeList(), k = designMonthSel, [y, m] = k.split("-");
-  const btn = document.getElementById("month-set-save"), status = document.getElementById("month-set-status");
-  const text = document.getElementById("month-set-quote").value.trim(), source = document.getElementById("month-set-src").value.trim();
-  const q = (d.quotes || {})[k];
-  btn.disabled = true; status.textContent = "저장하는 중…";
-  try {
-    if (text !== (q ? q.text : "") || source !== (q ? q.source || "" : "")) await designPost({ action: "setQuote", month: k, text, source });
-    status.textContent = `${y}년 ${+m}월을 저장했어요.`;
-  } catch (err){ status.textContent = err.message; }
-  btn.disabled = false;
-  renderAdminDesign();
 });
 function renderAdminDesign(){
   renderAdminMonths(designAdmin || window.bookThemeList());
@@ -4140,6 +4209,97 @@ async function designPost(body){
   const r = await api("/themes", { method: "POST", body });
   if (r.themes){ designAdmin = r; window.bookThemeSetList(r); }
   return r;
+}
+/* ---------- 관리자: 암기 퍼즐 그림 · 어록 (장마다 그림 2장 + 어록 — 서버: themes.js setMemoArt / clearMemoArt / setMemoQuote) ---------- */
+let memoArtCh = null;
+function renderMemoArtAdmin(){
+  if (!document.getElementById("memo-art-admin")) return;
+  if (!memoArtCh) memoArtCh = memoData ? memoMissionChapter() : MEMO_DEFAULT_START_CHAPTER;
+  const ch = memoArtCh, all = (window.bookThemeList().memoArt) || {}, a = all[ch] || {};
+  document.getElementById("memo-art-ch").innerHTML = `${ch}장 <small>${REVELATION.verses[ch - 1]}조각</small>`;
+  document.querySelector('[data-art-nav="-1"]').disabled = ch <= 1;
+  document.querySelector('[data-art-nav="1"]').disabled = ch >= REVELATION.verses.length;
+  document.querySelectorAll("#memo-art-admin [data-art-kind]").forEach(slot => {
+    const url = a[slot.dataset.artKind];
+    slot.classList.toggle("has-img", !!url);
+    slot.querySelector(".design-img__thumb").style.backgroundImage = url ? `url("${url}")` : "";
+  });
+  const ta = document.getElementById("memo-art-quote"), src = document.getElementById("memo-art-src");
+  if (ta.dataset.ch !== String(ch)){ ta.dataset.ch = String(ch); ta.value = a.quote ? a.quote.text : ""; src.value = a.quote ? a.quote.source || "" : ""; }
+  // 넣어 둔 장 한눈에 — 누르면 그 장으로
+  const set = Object.keys(all).map(Number).sort((x, y) => x - y);
+  document.getElementById("memo-art-list").innerHTML = set.length
+    ? `<span class="month-set__list-label">넣어 둔 장</span>` + set.map(c => {
+        const o = all[c], bits = [o.plain ? "퍼즐" : "", o.title ? "완성" : "", o.quote ? "어록" : ""].filter(Boolean).join("·");
+        return `<button type="button" class="month-set__chip${c === ch ? " is-on" : ""}" data-art-go="${c}">${c}장 · ${bits}</button>`;
+      }).join("")
+    : `<span class="month-set__list-label">아직 넣어 둔 장이 없어요</span>`;
+}
+// 그림을 1400px 안으로 줄여 jpg로 (서버 한도 4MB — 사진을 그대로 올리면 넘을 수 있다)
+function shrinkImage(file, max = 1400){
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", .9).split(",")[1]);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error(`"${file.name}" 그림을 읽지 못했어요.`)); };
+    img.src = url;
+  });
+}
+async function memoArtUpload(slot, file){
+  if (!file || !/^image\//.test(file.type)) return;
+  const status = document.getElementById("memo-art-status"), ch = memoArtCh, kind = slot.dataset.artKind;
+  slot.classList.add("is-busy"); status.textContent = "그림을 올리는 중…";
+  try {
+    const data = await shrinkImage(file);
+    await designPost({ action: "setMemoArt", chapter: ch, kind, file: "art.jpg", data });
+    status.textContent = `${ch}장 ${kind === "plain" ? "제목 없는 그림(퍼즐)" : "제목 있는 그림(완성)"}을 넣었어요.`;
+    renderAllPuzzles();
+  } catch (err){ status.textContent = err.message; }
+  slot.classList.remove("is-busy");
+  renderMemoArtAdmin();
+}
+const memoArtBox = document.getElementById("memo-art-admin");
+if (memoArtBox){
+  const box = memoArtBox;
+  box.addEventListener("click", async e => {
+    const nav = e.target.closest("[data-art-nav]"), go = e.target.closest("[data-art-go]");
+    if (nav || go){
+      memoArtCh = go ? Number(go.dataset.artGo) : Math.max(1, Math.min(REVELATION.verses.length, memoArtCh + Number(nav.dataset.artNav)));
+      document.getElementById("memo-art-status").textContent = "";
+      renderMemoArtAdmin(); return;
+    }
+    const clr = e.target.closest(".design-img__clear");
+    if (clr){
+      e.preventDefault(); e.stopPropagation();
+      const slot = clr.closest("[data-art-kind]"), status = document.getElementById("memo-art-status");
+      if (!(await showConfirmModal(`${memoArtCh}장 그림을 뺄까요?`, "빼기"))) return;
+      slot.classList.add("is-busy");
+      try { await designPost({ action: "clearMemoArt", chapter: memoArtCh, kind: slot.dataset.artKind }); status.textContent = "그림을 뺐어요."; renderAllPuzzles(); }
+      catch (err){ status.textContent = err.message; }
+      slot.classList.remove("is-busy"); renderMemoArtAdmin(); return;
+    }
+    if (e.target.closest("#memo-art-save")){
+      const btn = e.target.closest("#memo-art-save"), status = document.getElementById("memo-art-status");
+      btn.disabled = true; status.textContent = "저장하는 중…";
+      try {
+        await designPost({ action: "setMemoQuote", chapter: memoArtCh, text: document.getElementById("memo-art-quote").value, source: document.getElementById("memo-art-src").value });
+        status.textContent = `${memoArtCh}장 어록을 저장했어요.`;
+      } catch (err){ status.textContent = err.message; }
+      btn.disabled = false; document.getElementById("memo-art-quote").dataset.ch = ""; renderMemoArtAdmin();
+    }
+  });
+  box.querySelectorAll("[data-art-kind]").forEach(slot => {
+    const input = slot.querySelector("input[type=file]");
+    input.addEventListener("change", () => { memoArtUpload(slot, input.files[0]); input.value = ""; });
+    slot.addEventListener("dragover", e => { e.preventDefault(); slot.classList.add("is-over"); });
+    slot.addEventListener("dragleave", () => slot.classList.remove("is-over"));
+    slot.addEventListener("drop", e => { e.preventDefault(); slot.classList.remove("is-over"); memoArtUpload(slot, e.dataTransfer.files[0]); });
+  });
 }
 const fileToBase64 = f => new Promise((res, rej) => {
   const r = new FileReader();
@@ -4158,9 +4318,9 @@ document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
     ["members","content","memoplan","gacha","design","stickers"].forEach(t =>
       document.getElementById(`admin-${t}`).hidden = t !== btn.dataset.adminTab);
     if (btn.dataset.adminTab === "content"){ jumpToFirstEmptyChapter(); loadAssignCal("pilsa"); }
-    if (btn.dataset.adminTab === "memoplan"){ loadAssignCal("memo"); loadAdminMemoTests(); } // 암기 결과도 암기 안에
+    if (btn.dataset.adminTab === "memoplan"){ loadAssignCal("memo"); loadAdminMemoTests(); renderMemoArtAdmin(); refreshBookThemes().then(d => { if (d) renderMemoArtAdmin(); }); } // 암기 결과도 암기 안에
     if (btn.dataset.adminTab === "gacha") loadAdminGacha(); // gacha.js
-    if (btn.dataset.adminTab === "design"){ loadAdminDesign(); loadAdminHome(); } // 책 디자인 화면에 표지 어록도 함께
+    if (btn.dataset.adminTab === "design") loadAdminDesign();
     if (btn.dataset.adminTab === "stickers") loadAdminStickers();
   });
 });

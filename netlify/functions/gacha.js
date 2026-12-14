@@ -54,7 +54,7 @@ exports.handler = async (event) => {
 
     if (action === "draw"){
       const me = requireUser(event);
-      const [found, all, tokens] = await Promise.all([findSet(), store.getGachaItems(), store.getGachaTokens()]);
+      const [found, all, tokens] = await Promise.all([findSet(), store.getGachaItems(), store.getGachaTokens({ fresh: true })]); // 남은 기회는 늘 새로 읽는다
       if (!found) return json(404, { error: "없어진 뽑기예요. 새로고침 후 다시 해주세요." });
       const list = all.filter(it => it.set === setId).map(({ type, text }) => ({ type, text }));
       const left = (tokens[setId] || {})[me.name] || 0;

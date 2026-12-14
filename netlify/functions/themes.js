@@ -11,9 +11,12 @@ const { requireAdmin } = require("./_auth");
 //   createFull { name, swatch:[밝은 색, 어두운 색], files:[{ file, data(base64) }], month? } — 관리자 화면이 그림 2장으로 만든 도안·그림을 한 번에
 //              (month를 주면 그 달 디자인으로 바로 정하고, 그 달에 있던 디자인은 안 쓰이면 지운다)
 //   update  { id, name, swatch }   delete { id }   setDefault { id }   setMonth { month:"YYYY-MM", id }  (그 달 모든 회원의 디자인)
-//   setQuote { month:"YYYY-MM", text, source }  (그 달 암기 퍼즐에 넣을 어록 — text가 비면 지운다)
+//   setMemoArt { chapter:1~22, kind:"plain"|"title", file:"x.jpg", data(base64) }  (암기 퍼즐 그림 — 장마다 제목 없는 그림·제목 있는 그림)
+//   clearMemoArt { chapter, kind }    setMemoQuote { chapter, text, source }  (그 장 퍼즐 완성 그림의 어록 — text가 비면 지운다)
+// GET  /api/themes/memo/<장>/<파일> → 그 장 퍼즐 그림 (누구나)
 //
-// 저장소 안: "index" = { default, themes:[{ id, name, swatch, files:[], ready, at }] },  "f/<id>/<파일>" = 파일 내용
+// 저장소 안: "index" = { default, themes:[{ id, name, swatch, files:[], ready, at }], memoArt:{ "9":{ plain, title } } },
+//           "f/<id>/<파일>" = 파일 내용,  "m/<장>/<파일>" = 암기 퍼즐 그림
 
 const BUILTIN = [{ id: "white", name: "흰색", swatch: ["#FBF8F3", "#E2DACD"], builtin: true }];
 const PARTS = ["cover.css", "page-art.css", "page-plain.css"];
@@ -55,8 +58,15 @@ const publicList = idx => {
   // 달마다 정한 디자인 { "2026-12": "d…" } — 지워진 디자인은 뺀다
   const months = {};
   Object.entries(idx.months || {}).forEach(([m, id]) => { if (themes.some(t => t.id === id)) months[m] = id; });
-  // 달마다 암기 퍼즐에 넣을 어록 { "2026-12": { text, source } }
-  return { default: def, themes, months, quotes: idx.quotes || {} };
+  // 암기 퍼즐 그림 { "9": { plain: 주소, title: 주소 } }
+  const memoArt = {};
+  Object.entries(idx.memoArt || {}).forEach(([ch, a]) => {
+    const o = {};
+    ["plain", "title"].forEach(k => { if (a && a[k]) o[k] = `/api/themes/memo/${ch}/${a[k]}`; });
+    if (a && a.quote && a.quote.text) o.quote = a.quote;
+    if (o.plain || o.title || o.quote) memoArt[ch] = o;
+  });
+  return { default: def, themes, months, memoArt };
 };
 const cleanSwatch = sw => {
   const ok = c => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c);
@@ -70,6 +80,8 @@ exports.handler = async (event) => {
     const s = await openStore();
 
     if (event.httpMethod === "GET"){
+      const mm = /\/themes\/memo\/(\d{1,2})\/([A-Za-z0-9._-]+)$/.exec(event.path || "");
+      if (mm) return await sendStored(s, `m/${mm[1]}/${mm[2]}`);
       const m = /\/themes\/([a-z0-9]+)\/([A-Za-z0-9._-]+)$/.exec(event.path || "");
       if (m) return await sendFile(s, m[1], m[2]);
       const idx = await readIndex(s);
@@ -154,16 +166,42 @@ exports.handler = async (event) => {
       return json(200, publicList(idx));
     }
 
-    // setQuote { month, text, source } — 그 달 암기 퍼즐 어록 (퍼즐을 맞추면 드러나고, 다 맞추면 크게 뜬다)
-    if (body.action === "setQuote"){
-      const month = String(body.month || "");
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return json(400, { error: "달을 알 수 없어요." });
+    // setMemoQuote { chapter, text, source } — 그 장 퍼즐을 다 맞추면 뜨는 그림 가운데의 어록 (text가 비면 지운다)
+    if (body.action === "setMemoQuote"){
+      const ch = Number(body.chapter);
+      if (!Number.isInteger(ch) || ch < 1 || ch > 22) return json(400, { error: "장을 알 수 없어요." });
       const text = typeof body.text === "string" ? body.text.trim() : "";
       const source = typeof body.source === "string" ? body.source.trim() : "";
       if (text.length > 120) return json(400, { error: "어록은 120자까지 쓸 수 있어요." });
       if (source.length > 40) return json(400, { error: "출처는 40자까지 쓸 수 있어요." });
-      idx.quotes = idx.quotes || {};
-      if (!text) delete idx.quotes[month]; else idx.quotes[month] = { text, source };
+      idx.memoArt = idx.memoArt || {};
+      const cur = idx.memoArt[ch] || {};
+      if (text) cur.quote = { text, source }; else delete cur.quote;
+      if (cur.plain || cur.title || cur.quote) idx.memoArt[ch] = cur; else delete idx.memoArt[ch];
+      await writeIndex(s, idx);
+      return json(200, publicList(idx));
+    }
+
+    // setMemoArt { chapter, kind, file, data } — 암기 퍼즐 그림 (plain = 제목 없는 그림: 퍼즐, title = 제목 있는 그림: 다 맞추면 크게)
+    if (body.action === "setMemoArt" || body.action === "clearMemoArt"){
+      const ch = Number(body.chapter), kind = String(body.kind || "");
+      if (!Number.isInteger(ch) || ch < 1 || ch > 22) return json(400, { error: "장을 알 수 없어요." });
+      if (kind !== "plain" && kind !== "title") return json(400, { error: "그림 종류를 알 수 없어요." });
+      idx.memoArt = idx.memoArt || {};
+      const cur = idx.memoArt[ch] || {};
+      if (cur[kind]){ try { await s.delete(`m/${ch}/${cur[kind]}`); } catch {} }
+      delete cur[kind];
+      if (body.action === "setMemoArt"){
+        const ext = (String(body.file || "").split(".").pop() || "").toLowerCase();
+        if (!["jpg", "jpeg", "png", "webp"].includes(ext)) return json(400, { error: "그림은 jpg·png·webp만 올릴 수 있어요." });
+        const buf = Buffer.from(String(body.data || ""), "base64");
+        if (!buf.length) return json(400, { error: "그림이 비어 있어요." });
+        if (buf.length > MAX_FILE) return json(400, { error: "그림이 너무 커요 (4MB까지)." });
+        const file = `${kind}-${Date.now().toString(36)}.${ext}`; // 바꿀 때마다 새 이름 — 오래 보관(캐시)해도 새 그림이 보이게
+        await s.set(`m/${ch}/${file}`, buf, { metadata: { type: TYPES[ext] } });
+        cur[kind] = file;
+      }
+      if (cur.plain || cur.title || cur.quote) idx.memoArt[ch] = cur; else delete idx.memoArt[ch];
       await writeIndex(s, idx);
       return json(200, publicList(idx));
     }
@@ -184,8 +222,9 @@ exports.handler = async (event) => {
   }
 };
 
-async function sendFile(s, id, file){
-  const got = await s.getWithMetadata(`f/${id}/${file}`, { type: "arrayBuffer" });
+const sendFile = (s, id, file) => sendStored(s, `f/${id}/${file}`);
+async function sendStored(s, key){
+  const got = await s.getWithMetadata(key, { type: "arrayBuffer" });
   if (!got) return { statusCode: 404, body: "Not Found" };
   const type = (got.metadata && got.metadata.type) || "application/octet-stream";
   return {

@@ -3331,3 +3331,92 @@ body.is-home #view-home{ padding-top:0; }
 .memo-admin__head:has(#btn-memo-admin-back[hidden]){ justify-content:flex-end; }
 .admin-panel:has(> .admin-fold){ gap:0 !important; row-gap:0 !important; } /* 예전 칸 사이 간격(책 디자인 화면 26px)이 접는 칸 사이에 빈 띠로 남았다 */
 .board-react{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; } /* 꾹 눌러도 글자 고르기·메뉴가 뜨지 않게 */
+
+/* ===== 미션 책갈피 + 미션 카드 (표지의 "필사 미션 · 암기 미션" 단추를 옮겨 왔다) ===== */
+.bk__tab.is-mission{ background:#B79BDB; color:#331A5C; }
+.bk .bk__tabs .bk__tab.is-mission.is-pop{ filter: saturate(1.15) brightness(1.06); box-shadow: 4px 4px 12px rgba(0,0,0,.3); }
+.bk-mission-pop{
+  position:fixed; z-index:1200; width: 236px; padding: 14px 14px 12px; border-radius: 14px;
+  background: var(--bk-paper, #FCF7EE); color:#3a2814;
+  border: 1px solid rgba(var(--bk-gold-rgb, 201,162,94), .55);
+  box-shadow: 0 14px 36px rgba(40,24,8,.28), 0 2px 6px rgba(40,24,8,.12);
+  display:flex; flex-direction:column; gap:8px;
+}
+.bk-mission-pop[hidden]{ display:none; }
+.bk-mission-pop.is-in{ animation: missionIn .22s cubic-bezier(.2,1.3,.4,1) both; }
+@keyframes missionIn{ from{ opacity:0; transform: translateX(10px) scale(.96); } }
+.bk-mission-pop__title{ margin:0 2px 2px; font-family: var(--serif); font-weight:700; font-size:.82rem; letter-spacing:.2em; color:#8a6a44; }
+.bk-mission-pop__item{
+  display:grid; grid-template-columns: 1fr auto; align-items:center; gap: 6px 10px; text-align:left;
+  padding: 11px 12px 12px; border-radius: 10px; cursor:pointer; font:inherit; color:inherit;
+  background: rgba(255,255,255,.7); border: 1px solid rgba(var(--bk-gold-rgb, 201,162,94), .35);
+  transition: transform .15s, box-shadow .15s, background-color .15s;
+}
+.bk-mission-pop__item:hover:not(:disabled){ transform: translateY(-1px); background:#fff; box-shadow: 0 4px 12px rgba(60,36,12,.14); }
+.bk-mission-pop__item:disabled{ cursor:default; opacity:.55; }
+.bk-mission-pop__item.is-pilsa{ border-left: 4px solid #E9C07A; }
+.bk-mission-pop__item.is-memo{ border-left: 4px solid #E89A8C; }
+.bk-mission-pop__name{ font-family: var(--serif); font-weight:700; font-size: 1rem; letter-spacing:.12em; }
+.bk-mission-pop__sub{ font-family: var(--mono); font-size:.8rem; color:#7a5a36; font-weight:600; }
+.bk-mission-pop__bar{ grid-column: 1 / -1; height:5px; border-radius:3px; background: rgba(var(--ink-rgb, 60,40,20), .08); overflow:hidden; }
+.bk-mission-pop__bar i{ display:block; height:100%; width:0; border-radius:inherit; background: linear-gradient(90deg, #d9a54a, #c9584a); transition: width .4s; }
+.bk-mission-pop__item.is-pilsa .bk-mission-pop__bar i{ background: linear-gradient(90deg, #E9C07A, #c99a3e); }
+.bk-mission-pop__item.is-memo .bk-mission-pop__bar i{ background: linear-gradient(90deg, #E89A8C, #c9584a); }
+
+/* ===== 장별 암기 퍼즐 ===== */
+/* 아직 미션이 오지 않은 조각 — 더 짙게 덮고 금도 흐리게 (외워 체크해도 미션이 와야 열린다) */
+.memo-puzzle__veil.is-locked{ fill-opacity:.8; }
+.memo-puzzle__line.is-locked{ stroke: rgba(var(--bk-gold-rgb),.16); stroke-dasharray: 3 3; }
+/* 아래 가운데 — "9장 퍼즐 5 / 20" 과 ‹ › */
+[data-sec="memo"] > .memo-pz-nav{
+  position:absolute !important; z-index:3 !important; left:50%; bottom: 5.5%; transform: translateX(-50%);
+  display:flex; align-items:center; gap:4px; padding: 3px 4px; border-radius:999px; white-space:nowrap;
+  background: color-mix(in srgb, var(--bk-paper, #FCF7EE) 88%, transparent);
+  box-shadow: 0 2px 8px rgba(60,36,12,.18), inset 0 0 0 1px rgba(var(--bk-gold-rgb, 201,162,94),.45);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  font-size: .8rem; color:#5a3e22;
+}
+.memo-pz-nav__label{ padding: 0 4px; font-family: var(--serif); }
+.memo-pz-nav__label b{ font-weight:700; color:#3a2814; }
+.memo-pz-nav__label i{ font-style:normal; font-family: var(--mono); font-size:.92em; margin-left:4px; color:#8a6a44; }
+.memo-pz-nav__btn{ width:26px; height:26px; border-radius:50%; border:none; background:transparent; color:inherit; font-size:1.05rem; line-height:1; cursor:pointer; }
+.memo-pz-nav__btn:hover:not(:disabled){ background: rgba(var(--bk-gold-rgb, 201,162,94),.2); }
+.memo-pz-nav__btn:disabled{ opacity:.3; cursor:default; }
+
+/* 좁은 화면 퍼즐 창 — 넓은 화면의 왼쪽 쪽과 같은 모습: 같은 종이·같은 금빛 테두리·같은 모서리 문양 */
+.memo-puzzle-modal__page{ font-size: 15px; }
+.memo-puzzle-modal__page::before{
+  content:""; position:absolute; inset: 3.2%; pointer-events:none; z-index:1; border-radius:3px;
+  box-shadow: inset 0 0 0 1px rgba(var(--bk-gold-rgb),.45);
+  background:
+    var(--bk-corner-tl) left top / 22% no-repeat,
+    var(--bk-corner-tr) right top / 22% no-repeat,
+    var(--bk-corner-bl) left bottom / 22% no-repeat,
+    var(--bk-corner-br) right bottom / 22% no-repeat;
+  border-image-source: var(--bk-frame); border-image-slice: var(--bk-frame-slice);
+  border-image-width: var(--bk-frame-width); border-image-repeat: round;
+}
+.memo-puzzle-modal__page.is-art-theme::before{ inset: 4px 1.6%; }
+.memo-puzzle-modal__page > .memo-puzzle{ z-index:0; }
+/* 관리자 — 암기 퍼즐 그림 · 어록 */
+.memo-art-admin.is-open{ display:flex; flex-direction:column; gap:12px; }
+.memo-art-admin__slots{ justify-content:center; }
+.memo-art-admin .design-img__slot.is-busy{ opacity:.55; pointer-events:none; }
+.memo-art-admin .design-img__slot.has-img .design-img__clear{ display:block; }
+.memo-art-admin__list{ display:flex; flex-wrap:wrap; gap:6px; }
+
+/* 큰 화면(두 쪽) — 창 폭을 줄여도 장·절 칸 크기는 그대로. 칸 크기는 책이 가장 넓을 때(쪽 폭 = 책 높이 × .76) 한 줄 5칸 크기로 정해 두고,
+   쪽이 좁아지면 칸을 줄이지 않고 한 줄에 들어가는 만큼만(4칸, 3칸…) 가운데로 놓는다 */
+@media (min-width: 800px){
+  .bk{ --bk-cell: calc((var(--bk-h) * .76 * .835 - 2.4em) / 5 - 1px); }
+  .bk__chapters{ grid-template-columns: repeat(auto-fill, var(--bk-cell)); justify-content:center; }
+  #bk-reader-page .memo-verse-list{ grid-template-columns: repeat(auto-fill, var(--bk-cell)); justify-content:center; }
+}
+
+/* 폰: 덮인 책에서 바로 암기·뽑기 등을 열 때 — 읽는 쪽 위에 표지만 겹쳐 넘긴다 (phoneOpenOver) */
+@media (max-width: 799.98px){
+  .bk.is-reading.is-phone-open{ position:relative; }
+  .bk.is-reading.is-phone-open .bk__body{ display:block; position:absolute; z-index:8; pointer-events:none; margin:0; flex:none; }
+  .bk.is-reading.is-phone-open .bk__body > :not(.bk__cover){ visibility:hidden; }
+  .bk.is-reading.is-phone-open .bk__reader{ visibility:visible; }
+}
