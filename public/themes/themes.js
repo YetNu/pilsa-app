@@ -21,7 +21,7 @@
     let themes = (c ? c.themes : BUILTIN).filter(t => t && t.id && !missing[t.id]);
     if (!themes.some(t => t.id === "white") && !missing.white) themes = [...BUILTIN, ...themes];
     const def = c && themes.some(t => t.id === c.default) ? c.default : (themes[0] || BUILTIN[0]).id;
-    return { default: def, themes, months: (c && c.months) || {}, memoArt: (c && c.memoArt) || {} };
+    return { default: def, themes, months: (c && c.months) || {}, memoArt: (c && c.memoArt) || {}, rev: (c && c.rev) || 0 };
   }
   const base = t => (t.builtin || t.id === "white" ? `/themes/${t.id}/` : `/api/themes/${t.id}/`);
   // 지금 입힐 디자인 — 관리자가 이번 달에 정한 디자인 (모든 회원 같게). 정하지 않은 달은 기본 디자인
@@ -76,6 +76,31 @@
     return t.id;
   }
 
+  // 표지 그림 확대 크기 — 관리자가 확대(--bk-cover-zoom)를 정했으면 "표지를 꽉 채우는 크기 × 확대"를 px로 정한다.
+  // 그림 크기는 저장된 값(coverPos.w·h) → 이 기기에 기억해 둔 값 순으로 — 그림을 받을 때까지 기다리지 않아 새로고침 때 표지가 튀지 않는다.
+  // 표지 바로 뒤의 작은 스크립트(index.html)가 처음 한 번, 그 뒤엔 app.js가 크기가 바뀔 때마다 부른다. 그림 크기를 모르면 false
+  const DIMS_KEY = "pilsa_cover_dims";
+  function coverDims() { try { return JSON.parse(localStorage.getItem(DIMS_KEY) || "{}") || {}; } catch { return {}; } }
+  window.bookCoverDimsSet = function (url, w, h) { const d = coverDims(); d[url] = [w, h]; try { localStorage.setItem(DIMS_KEY, JSON.stringify(d)); } catch {} };
+  window.bookCoverArtUrl = function () {
+    const bk = document.getElementById("bk"); if (!bk) return "";
+    const m = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(getComputedStyle(bk).getPropertyValue("--bk-cover-art") || "");
+    return m ? new URL(m[1], location.origin).href : "";
+  };
+  window.bookThemeFitCover = function () {
+    const front = document.querySelector(".bk__front"); if (!front) return true;
+    const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bk-cover-zoom")) || 1;
+    const url = window.bookCoverArtUrl();
+    if (z <= 1.001 || !url) { front.style.removeProperty("--bk-cover-size"); return true; }
+    const t = list().themes.find(x => x.id === active), p = t && t.coverPos;
+    const d = p && p.w && p.h ? [p.w, p.h] : coverDims()[url];
+    if (!d) return false;
+    const W = front.offsetWidth, H = front.offsetHeight; if (!W || !H) return true;
+    const k = Math.max(W / d[0], H / d[1]) * z;
+    front.style.setProperty("--bk-cover-size", `${(d[0] * k).toFixed(1)}px ${(d[1] * k).toFixed(1)}px`);
+    return true;
+  };
+
   window.BOOK_THEME_PARTS = PARTS;
   window.bookThemeCoverPos = (pos) => applyCoverPos(active, pos); // pos를 주면 잠깐 입혀 보기, 안 주면 저장된 값으로
   window.bookThemeList = list;
@@ -83,7 +108,7 @@
   window.bookThemeApply = apply;
   // 서버에서 받은 최신 목록을 담아 두고, 지금 디자인이 사라졌으면 기본 디자인으로
   window.bookThemeSetList = function (data) {
-    try { localStorage.setItem("pilsa_book_themes", JSON.stringify({ default: data.default, themes: data.themes, months: data.months || {}, memoArt: data.memoArt || {} })); } catch {}
+    try { localStorage.setItem("pilsa_book_themes", JSON.stringify({ default: data.default, themes: data.themes, months: data.months || {}, memoArt: data.memoArt || {}, rev: data.rev || 0 })); } catch {}
     const r = apply(chosen());
     applyCoverPos(active); // 같은 디자인이라도 자리가 바뀌었을 수 있다
     return r;

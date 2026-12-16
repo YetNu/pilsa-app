@@ -192,16 +192,18 @@ let bookOpenedFor = false;
 let bkOpenedAt = -1e9; // 덮인 책을 마지막으로 펼친 때 (performance.now)
 let turnDirOverride = null; // 책갈피를 눌러 넘길 때의 방향 (true = 거꾸로). 그 한 번만 쓰고 지운다 // 덮인 책을 뽑기·관리자 때문에 펼쳤는지 — 홈으로 돌아가면 다시 덮는다
 const elOf = id => document.getElementById(id);
-// 두 쪽을 합쳐 펼칠지 — 필사, 그리고 암기 첫 화면이 아닌 암기(장·절·테스트·결과). 암기 첫 화면은 오른쪽 쪽에만
-function readerWide(){ return !elOf("view-bible").hidden || !elOf("view-board").hidden || !elOf("view-gacha").hidden || !elOf("view-admin").hidden || elOf("memo-home").hidden; }
+// 두 쪽을 합쳐 펼칠지 — 필사, 그리고 암기(첫 화면 장 목록·절·테스트·결과). 암기 장 안(절 목록)만 오른쪽 쪽에 — 왼쪽 쪽엔 그 장 퍼즐
+function readerWide(){ return !elOf("view-bible").hidden || !elOf("view-board").hidden || !elOf("view-gacha").hidden || !elOf("view-admin").hidden || (!elOf("view-memo").hidden && elOf("memo-chapter").hidden); }
 function offsetIn(el, anc){ let x = 0, y = 0; while (el && el !== anc){ x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return { x, y }; }
 // 읽는 쪽 자리 잡기 (넓은 화면). wide = 책을 왼쪽으로 밀고 오른쪽 쪽을 키운다, 아니면 오른쪽 쪽 자리 그대로
 function placeReader(wide){
   const bk = elOf("bk"), body = elOf("bk-body"), tabs = elOf("bk-tabs"), reader = elOf("bk-reader"), page = elOf("bk-page");
-  if (isPhoneBook()){ body.style.transform = tabs.style.transform = ""; reader.removeAttribute("style"); bk.classList.remove("is-wide"); return; }
+  if (isPhoneBook()){ body.style.transform = tabs.style.transform = ""; reader.removeAttribute("style"); bk.classList.remove("is-wide"); elOf("bk-reader-page").classList.remove("is-wide-page"); return; }
   const p = offsetIn(page, bk), pw = page.offsetWidth, ph = page.offsetHeight;
   // wide = 왼쪽·오른쪽 두 쪽을 합친 한 장 (책 크기 그대로, 가운데 책등 그늘만 남는다)
   bk.classList.toggle("is-wide", wide);
+  // 읽는 쪽 자체에도 표시 — 넘기는 종이에 본뜬 조각(복사본)은 책이 이미 한 쪽으로 바뀐 뒤에도 두 쪽 모양 그대로 보이게
+  elOf("bk-reader-page").classList.toggle("is-wide-page", wide);
   body.style.transform = tabs.style.transform = "";
   Object.assign(reader.style, { left: p.x - (wide ? pw : 0) + "px", top: p.y + "px", width: pw * (wide ? 2 : 1) + "px" });
   bk.style.setProperty("--rd-h", ph + "px"); // 책(위쪽)에 두어 넘기는 종이에 본뜬 내용도 같은 높이 기준을 쓰게
@@ -438,7 +440,7 @@ function enterReader(turning){
 }
 function leaveReader(){
   const bk = elOf("bk");
-  bk.classList.remove("is-reading", "is-wide"); elOf("bk-reader").removeAttribute("style");
+  bk.classList.remove("is-reading", "is-wide"); elOf("bk-reader-page").classList.remove("is-wide-page"); elOf("bk-reader").removeAttribute("style");
   elOf("bk-body").style.transform = elOf("bk-tabs").style.transform = "";
   readerLeaving = false;
 }
@@ -469,19 +471,12 @@ function fitCoverMount(){
 const coverImgSize = {};
 function coverFitSize(iw, ih, W, H, z){ const k = Math.max(W / iw, H / ih) * z; return [iw * k, ih * k]; }
 function fitCoverArt(){
-  const front = document.querySelector(".bk__front"); if (!front) return;
-  const root = getComputedStyle(document.documentElement);
-  const z = parseFloat(root.getPropertyValue("--bk-cover-zoom")) || 1;
-  const url = cssUrl(getComputedStyle(elOf("bk")).getPropertyValue("--bk-cover-art"));
-  if (z <= 1.001 || !url){ front.style.removeProperty("--bk-cover-size"); return; }
-  const put = ([iw, ih]) => {
-    const W = front.offsetWidth, H = front.offsetHeight; if (!W || !H) return;
-    const [w, h] = coverFitSize(iw, ih, W, H, z);
-    front.style.setProperty("--bk-cover-size", `${w.toFixed(1)}px ${h.toFixed(1)}px`);
-  };
-  if (coverImgSize[url]) return put(coverImgSize[url]);
+  if (window.bookThemeFitCover()) return;
+  // 그림 크기를 아직 모르면(처음 보는 그림) 받아서 기억해 두고 다시 맞춘다
+  const url = window.bookCoverArtUrl(); if (!url || coverImgSize[url]) return;
+  coverImgSize[url] = true;
   const img = new Image();
-  img.onload = () => { coverImgSize[url] = [img.naturalWidth, img.naturalHeight]; fitCoverArt(); };
+  img.onload = () => { window.bookCoverDimsSet(url, img.naturalWidth, img.naturalHeight); window.bookThemeFitCover(); };
   img.src = url;
 }
 window.addEventListener("bk-cover-pos", () => requestAnimationFrame(fitCoverArt));
@@ -1294,7 +1289,7 @@ function showMemoSection(name){
   const cur = ["home", "chapter", "verse", "range", "review"].find(s => !elOf(`memo-${s}`).hidden);
   const memoSnap = elOf("bk").classList.contains("is-reading") && !elOf("bk").classList.contains("is-reader-wait") && cur && cur !== name && !turnPending && !viewSwitching ? captureView() : null;
   ["home", "chapter", "verse", "range", "review"].forEach(s => document.getElementById(`memo-${s}`).hidden = s !== name);
-  updateReader(); // 암기 첫 화면은 오른쪽 쪽에만, 그 밖은 두 쪽을 합쳐
+  updateReader(); // 암기 장 안(절 목록)은 오른쪽 쪽에만, 그 밖은 두 쪽을 합쳐
   if (memoSnap) scheduleTurn(memoSnap, name === "home");
 }
 
@@ -1375,8 +1370,12 @@ function renderMemoHome(){
         </button>
       </div>`;
   }).join("");
-  grid.querySelectorAll("[data-chapter]").forEach(btn =>
-    btn.addEventListener("click", () => openMemoChapter(Number(btn.dataset.chapter))));
+  grid.querySelectorAll("[data-chapter]").forEach(btn => {
+    const ch = Number(btn.dataset.chapter);
+    btn.addEventListener("pointerenter", () => warmMemoArt(ch));
+    btn.addEventListener("pointerdown", () => warmMemoArt(ch));
+    btn.addEventListener("click", () => openMemoChapterWarm(ch));
+  });
   grid.querySelectorAll("[data-chapter-text]").forEach(btn =>
     btn.addEventListener("click", () => openChapterTextModal(Number(btn.dataset.chapterText))));
 }
@@ -2125,9 +2124,27 @@ document.getElementById("btn-memo-review-back").addEventListener("click", () => 
 });
 
 /* ---------- 2단계: 한 장의 절 목록 ---------- */
+// 장 그림을 미리 받아 둔다 — 장을 누를 때 넘기는 종이에 그림이 바로 보이게 (처음 보는 그림이면 받는 사이 예전 그림·빈 쪽이 비쳤다)
+const memoArtWarm = {};
+function warmMemoArt(ch){
+  const u = memoArtOf(ch).plain; if (!u || memoArtWarm[u]) return memoArtWarm[u];
+  const img = new Image(); img.src = new URL(u, location.origin).href;
+  memoArtWarm[u] = (img.decode ? img.decode() : Promise.resolve()).catch(() => {});
+  return memoArtWarm[u];
+}
+// 장 박스에 마우스를 대거나 누르기 시작할 때 그 장 그림을 받기 시작하고, 누르면 잠깐(최대 0.5초) 기다렸다 넘긴다
+async function openMemoChapterWarm(chapter){
+  const p = warmMemoArt(chapter);
+  if (p) await Promise.race([p, new Promise(r => setTimeout(r, 500))]);
+  openMemoChapter(chapter);
+}
 function openMemoChapter(chapter){
   memoChapterNum = chapter;
   memoOpen = null;
+  // 왼쪽 쪽 퍼즐을 먼저 그 장 그림으로 바꿔 둔다 — 넘기는 종이 뒷면(새 왼쪽 쪽)에 처음부터 그 장 그림이 보이게.
+  // (넓은 화면 첫 화면은 두 쪽을 덮고 있어서, 왼쪽 쪽을 먼저 바꿔도 넘기기 전 모습에는 안 찍힌다)
+  const pzNext = chapter === memoMissionChapter() ? null : chapter;
+  if (pzChapter !== pzNext){ pzChapter = pzNext; renderAllPuzzles(); }
   renderMemoChapter();
   showMemoSection("chapter");
 }
@@ -2333,9 +2350,14 @@ let memoMode = "none"; // 한 절 화면의 지금 상태 (setMemoMode 참고)
 function setMemoMode(mode){
   memoMode = mode;
   const hidden = mode === "test" || mode === "result";
-  // 폰은 본문 자리를 입력창이 꽉 채운다(본문을 숨김). 넓은 화면은 본문 상자를 그 자리에 둔 채
-  // 종이로 덮어 가리고, 입력창은 그 아래에 — 본문이 통째로 사라졌다 나타나며 화면이 출렁이지 않게
-  const text = document.getElementById("memo-verse-text"), cover = hidden && !isPhoneLayout();
+  // 테스트 중에는 본문 자리를 입력창이 차지한다 (폰·넓은 화면 모두 — "말씀을 덮어 두었어요" 덮개는 쓰지 않음)
+  const text = document.getElementById("memo-verse-text"), cover = false;
+  // 입력창 높이를 본문 상자와 똑같이 — 숨기기 전에(숨겨져 있었으면 잠깐 꺼내) 본문 상자 높이를 잰다
+  if (mode === "test"){
+    text.hidden = false;
+    const h = text.offsetHeight, input = document.getElementById("memo-test-input");
+    if (h) { input.style.height = h + "px"; input.style.minHeight = "0"; }
+  }
   text.hidden = hidden && !cover;
   text.classList.toggle("is-covered", cover);
   text.setAttribute("aria-hidden", cover ? "true" : "false");
@@ -2808,6 +2830,32 @@ function renderTabBadges(){
 
 // 미션 책갈피 — 누르면 옆에 "필사 미션 · 암기 미션" 카드. 이번 주 배정 중 한 만큼(3 / 5장)을 보여 주고, 고르면 바로 그 화면으로
 function nextWeekPilsa(){ return bibleData ? thisWeekChapters(bibleData.startDate).find(a => !bibleDone.has(chapterKey(a.book, a.chapter))) || null : null; }
+// 표지 미션 단추 — 다 했으면 눌리지 않고, 진행 아래에 "완료" 표시
+function coverMissionState(id, total, done){
+  const b = document.getElementById(id), fin = total > 0 && done >= total;
+  b.disabled = !total || fin;
+  b.classList.toggle("is-done", fin);
+  let m = b.querySelector(".bk__mission-done");
+  if (fin && !m){
+    m = document.createElement("span"); m.className = "bk__mission-done";
+    m.setAttribute("role", "img"); m.setAttribute("aria-label", "완료");
+    // 월계관 — 양쪽 초록 잎 가지가 둘러싸고 가운데 금빛 체크, 위 가운데 빈 곳에 금빛 십자가 (해낸 사람에게 씌우는 관)
+    // 원(가운데 20,18 · 반지름 13) 위 왼쪽 가지는 110°→235°, 오른쪽은 70°→-55° (화면 좌표: 90° = 아래)
+    const leaves = side => Array.from({ length: 6 }, (_, k) => {
+      const deg = side < 0 ? 112 + k * 24 : 68 - k * 24, a = deg * Math.PI / 180;
+      const cx = 20 + 13 * Math.cos(a), cy = 18 + 13 * Math.sin(a);
+      const rot = deg + 90 + (side < 0 ? 28 : -28); // 가지 방향을 따라 살짝 바깥으로 눕힌 잎
+      return `<ellipse cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" rx="3.8" ry="1.75" transform="rotate(${rot.toFixed(1)} ${cx.toFixed(2)} ${cy.toFixed(2)})" fill="${k % 2 ? "#3E9A5E" : "#2E7A4C"}"/>`;
+    }).join("");
+    m.innerHTML = `<svg viewBox="0 0 40 36" aria-hidden="true">
+      <path d="M15.6 30.2A13 13 0 0 1 12.5 7.4M24.4 30.2A13 13 0 0 0 27.5 7.4" fill="none" stroke="#2E7A4C" stroke-width="1.1" stroke-linecap="round"/>
+      ${leaves(-1)}${leaves(1)}
+      <path d="M20 1.2v8.4M17.2 4h5.6" fill="none" stroke="#C9973E" stroke-width="1.9" stroke-linecap="round"/>
+      <path d="M17 31.5l3-1.6 3 1.6" fill="none" stroke="#C9A25E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M13.6 18.4l4.4 4.4 8.4-9" fill="none" stroke="#C9973E" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    b.appendChild(m);
+  } else if (!fin && m) m.remove();
+}
 function renderCoverMissions(){
   const ps = document.getElementById("cover-pilsa-sub"), ms = document.getElementById("cover-memo-sub");
   if (!ps || !ms) return;
@@ -2815,7 +2863,7 @@ function renderCoverMissions(){
     const week = thisWeekChapters(bibleData.startDate);
     const done = week.filter(a => bibleDone.has(chapterKey(a.book, a.chapter))).length;
     ps.textContent = !week.length ? "이번 주 배정 없음" : `${done} / ${week.length}장`; // 이번 주 한 장 / 이번 주 배정
-    document.getElementById("btn-cover-pilsa").disabled = !week.length || done >= week.length; // 배정이 없거나 이번 주 필사를 다 했으면 눌리지 않는다
+    coverMissionState("btn-cover-pilsa", week.length, done); // 배정이 없거나 이번 주 필사를 다 했으면 눌리지 않는다
     const nx = nextWeekPilsa(); if (nx) fetchChapter(nx.book, nx.chapter).catch(() => {}); // 누르면 바로 보이게 미리 받아 둔다
   } else ps.textContent = "";
   const me = getCurrentUser();
@@ -2823,8 +2871,10 @@ function renderCoverMissions(){
     const mine = memoChecksOf(me.name), week = getMemoWeek(0).slots.flat();
     const done = week.filter(v => mine.has(memoKey(v.chapter, v.verse))).length;
     ms.textContent = !week.length ? "이번 주 배정 없음" : `${done} / ${week.length}절`; // 이번 주 외운 절 / 이번 주 배정
-    document.getElementById("btn-cover-memo").disabled = !week.length || done >= week.length; // 이번 주 암기를 다 했으면 눌리지 않는다
+    coverMissionState("btn-cover-memo", week.length, done); // 이번 주 암기를 다 했으면 눌리지 않는다
   } else ms.textContent = "";
+  // 필사·암기 진행을 다 받은 뒤에야 카드(바탕·글)를 함께 띄운다 — 새로고침 때 빈 빨간 카드가 먼저 보이지 않게
+  document.getElementById("bk-missions").classList.toggle("is-ready", !!ps.textContent && !!ms.textContent);
 }
 // 받아 오기를 잠깐(최대 ms) 기다린다 — 실패해도 그대로 연다 (열린 화면이 다시 받아 오며 오류를 보여 준다)
 function waitBriefly(p, ms){ return Promise.race([p.catch(() => {}), new Promise(r => setTimeout(r, ms))]); }
@@ -3056,13 +3106,7 @@ function renderMemoPuzzle(el){
       <path class="memo-puzzle__line" transform="${T}" d="${todo.join("")}"/>
       <path class="memo-puzzle__line is-locked" transform="${T}" d="${locked.join("")}"/>
     </svg>`);
-  // 아래 가운데 — 어느 장 퍼즐인지 · 맞춘 조각 수, 옆 장으로 넘기는 ‹ ›
-  el.insertAdjacentHTML("beforeend", `
-    <div class="memo-pz-nav">
-      <button type="button" class="memo-pz-nav__btn" data-pz-go="-1" aria-label="이전 장 퍼즐"${ch <= 1 ? " disabled" : ""}>‹</button>
-      <span class="memo-pz-nav__label"><b>${ch}장</b> 퍼즐 <i>${st.solved.size} / ${N}</i></span>
-      <button type="button" class="memo-pz-nav__btn" data-pz-go="1" aria-label="다음 장 퍼즐"${ch >= REVELATION.verses.length ? " disabled" : ""}>›</button>
-    </div>`);
+  // (아래 "N장 퍼즐 ‹ ›" 막대는 뺐다 — 장에 들어가면 그 장 퍼즐이 저절로 보인다)
   // 그 장 퍼즐을 다 맞췄으면 — 제목 있는 그림이 "빠밤!" 하고 뜬다 (장마다 한 번. 그 뒤엔 퍼즐을 누르면 다시 볼 수 있다)
   if (st.complete && el.offsetParent){
     const k = `pilsa_puzzle_win_${me.name}_rev${ch}`;
@@ -3110,49 +3154,50 @@ function drawWinFrame(x, W, H, b){
   x.beginPath(); if (x.roundRect) x.roundRect(b - 1.5, b - 1.5, W - b * 2 + 3, H - b * 2 + 3, b * .5); else x.rect(b - 1.5, b - 1.5, W - b * 2 + 3, H - b * 2 + 3); x.stroke();
   x.restore();
 }
-// 오른쪽 아래 — 금빛 가는 줄 · "요한계시록 9장" · 붓글씨 이름, 그 왼쪽 위에 붉은 "암기 완료!" 도장
+// 오른쪽 아래 — 크림빛 이름표 하나: 왼쪽에 금빛 체크 메달, 오른쪽에 "암기 완료" · 이름 · "요한계시록 9장"
 function drawPuzzleSign(x, name, ch, Wd, Hd){
   const serif = getComputedStyle(document.documentElement).getPropertyValue("--serif").trim() || "serif";
-  const gold = canvasColor(getComputedStyle(document.getElementById("bk")).getPropertyValue("--bk-gold").trim(), "#c9a25e");
-  const pad = Wd * .07, right = Wd - pad, bottom = Hd - pad * .9;
-  // 아래쪽을 살짝 어둡게 — 어느 그림 위에서도 글씨가 또렷하게
-  const g = x.createLinearGradient(0, Hd * .62, 0, Hd);
-  g.addColorStop(0, "rgba(20,12,4,0)"); g.addColorStop(1, "rgba(20,12,4,.55)");
-  x.fillStyle = g; x.fillRect(0, Hd * .62, Wd, Hd * .38);
-  // 이름 (붓글씨)
-  const nfs = Wd * .11;
+  const sans = getComputedStyle(document.body).fontFamily || "sans-serif";
+  const pad = Wd * .045;
+  const tagFs = Wd * .026, nameFs = Wd * .058, chFs = Wd * .026;
+  const tag = "암 기 완 료", chTxt = `${REVELATION.book} ${ch}장`;
   x.save();
-  x.textAlign = "right"; x.textBaseline = "alphabetic";
-  x.font = `${nfs}px 'Nanum Brush Script', ${serif}`;
-  const ng = x.createLinearGradient(0, bottom - nfs, 0, bottom);
-  ng.addColorStop(0, "#FFF4D6"); ng.addColorStop(.55, "#F3D58E"); ng.addColorStop(1, "#D9A94E");
-  x.shadowColor = "rgba(0,0,0,.55)"; x.shadowBlur = nfs * .18; x.shadowOffsetY = nfs * .04;
-  x.fillStyle = ng; x.fillText(name, right, bottom);
-  const nameW = x.measureText(name).width;
-  x.restore();
-  // 이름 위 — 금빛 줄과 장 이름
-  const lineY = bottom - nfs * 1.02, lw = Math.max(nameW, Wd * .3);
-  x.save();
-  x.strokeStyle = gold; x.lineWidth = 1.6; x.globalAlpha = .9;
-  x.beginPath(); x.moveTo(right - lw, lineY); x.lineTo(right, lineY); x.stroke();
-  x.fillStyle = gold; x.beginPath(); x.arc(right - lw, lineY, 2.6, 0, Math.PI * 2); x.fill();
-  x.globalAlpha = 1;
-  const sfs = Wd * .03;
-  x.font = `600 ${sfs}px ${serif}`; x.textAlign = "right"; x.textBaseline = "bottom";
-  x.fillStyle = "#FBEFD2"; x.shadowColor = "rgba(0,0,0,.5)"; x.shadowBlur = 4;
-  x.fillText(`${REVELATION.book} ${ch}장`, right, lineY - sfs * .45);
-  x.restore();
-  // "암기 완료!" 도장 — 붉은 둥근 도장, 살짝 기울여
-  const r = Wd * .095, cx = right - lw - r * .55, cy = lineY - r * 1.15;
-  x.save();
-  x.translate(Math.max(cx, pad + r), cy); x.rotate(-.21);
-  x.globalAlpha = .93;
-  x.strokeStyle = "#C8352B"; x.fillStyle = "rgba(255,246,236,.9)";
-  x.lineWidth = r * .07; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill(); x.stroke();
-  x.lineWidth = r * .025; x.beginPath(); x.arc(0, 0, r * .84, 0, Math.PI * 2); x.stroke();
-  x.fillStyle = "#C8352B"; x.textAlign = "center"; x.textBaseline = "middle";
-  x.font = `800 ${r * .36}px ${serif}`; x.fillText("암기", 0, -r * .2);
-  x.font = `800 ${r * .36}px ${serif}`; x.fillText("완료!", 0, r * .24);
+  x.font = `800 ${tagFs}px ${sans}`; const tw = x.measureText(tag).width;
+  x.font = `800 ${nameFs}px ${serif}`; const nw = x.measureText(name || "").width;
+  x.font = `600 ${chFs}px ${serif}`; const cw = x.measureText(chTxt).width;
+  const medal = Wd * .1, gap = Wd * .028, inX = Wd * .036, inY = Wd * .03;
+  const textW = Math.max(tw, nw, cw);
+  const cardW = Math.min(Wd - pad * 2, inX * 2 + medal + gap + textW);
+  const cardH = inY * 2 + tagFs * 1.25 + nameFs * 1.15 + chFs * 1.2;
+  const X = Wd - pad - cardW, Y = Hd - pad - cardH, R = cardH * .22;
+  const rr = (a, b, w, h, r) => { x.beginPath(); if (x.roundRect) x.roundRect(a, b, w, h, r); else x.rect(a, b, w, h); };
+  // 카드 — 그림자 + 크림빛 종이 + 금빛 테두리
+  x.shadowColor = "rgba(40,24,8,.35)"; x.shadowBlur = Wd * .03; x.shadowOffsetY = Wd * .008;
+  rr(X, Y, cardW, cardH, R); x.fillStyle = "rgba(255,250,240,.93)"; x.fill();
+  x.shadowColor = "transparent";
+  const gb = x.createLinearGradient(X, Y, X + cardW, Y + cardH);
+  gb.addColorStop(0, "#E9C987"); gb.addColorStop(.5, "#C69A4E"); gb.addColorStop(1, "#E3BF78");
+  x.strokeStyle = gb; x.lineWidth = Wd * .004; rr(X, Y, cardW, cardH, R); x.stroke();
+  x.strokeStyle = "rgba(198,154,78,.4)"; x.lineWidth = 1; rr(X + Wd * .008, Y + Wd * .008, cardW - Wd * .016, cardH - Wd * .016, R * .75); x.stroke();
+  // 금빛 메달 + 흰 체크
+  const mx = X + inX + medal / 2, my = Y + cardH / 2, mr = medal / 2;
+  const mg = x.createRadialGradient(mx - mr * .35, my - mr * .4, mr * .1, mx, my, mr);
+  mg.addColorStop(0, "#F8E2A6"); mg.addColorStop(.55, "#D4A852"); mg.addColorStop(1, "#A97A2E");
+  x.shadowColor = "rgba(120,80,20,.35)"; x.shadowBlur = mr * .35; x.shadowOffsetY = mr * .08;
+  x.beginPath(); x.arc(mx, my, mr, 0, Math.PI * 2); x.fillStyle = mg; x.fill();
+  x.shadowColor = "transparent";
+  x.strokeStyle = "rgba(255,248,226,.75)"; x.lineWidth = mr * .07; x.beginPath(); x.arc(mx, my, mr * .8, 0, Math.PI * 2); x.stroke();
+  x.strokeStyle = "#fff"; x.lineWidth = mr * .17; x.lineCap = "round"; x.lineJoin = "round";
+  x.beginPath(); x.moveTo(mx - mr * .36, my + mr * .02); x.lineTo(mx - mr * .08, my + mr * .3); x.lineTo(mx + mr * .4, my - mr * .28); x.stroke();
+  // 글씨 세 줄
+  const tx = X + inX + medal + gap;
+  let ty = Y + inY;
+  x.textAlign = "left"; x.textBaseline = "top";
+  x.font = `800 ${tagFs}px ${sans}`; x.fillStyle = "#B0812F"; x.fillText(tag, tx, ty);
+  ty += tagFs * 1.25;
+  x.font = `800 ${nameFs}px ${serif}`; x.fillStyle = "#3A2814"; x.fillText(name || "", tx, ty, textW);
+  ty += nameFs * 1.15;
+  x.font = `600 ${chFs}px ${serif}`; x.fillStyle = "#8A6A40"; x.fillText(chTxt, tx, ty);
   x.restore();
 }
 // 완성 그림 — 그 장의 제목 있는 그림(없으면 제목 없는 그림 → 디자인 그림) 위에 이름·도장
@@ -3573,8 +3618,12 @@ function timeAgo(iso){
   if (days < 7) return `${days}일 전`;
   return t.getFullYear() === new Date().getFullYear() ? `${t.getMonth() + 1}월 ${t.getDate()}일` : `${t.getFullYear()}. ${t.getMonth() + 1}. ${t.getDate()}.`;
 }
+// 프로필 — 카톡처럼 진한 색 둥근 네모에 흰 글자. 색은 이름마다 늘 같게 (익명은 회색 사람 모양)
+const AVATAR_COLORS = ["#E8833A", "#D9534F", "#3B8FD9", "#2FA572", "#8E5BD0", "#D4A017", "#E0609A", "#2BA3B5", "#6B7FD7", "#B8733A"];
 function avatarHTML(author, anonymous){
-  return `<span class="board-avatar${anonymous ? " is-anon" : ""}" aria-hidden="true">${anonymous ? "?" : escapeHtml([...author][0] || "?")}</span>`;
+  if (anonymous) return `<span class="board-avatar is-anon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="4.2" fill="currentColor"/><path d="M4 21c.6-4.4 4-6.8 8-6.8s7.4 2.4 8 6.8z" fill="currentColor"/></svg></span>`;
+  let h = 0; for (const ch of String(author || "")) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return `<span class="board-avatar" style="--av:${AVATAR_COLORS[h % AVATAR_COLORS.length]}" aria-hidden="true">${escapeHtml([...String(author || "")][0] || "?")}</span>`;
 }
 
 /* 나눔 — 카톡 채팅방처럼: 옛 글이 위, 새 글이 아래. 내 글은 오른쪽 노란 말풍선, 다른 사람 글은 왼쪽 흰 말풍선.
@@ -3630,11 +3679,17 @@ function renderBoard(){
     const open = boardReplyTo === p.id; // 댓글 목록은 늘 펼쳐 둔다 — "댓글" 단추는 이 글에 댓글 쓰기(켜짐 = 지금 댓글 다는 중)
     const shown = ((homeData && homeData.emojis) || []).filter(e => p.reactions[e] > 0); // 반응은 기본 다섯 개만
     const reacts = shown.map(e => `<button type="button" class="board-react has-count${p.myReactions.includes(e) ? " is-on" : ""}" data-react="${escapeHtml(e)}" aria-pressed="${p.myReactions.includes(e)}">${reactLabelHTML(e)}<span class="board-react__n">${p.reactions[e]}</span></button>`).join("");
+    // 댓글 — 그 글 바로 밑에 줄 하나로 이어 달린다 (글이 있는 쪽에 붙어서, 작은 프로필·말풍선)
     const comments = p.comments.map(c => `
       <li class="chat-cmt${c.mine ? " is-mine" : ""}">
-        <span class="chat-cmt__who">${escapeHtml(c.author)}${c.isPostAuthor ? `<span class="board-badge">글쓴이</span>` : ""}${c.mine && c.anonymous ? `<span class="board-badge board-badge--me">나</span>` : ""}</span>
-        <div class="chat-cmt__body">${chatBodyHTML(c.text, "chat-cmt")}</div>
-        <span class="chat-cmt__meta">${chatTime(c.at)}${c.canDelete ? ` <button type="button" class="board-del" data-del-comment="${escapeHtml(c.id)}">삭제</button>` : ""}</span>
+        ${avatarHTML(c.author, c.anonymous || c.author === "익명")}
+        <div class="chat-cmt__main">
+          <span class="chat-cmt__who">${escapeHtml(c.author)}${c.isPostAuthor ? `<span class="board-badge">글쓴이</span>` : ""}${c.mine ? `<span class="board-badge board-badge--me">나</span>` : ""}</span>
+          <div class="chat-cmt__row">
+            <div class="chat-cmt__bubble">${chatBodyHTML(c.text, "chat-cmt")}</div>
+            <span class="chat-cmt__meta">${c.canDelete ? `<button type="button" class="board-del" data-del-comment="${escapeHtml(c.id)}">삭제</button>` : ""}<span>${chatTime(c.at)}</span></span>
+          </div>
+        </div>
       </li>`).join("");
     return `${sep}
       <article class="chat-msg${p.mine ? " is-mine" : ""}${boardReplyTo === p.id ? " is-replying" : ""}" data-post="${escapeHtml(p.id)}">
@@ -3723,9 +3778,18 @@ async function openBoardPicker(target){
   };
   draw();
   boardPicker.hidden = false;
+  placeBoardPicker();
   if (!stickerList && target.kind !== "react"){ await loadStickers(); if (pickerFor === target) draw(); }
 }
 function closeBoardPicker(){ boardPicker.hidden = true; pickerFor = null; }
+// 카톡처럼 — 입력 칸 바로 위에 한 줄로 떠 있게 (입력 칸 높이가 바뀌어도 그 위에)
+function placeBoardPicker(){
+  if (boardPicker.hidden) return;
+  const board = boardPicker.parentElement, form = document.getElementById("board-compose");
+  if (!board || !form) return;
+  boardPicker.style.bottom = Math.max(0, board.clientHeight - form.offsetTop) + 8 + "px";
+}
+new ResizeObserver(placeBoardPicker).observe(document.getElementById("board-compose"));
 // 보낼 이모티콘을 입력 칸 위에 미리 보여 준다 (✕로 뺀다)
 // 보낼 것 미리 보기 — 이모티콘(하나)과 사진(네 장까지). id = 이모티콘 (undefined면 그대로 둔다)
 function setPending(form, id){
@@ -4263,8 +4327,8 @@ function coverPosBox(){
     if (b.dataset.cp === "close"){ closeCoverPos(); return; }
     b.disabled = true; status.textContent = "저장하는 중…";
     try {
-      const { theme, x, y, z } = coverPosEd;
-      await designPost({ action: "setCoverPos", id: theme.id, x, y, z });
+      const { theme, x, y, z, iw, ih } = coverPosEd;
+      await designPost({ action: "setCoverPos", id: theme.id, x, y, z, w: iw, h: ih });
       status.textContent = "저장했어요. 모든 회원 표지에 이렇게 보여요.";
     } catch (err){ status.textContent = err.message; }
     b.disabled = false;
@@ -4308,7 +4372,9 @@ function closeCoverPos(){
   window.bookThemeCoverPos(); // 저장 안 한 것은 되돌린다 (저장했으면 저장한 값)
 }
 async function designPost(body){
-  const r = await api("/themes", { method: "POST", body });
+  // 화면이 아는 목록 번호(rev)를 같이 — 서버가 옛 목록을 읽으면 기다렸다 다시 읽는다
+  const rev = (window.bookThemeList() || {}).rev || 0;
+  const r = await api("/themes", { method: "POST", body: { ...body, rev } });
   if (r.themes){ designAdmin = r; window.bookThemeSetList(r); }
   return r;
 }
@@ -4350,13 +4416,14 @@ function shrinkImage(file, max = 1400){
     img.src = url;
   });
 }
+const memoArtKnown = ch => ({ ...(((window.bookThemeList() || {}).memoArt || {})[ch] || {}) });
 async function memoArtUpload(slot, file){
   if (!file || !/^image\//.test(file.type)) return;
   const status = document.getElementById("memo-art-status"), ch = memoArtCh, kind = slot.dataset.artKind;
   slot.classList.add("is-busy"); status.textContent = "그림을 올리는 중…";
   try {
     const data = await shrinkImage(file);
-    await designPost({ action: "setMemoArt", chapter: ch, kind, file: "art.jpg", data });
+    await designPost({ action: "setMemoArt", chapter: ch, kind, file: "art.jpg", data, known: memoArtKnown(ch) });
     status.textContent = `${ch}장 ${kind === "plain" ? "제목 없는 그림(퍼즐)" : "제목 있는 그림(완성)"}을 넣었어요.`;
     renderAllPuzzles();
   } catch (err){ status.textContent = err.message; }
@@ -4379,7 +4446,7 @@ if (memoArtBox){
       const slot = clr.closest("[data-art-kind]"), status = document.getElementById("memo-art-status");
       if (!(await showConfirmModal(`${memoArtCh}장 그림을 뺄까요?`, "빼기"))) return;
       slot.classList.add("is-busy");
-      try { await designPost({ action: "clearMemoArt", chapter: memoArtCh, kind: slot.dataset.artKind }); status.textContent = "그림을 뺐어요."; renderAllPuzzles(); }
+      try { await designPost({ action: "clearMemoArt", chapter: memoArtCh, kind: slot.dataset.artKind, known: memoArtKnown(memoArtCh) }); status.textContent = "그림을 뺐어요."; renderAllPuzzles(); }
       catch (err){ status.textContent = err.message; }
       slot.classList.remove("is-busy"); renderMemoArtAdmin(); return;
     }

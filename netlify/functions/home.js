@@ -13,7 +13,7 @@ const { requireUser } = require("./_auth");
 //
 // 익명 글·댓글은 시트에는 이름이 남지만, 응답에는 이름을 절대 담지 않는다 (내 것인지만 mine으로 알려 준다)
 
-const EMOJIS = ["❤️", "🙏", "👍", "😊", "😭"];
+const EMOJIS = ["❤️", "🙏", "👍", "😊", "😭", "😡"];
 const OLD_EMOJI = { "😢": "😭" }; // 예전 반응은 새 이모티콘으로 센다 (2026-12 우는 얼굴로 바꿈)
 const MAX_TEXT = 2000;
 // 글 맨 앞의 표시 — 이모티콘 [[s:<id>]] 하나, 사진 [[p:<id>]] 네 장까지 (netlify/functions/stickers.js · photos.js)

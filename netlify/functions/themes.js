@@ -40,11 +40,27 @@ async function openStore(){
   }
   return getStore({ name: "book-themes" });
 }
-async function readIndex(s){
-  const idx = await s.get("index", { type: "json" });
-  return idx && Array.isArray(idx.themes) ? idx : { default: "white", themes: [] };
+// 배포된 저장소는 방금 쓴 목록을 곧바로 못 읽을 때가 있다(예전 목록이 옴) — 그대로 고쳐 쓰면 바로 전에 넣은 것이 사라진다.
+// 그래서 목록에 바뀐 번호(rev)를 붙이고, ① 이 컨테이너가 마지막에 쓴 목록을 기억해 두고 ② 화면이 아는 번호(minRev)보다
+// 옛 목록이 오면 잠깐 기다려 다시 읽는다 — 더 새것(번호가 큰 것)을 쓴다
+let lastIdx = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function readIndex(s, minRev = 0){
+  let idx = null;
+  for (let i = 0; i < 6; i++){
+    const got = await s.get("index", { type: "json" });
+    idx = got && Array.isArray(got.themes) ? got : { default: "white", themes: [] };
+    if (lastIdx && (lastIdx.rev || 0) > (idx.rev || 0)) idx = JSON.parse(JSON.stringify(lastIdx));
+    if (!minRev || (idx.rev || 0) >= minRev) break;
+    await sleep(400 + i * 300);
+  }
+  return idx;
 }
-const writeIndex = (s, idx) => s.setJSON("index", idx);
+const writeIndex = async (s, idx) => {
+  idx.rev = Math.max(Date.now(), (idx.rev || 0) + 1);
+  await s.setJSON("index", idx);
+  lastIdx = JSON.parse(JSON.stringify(idx));
+};
 // 어느 달·기본에도 안 쓰이는 올린 디자인을 지운다 (목록이 따로 없어서 남겨 두면 찾을 길이 없다)
 async function dropIfUnused(s, idx, id){
   if (!id || BUILTIN.some(b => b.id === id) || idx.default === id) return;
@@ -74,7 +90,7 @@ const publicList = idx => {
     if (a && a.quote && a.quote.text) o.quote = a.quote;
     if (o.plain || o.title || o.quote) memoArt[ch] = o;
   });
-  return { default: def, themes, months, memoArt };
+  return { default: def, themes, months, memoArt, rev: idx.rev || 0 };
 };
 const cleanSwatch = sw => {
   const ok = c => typeof c === "string" && /^#[0-9a-f]{3,8}$/i.test(c);
@@ -99,7 +115,7 @@ exports.handler = async (event) => {
     if (event.httpMethod !== "POST") return { statusCode: 405, body: "Method Not Allowed" };
     requireAdmin(event);
     const body = JSON.parse(event.body || "{}");
-    const idx = await readIndex(s);
+    const idx = await readIndex(s, Number(body.rev) || 0);
     const find = id => idx.themes.find(t => t.id === String(id));
 
     // createFull { name, swatch, files:[{ file, data(base64) }] } — 파일을 한 번에 받아 바로 목록에 올린다.
@@ -197,6 +213,13 @@ exports.handler = async (event) => {
       if (kind !== "plain" && kind !== "title") return json(400, { error: "그림 종류를 알 수 없어요." });
       idx.memoArt = idx.memoArt || {};
       const cur = idx.memoArt[ch] || {};
+      // 화면에 보이던 그 장의 그림(known) — 목록이 옛것이어도 다른 쪽 그림이 사라지지 않게 화면이 아는 것을 따른다
+      const known = body.known && typeof body.known === "object" ? body.known : null;
+      if (known) ["plain", "title"].forEach(k => {
+        if (k === kind) return;
+        const f = String(known[k] || "").split("/").pop();
+        if (/^(plain|title)-[a-z0-9]+\.(jpe?g|png|webp)$/.test(f)) cur[k] = f; else delete cur[k];
+      });
       if (cur[kind]){ try { await s.delete(`m/${ch}/${cur[kind]}`); } catch {} }
       delete cur[kind];
       if (body.action === "setMemoArt"){
@@ -220,6 +243,9 @@ exports.handler = async (event) => {
       if (!t) return json(404, { error: "디자인을 찾을 수 없어요." });
       const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(hi, Math.max(lo, n)) * 10) / 10 : d; };
       const pos = { x: num(body.x, 0, 100, 50), y: num(body.y, 0, 100, 50), z: num(body.z, 100, 300, 100) };
+      // 그림 크기(w·h px)도 함께 — 회원 화면이 그림을 받기 전에 바로 확대 크기를 계산해 새로고침 때 표지가 튀지 않게
+      const w = Math.round(Number(body.w)), h = Math.round(Number(body.h));
+      if (w > 0 && h > 0 && w < 20000 && h < 20000){ pos.w = w; pos.h = h; }
       if (pos.x === 50 && pos.y === 50 && pos.z === 100) delete t.coverPos; else t.coverPos = pos;
       await writeIndex(s, idx);
       return json(200, publicList(idx));
