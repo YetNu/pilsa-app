@@ -42,10 +42,12 @@
     applyCoverPos(id);
   }
   // 관리자가 맞춘 표지 그림 자리 — 가로·세로 %(--bk-cover-pos)와 확대(--bk-cover-zoom, 크기는 app.js fitCoverArt가 맞춘다)
+  let curPos = null; // 지금 입힌 표지 그림 자리 (관리자가 맞춰 보는 중이면 그 값)
   function applyCoverPos(id, pos) {
     const root = document.documentElement;
     const t = list().themes.find(x => x.id === id);
     const p = pos || (t && t.coverPos);
+    curPos = p || null;
     if (p) { root.style.setProperty("--bk-cover-pos", `${p.x}% ${p.y}%`); root.style.setProperty("--bk-cover-zoom", String((p.z || 100) / 100)); }
     else { root.style.removeProperty("--bk-cover-pos"); root.style.removeProperty("--bk-cover-zoom"); }
     window.dispatchEvent(new Event("bk-cover-pos"));
@@ -89,15 +91,25 @@
   };
   window.bookThemeFitCover = function () {
     const front = document.querySelector(".bk__front"); if (!front) return true;
-    const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bk-cover-zoom")) || 1;
     const url = window.bookCoverArtUrl();
-    if (z <= 1.001 || !url) { front.style.removeProperty("--bk-cover-size"); return true; }
-    const t = list().themes.find(x => x.id === active), p = t && t.coverPos;
-    const d = p && p.w && p.h ? [p.w, p.h] : coverDims()[url];
+    const t = list().themes.find(x => x.id === active), p = curPos || (t && t.coverPos);
+    const clear = () => { front.style.removeProperty("--bk-cover-size"); front.style.removeProperty("--bk-cover-pos"); };
+    if (!url || !p) { clear(); return true; }
+    const z = (p.z || 100) / 100;
+    const sp = t && t.coverPos;
+    const d = p.w && p.h ? [p.w, p.h] : sp && sp.w && sp.h ? [sp.w, sp.h] : coverDims()[url];
     if (!d) return false;
     const W = front.offsetWidth, H = front.offsetHeight; if (!W || !H) return true;
-    const k = Math.max(W / d[0], H / d[1]) * z;
-    front.style.setProperty("--bk-cover-size", `${(d[0] * k).toFixed(1)}px ${(d[1] * k).toFixed(1)}px`);
+    // 관리자가 맞춘 틀(가로:세로 r)에서 표지 한가운데에 온 그림의 점(fx, fy — 그림 안 비율)을 구해,
+    // 이 기기 표지에서도 그 점이 한가운데에 오게 px로 놓는다 (그림이 표지 밖으로 비지 않는 만큼만)
+    const r = p.r > 0 ? p.r : .74;
+    const fit = (FW, FH) => { const k = Math.max(FW / d[0], FH / d[1]) * z; return [d[0] * k, d[1] * k]; };
+    const [w0, h0] = fit(1, 1 / r);
+    const fx = (.5 - (1 - w0) * p.x / 100) / w0, fy = (.5 / r - (1 / r - h0) * p.y / 100) / h0;
+    const [w, h] = fit(W, H);
+    const left = Math.min(0, Math.max(W - w, W / 2 - fx * w)), top = Math.min(0, Math.max(H - h, H / 2 - fy * h));
+    front.style.setProperty("--bk-cover-size", `${w.toFixed(1)}px ${h.toFixed(1)}px`);
+    front.style.setProperty("--bk-cover-pos", `${left.toFixed(1)}px ${top.toFixed(1)}px`);
     return true;
   };
 

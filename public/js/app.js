@@ -1888,6 +1888,14 @@ window.addEventListener("pagehide", wipeMemoAnswersOnLeave);
 
 document.getElementById("btn-memo-range").addEventListener("click", openMemoRange);
 document.getElementById("btn-memo-puzzle").addEventListener("click", openMemoPuzzleView);
+// 절 화면(좁은 화면)의 퍼즐 단추 — 지금 펼친 장의 퍼즐 그림
+document.getElementById("btn-memo-chapter-puzzle").addEventListener("click", () => {
+  if (memoChapterNum){
+    const pzNext = memoChapterNum === memoMissionChapter() ? null : memoChapterNum;
+    if (pzChapter !== pzNext){ pzChapter = pzNext; renderAllPuzzles(); }
+  }
+  openMemoPuzzleView();
+});
 document.getElementById("btn-memo-range-back").addEventListener("click", async () => { if (await confirmLeaveMemoTest()) renderMemoHome(); });
 document.getElementById("btn-memo-range-start").addEventListener("click", startMemoRange);
 document.getElementById("btn-memo-range-grade").addEventListener("click", async e => {
@@ -3021,6 +3029,7 @@ function puzzleState(ch){
   const active = new Set(keys.filter(k => open.has(k)));
   return { N, keys, solved, active, complete: N > 0 && solved.size === N };
 }
+const puzzleOpenSeen = new Set(); // 이번에 화면을 연 뒤 "덜 맞춘" 모습을 본 장
 function renderMemoPuzzle(el){
   if (!el) return;
   el.querySelector(".memo-puzzle")?.remove();
@@ -3107,12 +3116,11 @@ function renderMemoPuzzle(el){
       <path class="memo-puzzle__line is-locked" transform="${T}" d="${locked.join("")}"/>
     </svg>`);
   // (아래 "N장 퍼즐 ‹ ›" 막대는 뺐다 — 장에 들어가면 그 장 퍼즐이 저절로 보인다)
-  // 그 장 퍼즐을 다 맞췄으면 — 제목 있는 그림이 "빠밤!" 하고 뜬다 (장마다 한 번. 그 뒤엔 퍼즐을 누르면 다시 볼 수 있다)
-  if (st.complete && el.offsetParent){
-    const k = `pilsa_puzzle_win_${me.name}_rev${ch}`;
-    let seen = true; try { seen = !!localStorage.getItem(k); } catch {}
-    if (!seen){ try { localStorage.setItem(k, "1"); } catch {} setTimeout(() => showPuzzleWin(ch), 450); }
-  }
+  // 그 장 퍼즐을 방금 다 맞췄을 때만 — 제목 있는 그림이 "빠밤!" 하고 뜬다.
+  // (예전에 이미 다 맞춘 장은 암기를 열 때 갑자기 뜨지 않는다. 다 맞춘 퍼즐을 누르면 다시 볼 수 있다)
+  const wasOpen = puzzleOpenSeen.has(ch);
+  if (!st.complete) puzzleOpenSeen.add(ch);
+  else if (wasOpen && el.offsetParent){ puzzleOpenSeen.delete(ch); setTimeout(() => showPuzzleWin(ch), 450); }
 }
 // 퍼즐을 그리는 모든 쪽 (넓은 화면 왼쪽 쪽 · 폰 목차 쪽 · 폰 퍼즐 창)
 function renderAllPuzzles(){ ["bk-toc", "bk-toc-phone", "memo-puzzle-view"].forEach(id => renderMemoPuzzle(document.getElementById(id))); }
@@ -3667,7 +3675,16 @@ function setBoardReply(id){
     const t = m.querySelector("[data-toggle-comments]"); if (t){ t.classList.toggle("is-open", on); t.setAttribute("aria-pressed", String(on)); }
   });
 }
+// 나눔 목록이 실제로 화면에 보이면 — 지금까지 글을 다 본 것으로 하고 책갈피 숫자를 지운다
+// (넓은 화면·폰·책 펼침 방식과 상관없이 목록이 보이는지로만 판단)
+function boardSeenIfShown(){
+  const list = document.getElementById("board-list");
+  if (!list || !list.clientHeight || document.visibilityState !== "visible") return;
+  markBoardSeen();
+  const b = document.getElementById("bk-badge-board"); if (b){ b.textContent = 0; b.hidden = true; }
+}
 function renderBoard(){
+  queueMicrotask(boardSeenIfShown);
   const list = document.getElementById("board-list");
   if (boardReplyTo && !((homeData && homeData.posts) || []).some(p => p.id === boardReplyTo)) setBoardReply(null); // 그 글이 지워졌으면 댓글 모드도 끝
   const posts = ((homeData && homeData.posts) || []).slice().reverse(); // 서버는 새 글이 먼저 — 채팅방은 옛 글부터
@@ -3738,12 +3755,13 @@ function boardToBottom(){
   let shownH = 0;
   new ResizeObserver(() => {
     const h = list.clientHeight;
-    if (h && !shownH){ boardStick = true; boardToBottom(); refreshBoardQuiet(); }
+    if (h && !shownH){ boardStick = true; boardToBottom(); refreshBoardQuiet(); boardSeenIfShown(); }
     else if (h && boardStick) list.scrollTop = list.scrollHeight; // 입력 칸이 커져 목록이 줄어도 최신 글이 가려지지 않게
     shownH = h;
   }).observe(list);
   // 나눔을 보고 있는 동안 20초마다 새 글을 받아 온다
   setInterval(() => { if (list.clientHeight && document.visibilityState === "visible") refreshBoardQuiet(); }, 20000);
+  document.addEventListener("visibilitychange", boardSeenIfShown);
 }
 // 조용히 새로 받아 오기 — 바뀐 게 있을 때만 다시 그리고, 반응 고르는 중이면 다음 번에
 let boardQuietBusy = false;
@@ -4328,7 +4346,8 @@ function coverPosBox(){
     b.disabled = true; status.textContent = "저장하는 중…";
     try {
       const { theme, x, y, z, iw, ih } = coverPosEd;
-      await designPost({ action: "setCoverPos", id: theme.id, x, y, z, w: iw, h: ih });
+      const F = ed.querySelector("#cover-pos-frame").getBoundingClientRect();
+      await designPost({ action: "setCoverPos", id: theme.id, x, y, z, w: iw, h: ih, r: F.width && F.height ? F.width / F.height : 0 });
       status.textContent = "저장했어요. 모든 회원 표지에 이렇게 보여요.";
     } catch (err){ status.textContent = err.message; }
     b.disabled = false;
@@ -4346,7 +4365,7 @@ function drawCoverPos(){
   ed.querySelector("#cover-pos-z").value = c.z;
   ed.querySelector("#cover-pos-zv").textContent = `${Math.round(c.z)}%`;
   // 지금 이 디자인이 입혀져 있으면 진짜 표지에도 바로
-  if ((designPreview || bookColor()) === c.theme.id) window.bookThemeCoverPos({ x: c.x, y: c.y, z: c.z });
+  if ((designPreview || bookColor()) === c.theme.id) window.bookThemeCoverPos({ x: c.x, y: c.y, z: c.z, w: c.iw, h: c.ih, r: F.width && F.height ? F.width / F.height : 0 });
 }
 function openCoverPos(theme){
   if (!theme || !theme.cover) return;

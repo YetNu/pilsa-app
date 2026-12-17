@@ -246,6 +246,9 @@ exports.handler = async (event) => {
       // 그림 크기(w·h px)도 함께 — 회원 화면이 그림을 받기 전에 바로 확대 크기를 계산해 새로고침 때 표지가 튀지 않게
       const w = Math.round(Number(body.w)), h = Math.round(Number(body.h));
       if (w > 0 && h > 0 && w < 20000 && h < 20000){ pos.w = w; pos.h = h; }
+      // 맞춘 틀의 가로:세로 — 다른 크기 화면에서도 맞춘 한가운데가 그대로 한가운데에 오게
+      const r = Number(body.r);
+      if (Number.isFinite(r) && r > .2 && r < 5) pos.r = Math.round(r * 1000) / 1000;
       if (pos.x === 50 && pos.y === 50 && pos.z === 100) delete t.coverPos; else t.coverPos = pos;
       await writeIndex(s, idx);
       return json(200, publicList(idx));

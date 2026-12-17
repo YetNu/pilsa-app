@@ -3767,3 +3767,68 @@ body.is-home #view-home{ padding-top:0; }
 /* 테스트 입력창 — 본문 상자 자리에 같은 크기로 (위 간격·모서리·글자 크기도 본문 상자와 같게) */
 #bk-reader-page #memo-verse #memo-test{ margin-top:4px; }
 #bk-reader-page #memo-test-input{ box-sizing:border-box; border-radius: var(--radius); padding: 18px 22px 20px; resize:none; }
+
+/* 로그인 흰 카드 — 십자가 빈 자리(표지 폭에 따라 커지던 여백)에 밀리지 않게, "HOLY BIBLE" 글자 밑과
+   표지 아래 사이의 가운데에 둔다. 넓은 화면에서도 아래로 밀려 내려가지 않는다 */
+:root .bk.bk--auth .bk__front .bk__emblem{ display:none !important; }
+:root .bk.bk--auth .bk__front .auth-card{
+  position:absolute !important; z-index:2; left: 8px; right: 0; margin: auto; height: max-content;
+  top: calc(11% + 2 * clamp(2rem, 7vh, 3.4rem) + 2vh); bottom: 6%; /* 글자 밑 ~ 표지 아래 사이의 가운데 */
+}
+
+/* 암기 첫 화면 장 칸 — 오른쪽 위 '전체 장' 단추를 "N장" 글자와 같은 줄에, 안쪽 여백은 적게.
+   글자·단추 크기는 고정. "N장"·절 수는 위에, 진도 막대는 아래 끝에 */
+#bk-reader-page #memo-home .memo-grid .memo-chapter-box{ container-type: inline-size; }
+#bk-reader-page #memo-home .memo-grid .memo-chapter-box > *{ --ch-fs: 1.6rem; --ch-pad: 9px; --ch-ic: 30px; }
+#bk-reader-page.is-wide-page #memo-home .memo-grid .memo-chapter-box > *{ --ch-fs: 1.45rem; --ch-pad: 10px; --ch-ic: 32px; }
+/* 칸이 좁아져도 글자는 그대로 — 대신 칸을 세로로 높여 여유를 둔다 */
+#bk-reader-page #memo-home .memo-grid .memo-chapter-box{ min-height: 112px; }
+#bk-reader-page.is-wide-page #memo-home .memo-grid{ grid-auto-rows: max(124px, min(160px, calc((var(--rd-h, 640px) - 330px) / 4))); }
+#bk-reader-page #memo-home .memo-grid .memo-chapter-box__main{
+  height:100%; justify-content:flex-start !important; gap: 6px !important;
+  padding: var(--ch-pad) var(--ch-pad) var(--ch-pad) calc(var(--ch-pad) + 2px) !important;
+}
+#bk-reader-page #memo-home .memo-grid .memo-chapter-box__num{ font-size: var(--ch-fs) !important; line-height:1.2; white-space:nowrap; padding-right: calc(var(--ch-ic) + 2px); }
+#bk-reader-page #memo-home .memo-grid .memo-chapter-box__count{ white-space:nowrap; font-size: .9rem !important; letter-spacing:-.02em; }
+#bk-reader-page #memo-home .memo-grid .memo-chapter-box__bar{ margin-top:auto !important; height: 6px !important; }
+#bk-reader-page #memo-home .memo-grid .memo-chapter-box__text{
+  top: calc(var(--ch-pad) + var(--ch-fs) * .6 - var(--ch-ic) / 2) !important; right: calc(var(--ch-pad) - 4px) !important;
+  width: var(--ch-ic) !important; height: var(--ch-ic) !important;
+}
+#bk-reader-page #memo-home .memo-grid .memo-chapter-box__text svg{ width: 62%; height: 62%; }
+
+/* 암기 첫 화면 위 줄 — "암기 테스트"·"테스트 결과" 단추는 글자에 꼭 맞는 크기로, 남는 폭은 진도 막대가 쓴다 (막대가 먼저 줄어든다) */
+#bk-reader-page #memo-home .memo-top-row__btns .memo-test-box{ flex:none; width:auto; white-space:nowrap; gap:5px; }
+#bk-reader-page.is-wide-page #memo-home .memo-top-row__btns .memo-test-box{ padding: 7px 13px 7px 10px; }
+#bk-reader-page #memo-home .memo-top-row #memo-total{ flex: 1 1 0; min-width: 0; }
+
+/* 표지 미션 카드 — 좁은 화면에서 "필사 미션"·"암기 미션"이 두 줄로 꺾이지 않게 (글자 사이를 줄이고 한 줄로) */
+:root .bk .bk__front .bk__mission-name{ white-space:nowrap; letter-spacing:.12em !important; text-indent:.12em !important; }
+
+/* 절 화면 퍼즐 단추 — 좁은 화면(한 쪽만 보일 때)에만. 넓은 화면은 왼쪽 쪽에 그 장 퍼즐이 늘 보인다 */
+#memo-chapter .memo-chapter-puzzle-btn{ display:none; }
+@media (max-width: 799.98px){
+  #memo-chapter .memo-chapter-puzzle-btn{ display:inline-flex; align-items:center; gap:4px; margin-left:auto; padding: 5px 11px; font-size:.85rem; white-space:nowrap; flex:none; }
+  #memo-chapter .memo-head .memo-keys-btn{ display:none; } /* 폰에는 키보드 단축키가 쓸모없다 — 그 자리를 퍼즐 단추가 */
+}
+/* 아주 좁은 칸(넓은 화면 6칸이 좁아질 때) — 글자는 거의 그대로, 단추와 여백만 줄여 "22장"이 단추에 닿지 않게 */
+@container (max-width: 108px){
+  #bk-reader-page #memo-home .memo-grid .memo-chapter-box > *{ --ch-fs: 1.3rem !important; --ch-pad: 6px !important; --ch-ic: 24px !important; }
+}
+/* 좁은 화면 암기 첫 화면 — 위 줄의 "퍼즐" 단추는 뺀다 (장에 들어가면 절 화면의 퍼즐 단추로 그 장 그림을 본다) */
+#memo-home .memo-puzzle-btn{ display:none !important; }
+
+/* 좁은 화면 암기 첫 화면 위 줄 — 넓은 화면처럼 한 줄: 왼쪽 전체 진행(글자+막대), 오른쪽 "암기 테스트"·"테스트 결과" */
+@media (max-width: 799.98px){
+  #memo-home .memo-top-row{ flex-wrap:nowrap !important; gap:8px; }
+  #memo-home .memo-top-row #memo-total{ flex: 1 1 0 !important; min-width:0; }
+  #memo-home .memo-top-row__btns{ flex: none !important; }
+  #memo-home .memo-top-row__btns .memo-test-box{ flex:none !important; padding: 5px 9px 5px 7px !important; gap:3px !important; }
+}
+/* 자리가 모자라면 "전체 진행" 글자와 %를 먼저 뺀다 (숫자와 막대, 단추는 남긴다) */
+@container memotop (max-width: 400px){
+  #memo-home .memo-top-row #memo-total .memo-total__pct{ display:none !important; }
+}
+@container memotop (max-width: 330px){
+  #memo-home .memo-top-row #memo-total .memo-total__label{ display:none !important; }
+}
