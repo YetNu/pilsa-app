@@ -1,6 +1,6 @@
 const store = require("./_store");
 const { requireUser, requireAdmin } = require("./_auth");
-const { REVELATION_TOTAL_VERSES, MEMO_DEFAULT_START_CHAPTER, isValidRevelationVerse } = require("../../public/js/data");
+const { memoTitleRanges, REVELATION_TOTAL_VERSES, MEMO_DEFAULT_START_CHAPTER, isValidRevelationVerse } = require("../../public/js/data");
 
 // 계시록 암기
 // GET  → 로그인한 회원 누구나: 전체 참여자, 각자 체크한 절, 암기 시작일/시작 장
@@ -15,6 +15,8 @@ const { REVELATION_TOTAL_VERSES, MEMO_DEFAULT_START_CHAPTER, isValidRevelationVe
 //        (parts: 여러 장에 걸친 시험이면 [{ chapter, from, to }…] — 이때 답안마다 chapter, kind: "exam" | "practice")
 //        → 시험 모드면 암기 시험(exam), 아니면 암기 테스트(practice)로 기록한다 (낸 사람은 바로 결과를 본다)
 //        본인의 결과 목록은 지금 모드의 기록만 보여준다 (관리자 "암기 결과"는 시험/테스트를 나눠 모두 본다) — 켜져 있으면 암기 시험, 꺼져 있으면 암기 테스트
+//        제목이 붙은 절 범위를 모두 친 시험이면 제목 답도 함께 온다 — 절 번호 = -(제목 범위의 첫 절)
+// POST { action: "setMemoTitles", titles: { [장]: [{ from, to, text }] } } → 관리자 전용, 장 제목 (보낸 장만 바꾸고, 빈 목록이면 지운다)
 // POST { action: "ackResults", ats: [제출시각…] }     → 본인: 받은 결과를 확인함 (기록은 남기고 "확인" 표시만)
 // GET  ?all=1                                        → 관리자: 모든 사람의 암기 시험·암기 테스트 기록 (암기 결과 — 기록마다 kind)
 // POST { action: "deleteTest", name, at, kind }      → 관리자: 기록 하나 지우기 (kind: "exam" 암기시험 탭 | "practice" 암기테스트 탭)
@@ -26,7 +28,7 @@ exports.handler = async (event) => {
       const [tests, users, config] = await Promise.all([store.getMemoTests(), store.getUsers(), store.getConfig()]);
       const reviewOn = config.memo_review_on === "1"; // 관리자 화면은 처음에 지금 모드 쪽(시험/테스트)을 보여준다
       const approved = users.filter(u => u.status === "approved").map(u => ({ name: u.name, nickname: u.nickname || "" }));
-      return json(200, { tests, users: approved, reviewOn });
+      return json(200, { tests, users: approved, reviewOn, memoTitles: config.memo_titles || {} });
     }
 
     if (event.httpMethod === "GET"){
@@ -54,12 +56,13 @@ exports.handler = async (event) => {
         myTests,
         totalVerses: REVELATION_TOTAL_VERSES,
         memoOverrides: config.memo_overrides || {},
+        memoTitles: config.memo_titles || {},
       });
     }
 
     if (event.httpMethod !== "POST") return { statusCode: 405, body: "Method Not Allowed" };
 
-    const { action, chapter, verse, done, startDate, startChapter, strict, on, from, to, answers, parts, name, at, ats, date, count, kind } = JSON.parse(event.body || "{}");
+    const { action, chapter, verse, done, startDate, startChapter, strict, on, from, to, answers, parts, name, at, ats, date, count, kind, titles } = JSON.parse(event.body || "{}");
 
     if (action === "check"){
       const user = requireUser(event);
@@ -91,6 +94,25 @@ exports.handler = async (event) => {
       if (!okDate || !okCount) return json(400, { error: "잘못된 요청이에요." });
       const overrides = await store.setScheduleOverride("memo", date, count);
       return json(200, { ok: true, overrides });
+    }
+
+    if (action === "setMemoTitles"){
+      requireAdmin(event);
+      if (!titles || typeof titles !== "object" || Array.isArray(titles)) return json(400, { error: "잘못된 요청이에요." });
+      const clean = {};
+      for (const [ch, list] of Object.entries(titles)){
+        if (!isValidRevelationVerse(Number(ch), 1) || !Array.isArray(list)) return json(400, { error: "잘못된 요청이에요." });
+        // 절 범위는 정해진 것만 (data.js memoTitleRanges — 1장만 둘로 나뉜다)
+        const rows = [];
+        for (const [from, to] of memoTitleRanges(Number(ch))){
+          const t = list.find(x => x && x.from === from && x.to === to);
+          const text = String((t && t.text) || "").replace(/\s+/g, " ").trim();
+          if (text.length > 100) return json(400, { error: `${ch}장 제목이 너무 길어요 (100자까지).` });
+          if (text) rows.push({ from, to, text });
+        }
+        clean[Number(ch)] = rows;
+      }
+      return json(200, { ok: true, memoTitles: await store.setMemoTitles(clean) });
     }
 
     if (action === "setStrict"){
@@ -133,8 +155,11 @@ exports.handler = async (event) => {
       const clean = ranges.map(({ chapter, from, to }) => ({ chapter, from, to }));
       const multi = clean.length > 1;
       const inRange = (c, v) => clean.some(p => p.chapter === c && v >= p.from && v <= p.to);
+      // 절 번호가 음수면 장 제목 — 그 제목의 절 범위를 모두 친 시험만
+      const titleOk = (c, from) => ((config.memo_titles || {})[c] || []).some(t => t.from === from
+        && Array.from({ length: t.to - t.from + 1 }, (_, k) => t.from + k).every(v => inRange(c, v)));
       const cleanAnswers = answers
-        .filter(a => a && Number.isInteger(a.verse) && inRange(multi ? a.chapter : clean[0].chapter, a.verse))
+        .filter(a => a && Number.isInteger(a.verse) && (a.verse < 0 ? c => titleOk(c, -a.verse) : c => inRange(c, a.verse))(multi ? a.chapter : clean[0].chapter))
         .map(a => multi ? { chapter: a.chapter, verse: a.verse, text: String(a.text || "").slice(0, 2000) }
                         : { verse: a.verse, text: String(a.text || "").slice(0, 2000) });
       // 낸 사람이 바로 결과를 보므로 보냄·확인도 같은 시각으로 채운다

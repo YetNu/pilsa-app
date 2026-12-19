@@ -12,7 +12,8 @@
 //   Reactions:   글번호 | 이름 | 표현 | 켬 | 시각  (감정표현 누르기/취소를 기록으로만 쌓는다 — 같은 사람·글·표현은 맨 마지막 기록이 지금 상태)
 //   ※ 홈 사진은 시트가 아니라 Netlify Blobs(home 저장소의 photo)에 둔다
 //   Config:      key | value   (start_date, open_until, memo_start_date, memo_start_chapter, memo_strict,
-//                                memo_review_on, memo_reviewer, pilsa_overrides, memo_overrides)
+//                                memo_review_on, memo_reviewer, pilsa_overrides, memo_overrides, memo_titles)
+//                memo_titles: 계시록 장 제목 {"장": [{ from, to, text }]} (제목마다 절 범위. JSON, 관리자 "장 제목" — 그 범위를 모두 테스트할 때 제목도 쓰게 한다)
 //                pilsa_overrides / memo_overrides: 날짜별 배정 개수를 바꾼 것 {"YYYY-MM-DD": 개수} (JSON, 관리자 배정 달력)
 //   MemoTests:   이름 | 제출시각 | 장 | 시작절 | 끝절 | 답안(JSON) | 보냄 | 확인 | 범위(JSON)  (시험 모드에서 낸 범위 암기 시험 기록 — 없으면 처음 쓸 때 자동 생성.
 //                여러 장에 걸친 시험이면 "범위"에 [{장, 시작절, 끝절}…]이 들어가고, 장·시작절·끝절은 첫 범위, 답안마다 장 번호가 붙는다.
@@ -27,6 +28,7 @@
 //   ※ Gacha 탭들도 없으면 처음 쓸 때 자동 생성
 
 const { getSheetsClient, SHEET_ID } = require("./_sheets");
+const { normalizeMemoTitles } = require("../../public/js/data");
 
 /* ---------- 탭 이름 ----------
    코드 안에서는 영어 이름(왼쪽)으로 부르고, 시트에는 한글 이름(오른쪽)으로 둔다.
@@ -256,6 +258,7 @@ async function readConfig(){
   return {
     pilsa_overrides: parseObj(find("pilsa_overrides")),
     memo_overrides: parseObj(find("memo_overrides")),
+    memo_titles: normalizeMemoTitles(parseObj(find("memo_titles"))),
     start_date: startDateRow ? startDateRow[1] : "",
     // 관리자가 정한, 미리 입력을 허용하는 마지막 날짜. 비어있으면 클라이언트가 기본값(이번 주 토요일까지)을 적용한다
     open_until: openUntilRow ? openUntilRow[1] : "",
@@ -285,6 +288,7 @@ async function setConfig(patch){
   if (patch.memo_reviewer !== undefined) upserts.push(["memo_reviewer", patch.memo_reviewer || ""]);
   if (patch.pilsa_overrides !== undefined) upserts.push(["pilsa_overrides", JSON.stringify(patch.pilsa_overrides || {})]);
   if (patch.memo_overrides !== undefined) upserts.push(["memo_overrides", JSON.stringify(patch.memo_overrides || {})]);
+  if (patch.memo_titles !== undefined) upserts.push(["memo_titles", JSON.stringify(patch.memo_titles || {})]);
 
   for (const [key, value] of upserts){
     const idx = rows.findIndex(r => r[0] === key);
@@ -309,6 +313,15 @@ async function setScheduleOverride(kind, date, count){
   const all = { ...(await getConfig())[key] };
   if (count === null) delete all[date]; else all[date] = count;
   await setConfig({ [key]: all });
+  return all;
+}
+
+// 계시록 장 제목 — 보낸 장만 바꾼다 (빈 목록이면 지운다). titles: { [장]: [{ from, to, text }] }
+async function setMemoTitles(titles){
+  cacheClear("config"); // 고치기 전에는 늘 새로 읽는다
+  const all = { ...(await getConfig()).memo_titles };
+  Object.entries(titles).forEach(([ch, list]) => { if (list.length) all[ch] = list; else delete all[ch]; });
+  await setConfig({ memo_titles: all });
   return all;
 }
 
@@ -822,7 +835,7 @@ async function setReaction({ postId, name, emoji, on }){
 module.exports = {
   getUsers, addUser, updateUser, removeUser, reorderUsers,
   getSubmissions, addSubmission,
-  getConfig, setConfig, setScheduleOverride,
+  getConfig, setConfig, setScheduleOverride, setMemoTitles,
   getChapterVerses, setChapterVerses, getChapterCounts,
   getMemoChecks, setMemoCheck,
   getMemoTests, addMemoTest, markMemoTestSent, markMemoTestsSeen, deleteMemoTest,

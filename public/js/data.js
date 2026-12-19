@@ -196,6 +196,26 @@ function isValidRevelationVerse(chapter, verse){
     && verse >= 1 && verse <= REVELATION.verses[chapter - 1];
 }
 
+/* 장 제목을 붙이는 절 범위 [[첫 절, 끝 절]…] — 1장만 1~8절·9~20절 제목이 따로 있고, 나머지는 장마다 하나 */
+function memoTitleRanges(chapter){
+  return chapter === 1 ? [[1, 8], [9, 20]] : [[1, REVELATION.verses[chapter - 1]]];
+}
+
+/* 저장된 장 제목을 지금 모양 { [장]: [{ from, to, text }] } 으로 맞춘다.
+   처음에는 { [장]: "제목" } (여러 개면 줄바꿈)으로 저장했으므로, 그 값은 그 장의 절 범위에 차례로 붙인다 */
+function normalizeMemoTitles(titles){
+  const out = {};
+  Object.entries(titles && typeof titles === "object" ? titles : {}).forEach(([ch, v]) => {
+    if (!isValidRevelationVerse(Number(ch), 1)) return;
+    const ranges = memoTitleRanges(Number(ch));
+    const list = typeof v === "string"
+      ? v.split("\n").map(t => t.trim()).filter(Boolean).slice(0, ranges.length).map((text, i) => ({ from: ranges[i][0], to: ranges[i][1], text }))
+      : Array.isArray(v) ? v.filter(t => t && t.text) : [];
+    if (list.length) out[ch] = list;
+  });
+  return out;
+}
+
 /* 암기를 시작하는 장 — 관리자가 따로 정하지 않았을 때의 기본값 */
 const MEMO_DEFAULT_START_CHAPTER = 9;
 
@@ -284,7 +304,7 @@ if (typeof module !== "undefined" && module.exports) {
     getAssignmentForDayIndex, formatAssignmentLabel,
     PILSA_WEEKDAY_ONLY_FROM, dateToDayIndex, dateToDayIndices, dayIndexToDate, countAssignedBefore,
     setPilsaOverrides, setMemoOverrides, getMemoVersesForDate,
-    REVELATION, REVELATION_TOTAL_VERSES, CONTENT_BOOKS, isValidRevelationVerse,
+    REVELATION, memoTitleRanges, normalizeMemoTitles, REVELATION_TOTAL_VERSES, CONTENT_BOOKS, isValidRevelationVerse,
     BIBLE_BOOKS, PILSA_FREE_BOOKS, isPilsaChapter, chapterSequenceIndex,
     REVELATION_SEQUENCE, MEMO_DEFAULT_START_CHAPTER, MEMO_DAILY_FROM, getMemoVerseForDate,
     toISODate, addDays, normalizeVerseText,

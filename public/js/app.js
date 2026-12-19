@@ -51,6 +51,7 @@ async function apiCall(path, { method = "GET", body } = {}){
   if (!res.ok) throw new Error(data.error || "요청 처리 중 오류가 발생했어요.");
   if (data.pilsaOverrides) setPilsaOverrides(data.pilsaOverrides);
   if (data.memoOverrides) setMemoOverrides(data.memoOverrides);
+  if (data.memoTitles) memoTitles = normalizeMemoTitles(data.memoTitles);
   return data;
 }
 
@@ -62,6 +63,8 @@ function logout(){
   showView("view-auth");
 }
 
+let memoTitles = {};         // 계시록 장 제목 { [장]: [{ from, to, text }] } — 제목마다 절 범위. 관리자가 넣는다 (서버 응답에 함께 온다)
+function memoTitlesOf(chapter){ return memoTitles[chapter] || []; }
 let openAssignment = null;   // 지금 펼쳐진 필사 장 { book, chapter, verses, done }
 
 /* ---------- 화면 전환 ---------- */
@@ -1503,7 +1506,16 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !memoPickM
 // 시험 범위 이름·절 이름 — 한 장짜리 예전 기록은 parts가 없어서 chapter/from/to로 만든다
 function memoPartsOf(t){ return t.parts && t.parts.length ? t.parts : [{ chapter: t.chapter, from: t.from, to: t.to }]; }
 function memoRangeLabel(parts){ return parts.map(p => `${p.chapter}장 ${p.from}~${p.to}절`).join(" + "); }
-function memoVerseLabel(multi, chapter, verse){ return multi ? `${chapter}:${verse}` : `${verse}절`; }
+// 장 제목은 절 번호를 음수로 다룬다: -(제목 범위의 첫 절) — 그 절 바로 위에 놓인다
+function memoVerseLabel(multi, chapter, verse){
+  if (verse < 0) return multi ? `${chapter}장<br>제목` : "제목";
+  return multi ? `${chapter}:${verse}` : `${verse}절`;
+}
+// 고른 범위들이 제목의 절 범위를 모두 담는지 — 그때만 그 제목도 쓴다
+function memoTitleCovered(parts, chapter, title){
+  for (let v = title.from; v <= title.to; v++) if (!parts.some(p => p.chapter === chapter && v >= p.from && v <= p.to)) return false;
+  return true;
+}
 function memoChaptersOf(tests){ return [...new Set(tests.flatMap(t => memoPartsOf(t).map(p => p.chapter)))]; }
 
 // 시험 모드인지 (켜져 있으면 제출한 시험이 기록된다)
@@ -1565,7 +1577,11 @@ async function startMemoRange(){
   const verses = [];
   for (const p of parts){
     const texts = memoTextCache[p.chapter] || [];
+    // 제목이 붙은 절 범위를 모두 고르면 그 첫 절 위에 제목 칸
+    const titles = memoTitlesOf(p.chapter).filter(t => memoTitleCovered(parts, p.chapter, t));
     for (let v = p.from; v <= p.to; v++){
+      const title = titles.find(t => t.from === v);
+      if (title) verses.push({ chapter: p.chapter, verse: -v, text: title.text });
       const found = texts.find(t => t.verse === v);
       verses.push({ chapter: p.chapter, verse: v, text: found ? found.text : null });
     }
@@ -1662,7 +1678,7 @@ function gradeMemoRange(){
   document.getElementById("memo-range-list").classList.remove("is-writing");
 
   const summary = document.getElementById("memo-range-summary");
-  summary.innerHTML = gradedMemoSummaryHTML(counts.ok + counts.space, counts.wrong, counts.skipped, counts.words);
+  summary.innerHTML = gradedMemoSummaryHTML(counts.ok + counts.space, counts.wrong, counts.skipped, counts.words, memoRange.verses.filter(v => v.verse < 0).length);
   summary.hidden = false;
   memoRangeFinished = true;
   setMemoRangeAction("retry");
@@ -2030,6 +2046,10 @@ function memoTestVerses(t){
   for (const p of memoPartsOf(t)){
     const texts = memoTextCache[p.chapter] || [];
     for (let v = p.from; v <= p.to; v++){
+      // 제목 칸이 있던 시험만 (제목을 넣기 전에 친 기록은 그대로)
+      const title = memoTitlesOf(p.chapter).find(x => x.from === v);
+      const typed = title && t.answers.find(a => a.verse === -v && (a.chapter || t.chapter) === p.chapter);
+      if (typed) out.push({ chapter: p.chapter, verse: -v, src: { verse: -v, text: title.text }, answer: typed });
       out.push({ chapter: p.chapter, verse: v, src: texts.find(x => x.verse === v),
         answer: t.answers.find(a => a.verse === v && (a.chapter || t.chapter) === p.chapter) });
     }
@@ -2043,8 +2063,9 @@ function memoNumLabelHTML(label, pass, words){
   return `<span class="memo-range__numlabel">${label}<span class="memo-range__mark ${pass ? "is-pass" : "is-fail"}" role="img" aria-label="${pass ? "맞음" : "틀림"}"></span>${words ? `<small class="memo-range__wn">오답 ${words}</small>` : ""}</span>`;
 }
 // 결과 요약 — 오답은 띄어쓰기로 나눈 단어 단위로 센다
-function gradedMemoSummaryHTML(ok, wrong, skipped, words){
-  return `<b>오답 ${words}개</b> <span class="memo-range__sub">(${ok + wrong}개 절 중 ⭕ ${ok} · ❌ ${wrong})</span>${skipped ? ` · 본문 미등록 ${skipped}개` : ""}`;
+function gradedMemoSummaryHTML(ok, wrong, skipped, words, titles = 0){
+  const verses = ok + wrong - titles;
+  return `<b>오답 ${words}개</b> <span class="memo-range__sub">(${titles > 1 ? `제목 ${titles}개와 ` : titles ? "제목과 " : ""}${verses}개 절 중 ⭕ ${ok} · ❌ ${wrong})</span>${skipped ? ` · 본문 미등록 ${skipped}개` : ""}`;
 }
 // 한 사람의 테스트를 채점 — 띄어쓰기만 다른 건 통과, 비워 둔 절은 오답, 본문 미등록 절은 빼고 센다
 function scoreMemoTest(t){
@@ -2063,10 +2084,11 @@ function scoreMemoTest(t){
 function renderGradedMemoTest(t){
   const answerBox = html => `<div class="memo-range__answer"><span class="memo-range__answer-label">정답</span><div class="memo-result__text">${html}</div></div>`;
   const multi = memoPartsOf(t).length > 1;
-  let ok = 0, wrong = 0, skipped = 0, words = 0;
+  let ok = 0, wrong = 0, skipped = 0, words = 0, titles = 0;
   const rows = [];
   for (const { chapter, verse: v, src, answer: a } of memoTestVerses(t)){
     if (!src){ skipped++; continue; }
+    if (v < 0) titles++;
     let pass, status, body, n;
     if (!a || !normalizeVerseText(a.text)){
       pass = false; status = "wrong"; n = memoWordCount(src.text);
@@ -2085,7 +2107,7 @@ function renderGradedMemoTest(t){
         <div class="verse-input-row__main"><div class="memo-range__result">${body}</div></div>
       </div>`);
   }
-  return { rowsHTML: rows.join(""), ok, wrong, skipped, words };
+  return { rowsHTML: rows.join(""), ok, wrong, skipped, words, titles };
 }
 
 let memoReviewOpenIdx = -1;
@@ -2099,10 +2121,10 @@ function openMemoReviewDetail(idx){
   document.getElementById("btn-memo-review-back").textContent = "‹ 목록";
   document.getElementById("memo-review-detail-title").textContent = `${REVELATION.book} ${memoRangeLabel(memoPartsOf(t))}`;
 
-  const { rowsHTML, ok, wrong, skipped, words } = renderGradedMemoTest(t);
+  const { rowsHTML, ok, wrong, skipped, words, titles } = renderGradedMemoTest(t);
   memoReviewOpenIdx = idx;
   document.getElementById("memo-review-rows").innerHTML = rowsHTML;
-  document.getElementById("memo-review-summary").innerHTML = gradedMemoSummaryHTML(ok, wrong, skipped, words);
+  document.getElementById("memo-review-summary").innerHTML = gradedMemoSummaryHTML(ok, wrong, skipped, words, titles);
   window.scrollTo(0, 0);
   if (memoReviewMode === "mine" && !t.seen) markMemoResultSeen(t, idx);
 }
@@ -2242,6 +2264,10 @@ function renderMemoChapter(){
 
   document.getElementById("memo-chapter-title").textContent = `${REVELATION.book} ${chapter}장`;
   document.getElementById("memo-chapter-count").textContent = `${doneCount} / ${count}절`;
+  const sub = document.getElementById("memo-chapter-subtitle");
+  const titles = memoTitlesOf(chapter);
+  sub.innerHTML = titles.map(t => `<span>${escapeHtml(t.text)}</span>`).join("");
+  sub.hidden = !titles.length;
   const list = document.getElementById("memo-verse-list");
   list.innerHTML = html;
 
@@ -2628,6 +2654,46 @@ document.getElementById("memo-strict").addEventListener("change", async e => {
   }
 });
 
+/* ---------- 관리자: 장 제목 (제목의 절 범위를 모두 테스트할 때 쓰는 제목) ---------- */
+async function loadMemoTitlesAdmin(){
+  const list = document.getElementById("memo-titles-list"), status = document.getElementById("memo-titles-status");
+  const btn = document.getElementById("btn-memo-titles-save");
+  status.textContent = ""; btn.disabled = true;
+  list.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
+  try { await api("/memorize"); } // 제목은 api()가 memoTitles에 담는다
+  catch (err){ list.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
+  list.innerHTML = REVELATION.verses.map((_, i) => {
+    const ch = i + 1, ranges = memoTitleRanges(ch);
+    return ranges.map(([from, to]) => `
+    <label class="memo-titles__row"><span>${ch}장${ranges.length > 1 ? ` ${from}~${to}절` : ""}</span><input type="text" maxlength="100" autocomplete="off" data-title-ch="${ch}" data-from="${from}" data-to="${to}"></label>`).join("");
+  }).join("");
+  list.querySelectorAll("[data-title-ch]").forEach(el => {
+    const t = memoTitlesOf(el.dataset.titleCh).find(x => x.from === Number(el.dataset.from));
+    el.value = el.dataset.saved = t ? t.text : "";
+  });
+  btn.disabled = false;
+}
+document.getElementById("btn-memo-titles-save").addEventListener("click", async e => {
+  const btn = e.currentTarget, status = document.getElementById("memo-titles-status");
+  const clean = el => el.value.replace(/\s+/g, " ").trim();
+  const all = [...document.querySelectorAll("#memo-titles-list [data-title-ch]")];
+  const changed = all.filter(el => clean(el) !== el.dataset.saved);
+  if (!changed.length){ status.textContent = "바뀐 제목이 없어요."; return; }
+  // 고친 장만 보낸다 (1장은 두 제목을 함께)
+  const titles = {};
+  new Set(changed.map(el => el.dataset.titleCh)).forEach(ch => {
+    titles[ch] = all.filter(el => el.dataset.titleCh === ch && clean(el))
+      .map(el => ({ from: Number(el.dataset.from), to: Number(el.dataset.to), text: clean(el) }));
+  });
+  btn.disabled = true; status.textContent = "저장 중…";
+  try {
+    await api("/memorize", { method: "POST", body: { action: "setMemoTitles", titles } });
+    changed.forEach(el => { el.dataset.saved = clean(el); });
+    status.textContent = `${Object.keys(titles).map(ch => `${ch}장`).join(", ")} 제목을 저장했어요.`;
+  } catch (err){ status.textContent = err.message; }
+  btn.disabled = false;
+});
+
 /* ---------- 관리자: 암기 결과 ---------- */
 // 암기 시험 / 암기 테스트 고르기 → 이름 목록 → 그 사람의 기록들(관리자는 지울 수 있음) → 채점된 결과
 let memoAdminAll = [], memoAdminTests = [], memoAdminName = null, memoAdminKind = null, memoAdminData = null;
@@ -2737,9 +2803,9 @@ document.getElementById("memo-admin-list").addEventListener("click", async e => 
 function openAdminMemoDetail(t){
   memoAdminShow("detail");
   document.getElementById("memo-admin-detail-title").textContent = `${REVELATION.book} ${memoRangeLabel(memoPartsOf(t))}`;
-  const { rowsHTML, ok, wrong, skipped, words } = renderGradedMemoTest(t);
+  const { rowsHTML, ok, wrong, skipped, words, titles } = renderGradedMemoTest(t);
   document.getElementById("memo-admin-rows").innerHTML = rowsHTML;
-  document.getElementById("memo-admin-summary").innerHTML = gradedMemoSummaryHTML(ok, wrong, skipped, words);
+  document.getElementById("memo-admin-summary").innerHTML = gradedMemoSummaryHTML(ok, wrong, skipped, words, titles);
 }
 // 관리자 화면에서 ‹ 뒤로 — 들어온 곳(설정 책갈피)으로
 document.getElementById("btn-admin-back-settings").addEventListener("click", () => {
@@ -4495,7 +4561,7 @@ document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
     ["members","content","memoplan","gacha","design","stickers"].forEach(t =>
       document.getElementById(`admin-${t}`).hidden = t !== btn.dataset.adminTab);
     if (btn.dataset.adminTab === "content"){ jumpToFirstEmptyChapter(); loadAssignCal("pilsa"); }
-    if (btn.dataset.adminTab === "memoplan"){ loadAssignCal("memo"); loadAdminMemoTests(); renderMemoArtAdmin(); refreshBookThemes().then(d => { if (d) renderMemoArtAdmin(); }); } // 암기 결과도 암기 안에
+    if (btn.dataset.adminTab === "memoplan"){ loadAssignCal("memo"); loadMemoTitlesAdmin(); loadAdminMemoTests(); renderMemoArtAdmin(); refreshBookThemes().then(d => { if (d) renderMemoArtAdmin(); }); } // 암기 결과도 암기 안에
     if (btn.dataset.adminTab === "gacha") loadAdminGacha(); // gacha.js
     if (btn.dataset.adminTab === "design") loadAdminDesign();
     if (btn.dataset.adminTab === "stickers") loadAdminStickers();

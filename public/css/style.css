@@ -514,6 +514,13 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 /* 테스트 ↔ 본문 보기는 같은 자리에서 번갈아 나오므로 폭도 같게 */
 #btn-memo-hide, #btn-memo-show{ min-width:100px; }
 .memo-head__count{ margin-left:auto; font-family: var(--mono); font-size:.85rem; color: var(--ink-soft); }
+/* 장 제목 — "요한계시록 N장 · 개수 · 단추" 줄 아래에서 한 줄 폭을 다 쓴다 */
+.memo-head__name:has(.memo-head__subtitle:not([hidden])){ display:contents; }
+.memo-head__subtitle{ order:9; flex:0 0 100%; min-width:0; margin:-10px 0 0; font-family: var(--serif); font-size:1.45rem; font-weight:700; line-height:1.4; color: var(--ink); word-break:keep-all; overflow-wrap:anywhere; }
+.memo-head__subtitle[hidden]{ display:none; }
+.memo-head__subtitle > span{ display:block; } /* 제목이 여러 개면 한 줄에 하나씩 */
+.memo-head__subtitle > span + span{ margin-top:4px; }
+
 
 /* 절 상자 — "이번 주" 글자가 빠져 체크박스 + "17절"만 들어가면 되므로 장 상자처럼 작게, 가운데 정렬 */
 .memo-verse-list{ display:grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap:8px; margin-top:12px; }
@@ -3375,6 +3382,18 @@ body.is-home #view-home{ padding-top:0; }
 .memo-art-admin .design-img__slot.is-busy{ opacity:.55; pointer-events:none; }
 .memo-art-admin .design-img__slot.has-img .design-img__clear{ display:block; }
 .memo-art-admin__list{ display:flex; flex-wrap:wrap; gap:6px; }
+/* 관리자 — 장 제목 */
+.memo-titles__list{ display:grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap:8px 16px; }
+.memo-titles__row{ display:flex; align-items:center; gap:8px; font-size:.9rem; }
+.memo-titles__row > span{ flex:0 0 6.4em; text-align:right; color: var(--ink-soft); } /* "1장 9~20절"이 한 줄에 */
+.memo-titles__row input{ flex:1; min-width:0; box-sizing:border-box; padding:8px 10px; border:1px solid var(--rule); border-radius:8px; background: var(--card); color: inherit; font: inherit; font-size:16px; }
+@media (max-width: 520px){ /* 폰 — 장 이름을 입력칸 위로 올려 칸을 넓게 */
+  .memo-titles__row{ flex-direction:column; align-items:stretch; gap:3px; }
+  .memo-titles__row > span{ flex:none; text-align:left; }
+  .memo-titles__row input{ flex:none; width:100%; }
+}
+.memo-titles__foot{ display:flex; align-items:center; gap:10px; margin-top:12px; }
+.memo-titles__foot .form-note{ margin:0; }
 
 /* 큰 화면(두 쪽) — 창 폭을 줄여도 장·절 칸 크기는 그대로. 칸 크기는 책이 가장 넓을 때(쪽 폭 = 책 높이 × .76) 한 줄 5칸 크기로 정해 두고,
    쪽이 좁아지면 칸을 줄이지 않고 한 줄에 들어가는 만큼만(4칸, 3칸…) 가운데로 놓는다 */
@@ -3755,6 +3774,8 @@ body.is-home #view-home{ padding-top:0; }
 /* 제목은 구약·신약·암기 첫 화면 제목과 같게 (명조 1.45em · 글자 사이 넓게 · 아래 금빛 줄) */
 #bk-reader-page #memo-chapter > .memo-head{ align-items:baseline; padding-bottom:8px; border-bottom: 1px solid rgba(var(--bk-gold-rgb),.35); margin-bottom:14px; }
 #bk-reader-page #memo-chapter #memo-chapter-title{ font-family: var(--serif); font-size:1.45em; font-weight:700; letter-spacing:.2em; }
+/* 장 제목이 있으면 제목이 주인공 — "요한계시록 N장"은 그 위에 작게 */
+#bk-reader-page #memo-chapter .memo-head__name:has(.memo-head__subtitle:not([hidden])) #memo-chapter-title{ font-size:1rem; font-weight:600; letter-spacing:.08em; color: var(--ink-soft); }
 #bk-reader-page #memo-chapter .memo-head__count{ font-size:1rem; }
 #bk-reader-page #memo-chapter .memo-keys-btn{ font-size:.9rem; padding: 6px 12px; }
 /* 넓은 화면 암기 첫 화면 — 넓어진 쪽과 큰 장 박스에 맞게 제목도 크게 */
@@ -3809,7 +3830,20 @@ body.is-home #view-home{ padding-top:0; }
 #memo-chapter .memo-chapter-puzzle-btn{ display:none; }
 @media (max-width: 799.98px){
   #memo-chapter .memo-chapter-puzzle-btn{ display:inline-flex; align-items:center; gap:4px; margin-left:auto; padding: 5px 11px; font-size:.85rem; white-space:nowrap; flex:none; }
+  /* 폰 — 장 제목이 있으면 "요한계시록 N장 · 개수 · 퍼즐"을 한 줄에 (좁은 폰에서도 들어가게 조금씩 작게), 제목은 그 아래 */
+  #bk-reader-page #memo-chapter > .memo-head:has(.memo-head__subtitle:not([hidden])){ gap:10px 8px; padding-left:4px; padding-right:4px; }
+  #bk-reader-page #memo-chapter .memo-head__name:has(.memo-head__subtitle:not([hidden])) #memo-chapter-title{ font-size:.9rem; letter-spacing:0; white-space:nowrap; }
+  #bk-reader-page #memo-chapter .memo-head__name:has(.memo-head__subtitle:not([hidden])) ~ .memo-head__count{ font-size:.8rem; letter-spacing:-.04em; white-space:nowrap; }
+  #memo-chapter .memo-head__name:has(.memo-head__subtitle:not([hidden])) ~ .memo-chapter-puzzle-btn{ padding:4px 9px; font-size:.78rem; }
+  .memo-head__subtitle{ margin-top:-4px; }
   #memo-chapter .memo-head .memo-keys-btn{ display:none; } /* 폰에는 키보드 단축키가 쓸모없다 — 그 자리를 퍼즐 단추가 */
+}
+@media (max-width: 400px){ /* 작은 폰 — "요한계시록 22장 · 21 / 21절 · 퍼즐"도 한 줄에 */
+  #bk-reader-page #memo-chapter > .memo-head:has(.memo-head__subtitle:not([hidden])){ column-gap:5px; padding-left:2px; padding-right:2px; }
+  #bk-reader-page #memo-chapter .memo-head__name:has(.memo-head__subtitle:not([hidden])) #memo-chapter-title{ font-size:.82rem; }
+  #bk-reader-page #memo-chapter .memo-head__name:has(.memo-head__subtitle:not([hidden])) ~ .memo-head__count{ font-size:.74rem; letter-spacing:-.07em; }
+  #memo-chapter .memo-head__name:has(.memo-head__subtitle:not([hidden])) ~ .memo-chapter-puzzle-btn{ padding:4px 7px; gap:3px; font-size:.74rem; }
+  #memo-chapter .memo-head__name:has(.memo-head__subtitle:not([hidden])) ~ .memo-chapter-puzzle-btn svg{ width:14px; height:14px; }
 }
 /* 아주 좁은 칸(넓은 화면 6칸이 좁아질 때) — 글자는 거의 그대로, 단추와 여백만 줄여 "22장"이 단추에 닿지 않게 */
 @container (max-width: 108px){
