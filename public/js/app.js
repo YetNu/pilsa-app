@@ -60,6 +60,7 @@ function logout(){
   AUTH.user = null;
   // 같은 기기에서 다른 사람이 이어서 로그인해도 앞사람 것이 보이지 않게
   bibleData = null; homeData = null; memoData = null;
+  Marker.reset();
   showView("view-auth");
 }
 
@@ -693,6 +694,7 @@ const bookDoneCount = book => { const b = BIBLE_BOOKS.find(x => x.book === book)
 async function loadBibleData(){
   bibleData = await api("/status");
   bibleDone = new Set(bibleData.done || []);
+  Marker.load();
   renderTabBadges();
   return bibleData;
 }
@@ -858,6 +860,7 @@ async function fetchChapter(book, chapter){
 async function openPilsaPanel(book, chapter){
   const done = bibleDone.has(chapterKey(book, chapter));
   openAssignment = { book, chapter, verses: [], done };
+  Marker.closePick(); Marker.load();
   showBibleSection("chapter");
   updateBibleNav();
 
@@ -866,9 +869,9 @@ async function openPilsaPanel(book, chapter){
   document.getElementById("pilsa-panel__text").innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
   document.getElementById("typing-area").hidden = true;
   document.getElementById("pilsa-panel").classList.remove("is-typing");
+  document.getElementById("pilsa-panel").classList.toggle("is-done", done); // 다 쓴 장은 입력칸이 없으니 본문 상자가 쪽 전체를 쓴다
   document.getElementById("typing-area-list").innerHTML = "";
   document.getElementById("typing-area-list").classList.remove("is-engaged");
-  document.querySelector(".typing-hint").hidden = true;
   document.getElementById("btn-submit").hidden = done;
   document.getElementById("btn-submit").disabled = true;
   window.scrollTo({ top: 0 });
@@ -906,11 +909,11 @@ async function openPilsaPanel(book, chapter){
   openAssignment.verses = verses;
   if (!openAssignment.done){
     document.getElementById("typing-area").hidden = false;
-    document.querySelector(".typing-hint").hidden = false;
     document.getElementById("pilsa-panel").classList.add("is-typing"); // 폰에서는 이때 원문 박스를 숨기고 절마다 원문을 입력칸 위에 보여준다
     document.getElementById("btn-submit").disabled = false;
     buildTypingArea();
   }
+  Marker.paint(); // 형광펜으로 칠해 둔 절
 }
 
 
@@ -2904,6 +2907,38 @@ function renderTabBadges(){
 
 // 미션 책갈피 — 누르면 옆에 "필사 미션 · 암기 미션" 카드. 이번 주 배정 중 한 만큼(3 / 5장)을 보여 주고, 고르면 바로 그 화면으로
 function nextWeekPilsa(){ return bibleData ? thisWeekChapters(bibleData.startDate).find(a => !bibleDone.has(chapterKey(a.book, a.chapter))) || null : null; }
+// 완료 표시(월계관) — 양쪽 초록 잎 가지가 둘러싸고 가운데 금빛 체크, 위 가운데 빈 곳에 금빛 십자가 (해낸 사람에게 씌우는 관).
+// 표지 미션 단추(SVG)와 암기 완성 그림(캔버스)이 같은 모양을 쓴다. 자리는 모두 40×36 칸 기준
+const LAUREL = {
+  stems: { d: "M15.6 30.2A13 13 0 0 1 12.5 7.4M24.4 30.2A13 13 0 0 0 27.5 7.4", color: "#2E7A4C", width: 1.1 },
+  // 원(가운데 20,18 · 반지름 13) 위 왼쪽 가지는 110°→235°, 오른쪽은 70°→-55° (화면 좌표: 90° = 아래)
+  leaves: [-1, 1].flatMap(side => Array.from({ length: 6 }, (_, k) => {
+    const deg = side < 0 ? 112 + k * 24 : 68 - k * 24, a = deg * Math.PI / 180;
+    return { cx: 20 + 13 * Math.cos(a), cy: 18 + 13 * Math.sin(a), rx: 3.8, ry: 1.75,
+      rot: deg + 90 + (side < 0 ? 28 : -28), // 가지 방향을 따라 살짝 바깥으로 눕힌 잎
+      color: k % 2 ? "#3E9A5E" : "#2E7A4C" };
+  })),
+  marks: [
+    { d: "M20 1.2v8.4M17.2 4h5.6", color: "#C9973E", width: 1.9 },              // 십자가
+    { d: "M17 31.5l3-1.6 3 1.6", color: "#C9A25E", width: 1.6 },                 // 매듭
+    { d: "M13.6 18.4l4.4 4.4 8.4-9", color: "#C9973E", width: 3.4 },             // 체크
+  ],
+};
+function laurelSVG(){
+  const path = p => `<path d="${p.d}" fill="none" stroke="${p.color}" stroke-width="${p.width}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return `<svg viewBox="0 0 40 36" aria-hidden="true">${path(LAUREL.stems)}${LAUREL.leaves.map(l =>
+    `<ellipse cx="${l.cx.toFixed(2)}" cy="${l.cy.toFixed(2)}" rx="${l.rx}" ry="${l.ry}" transform="rotate(${l.rot.toFixed(1)} ${l.cx.toFixed(2)} ${l.cy.toFixed(2)})" fill="${l.color}"/>`).join("")}${LAUREL.marks.map(path).join("")}</svg>`;
+}
+// 캔버스에 월계관을 폭 w로 (왼쪽 위 = X, Y)
+function drawLaurel(x, X, Y, w){
+  const line = p => { x.strokeStyle = p.color; x.lineWidth = p.width; x.stroke(new Path2D(p.d)); };
+  x.save();
+  x.translate(X, Y); x.scale(w / 40, w / 40); x.lineCap = "round"; x.lineJoin = "round";
+  line(LAUREL.stems);
+  LAUREL.leaves.forEach(l => { x.beginPath(); x.ellipse(l.cx, l.cy, l.rx, l.ry, l.rot * Math.PI / 180, 0, Math.PI * 2); x.fillStyle = l.color; x.fill(); });
+  LAUREL.marks.forEach(line);
+  x.restore();
+}
 // 표지 미션 단추 — 다 했으면 눌리지 않고, 진행 아래에 "완료" 표시
 function coverMissionState(id, total, done){
   const b = document.getElementById(id), fin = total > 0 && done >= total;
@@ -2913,20 +2948,7 @@ function coverMissionState(id, total, done){
   if (fin && !m){
     m = document.createElement("span"); m.className = "bk__mission-done";
     m.setAttribute("role", "img"); m.setAttribute("aria-label", "완료");
-    // 월계관 — 양쪽 초록 잎 가지가 둘러싸고 가운데 금빛 체크, 위 가운데 빈 곳에 금빛 십자가 (해낸 사람에게 씌우는 관)
-    // 원(가운데 20,18 · 반지름 13) 위 왼쪽 가지는 110°→235°, 오른쪽은 70°→-55° (화면 좌표: 90° = 아래)
-    const leaves = side => Array.from({ length: 6 }, (_, k) => {
-      const deg = side < 0 ? 112 + k * 24 : 68 - k * 24, a = deg * Math.PI / 180;
-      const cx = 20 + 13 * Math.cos(a), cy = 18 + 13 * Math.sin(a);
-      const rot = deg + 90 + (side < 0 ? 28 : -28); // 가지 방향을 따라 살짝 바깥으로 눕힌 잎
-      return `<ellipse cx="${cx.toFixed(2)}" cy="${cy.toFixed(2)}" rx="3.8" ry="1.75" transform="rotate(${rot.toFixed(1)} ${cx.toFixed(2)} ${cy.toFixed(2)})" fill="${k % 2 ? "#3E9A5E" : "#2E7A4C"}"/>`;
-    }).join("");
-    m.innerHTML = `<svg viewBox="0 0 40 36" aria-hidden="true">
-      <path d="M15.6 30.2A13 13 0 0 1 12.5 7.4M24.4 30.2A13 13 0 0 0 27.5 7.4" fill="none" stroke="#2E7A4C" stroke-width="1.1" stroke-linecap="round"/>
-      ${leaves(-1)}${leaves(1)}
-      <path d="M20 1.2v8.4M17.2 4h5.6" fill="none" stroke="#C9973E" stroke-width="1.9" stroke-linecap="round"/>
-      <path d="M17 31.5l3-1.6 3 1.6" fill="none" stroke="#C9A25E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M13.6 18.4l4.4 4.4 8.4-9" fill="none" stroke="#C9973E" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    m.innerHTML = laurelSVG();
     b.appendChild(m);
   } else if (!fin && m) m.remove();
 }
@@ -3228,7 +3250,7 @@ function drawWinFrame(x, W, H, b){
   x.beginPath(); if (x.roundRect) x.roundRect(b - 1.5, b - 1.5, W - b * 2 + 3, H - b * 2 + 3, b * .5); else x.rect(b - 1.5, b - 1.5, W - b * 2 + 3, H - b * 2 + 3); x.stroke();
   x.restore();
 }
-// 오른쪽 아래 — 크림빛 이름표 하나: 왼쪽에 금빛 체크 메달, 오른쪽에 "암기 완료" · 이름 · "요한계시록 9장"
+// 오른쪽 아래 — 크림빛 이름표 하나: 왼쪽에 월계관 완료 표시, 오른쪽에 "암기 완료" · 이름 · "요한계시록 9장"
 function drawPuzzleSign(x, name, ch, Wd, Hd){
   const serif = getComputedStyle(document.documentElement).getPropertyValue("--serif").trim() || "serif";
   const sans = getComputedStyle(document.body).fontFamily || "sans-serif";
@@ -3239,7 +3261,7 @@ function drawPuzzleSign(x, name, ch, Wd, Hd){
   x.font = `800 ${tagFs}px ${sans}`; const tw = x.measureText(tag).width;
   x.font = `800 ${nameFs}px ${serif}`; const nw = x.measureText(name || "").width;
   x.font = `600 ${chFs}px ${serif}`; const cw = x.measureText(chTxt).width;
-  const medal = Wd * .1, gap = Wd * .028, inX = Wd * .036, inY = Wd * .03;
+  const medal = Wd * .14, gap = Wd * .022, inX = Wd * .036, inY = Wd * .03;
   const textW = Math.max(tw, nw, cw);
   const cardW = Math.min(Wd - pad * 2, inX * 2 + medal + gap + textW);
   const cardH = inY * 2 + tagFs * 1.25 + nameFs * 1.15 + chFs * 1.2;
@@ -3253,16 +3275,8 @@ function drawPuzzleSign(x, name, ch, Wd, Hd){
   gb.addColorStop(0, "#E9C987"); gb.addColorStop(.5, "#C69A4E"); gb.addColorStop(1, "#E3BF78");
   x.strokeStyle = gb; x.lineWidth = Wd * .004; rr(X, Y, cardW, cardH, R); x.stroke();
   x.strokeStyle = "rgba(198,154,78,.4)"; x.lineWidth = 1; rr(X + Wd * .008, Y + Wd * .008, cardW - Wd * .016, cardH - Wd * .016, R * .75); x.stroke();
-  // 금빛 메달 + 흰 체크
-  const mx = X + inX + medal / 2, my = Y + cardH / 2, mr = medal / 2;
-  const mg = x.createRadialGradient(mx - mr * .35, my - mr * .4, mr * .1, mx, my, mr);
-  mg.addColorStop(0, "#F8E2A6"); mg.addColorStop(.55, "#D4A852"); mg.addColorStop(1, "#A97A2E");
-  x.shadowColor = "rgba(120,80,20,.35)"; x.shadowBlur = mr * .35; x.shadowOffsetY = mr * .08;
-  x.beginPath(); x.arc(mx, my, mr, 0, Math.PI * 2); x.fillStyle = mg; x.fill();
-  x.shadowColor = "transparent";
-  x.strokeStyle = "rgba(255,248,226,.75)"; x.lineWidth = mr * .07; x.beginPath(); x.arc(mx, my, mr * .8, 0, Math.PI * 2); x.stroke();
-  x.strokeStyle = "#fff"; x.lineWidth = mr * .17; x.lineCap = "round"; x.lineJoin = "round";
-  x.beginPath(); x.moveTo(mx - mr * .36, my + mr * .02); x.lineTo(mx - mr * .08, my + mr * .3); x.lineTo(mx + mr * .4, my - mr * .28); x.stroke();
+  // 완료 표시 — 표지 미션 단추의 "완료"와 같은 월계관
+  drawLaurel(x, X + inX, Y + cardH / 2 - medal * 17 / 40, medal); // 그림의 세로 가운데(17)를 카드 가운데에
   // 글씨 세 줄
   const tx = X + inX + medal + gap;
   let ty = Y + inY;
@@ -3388,7 +3402,7 @@ function tocHTML(){
   const weekAll = [...wk].filter(k => books.some(b => k.startsWith(b.book + "|")));
   const weekDone = weekAll.filter(k => bibleDone.has(k)).length;
   return `
-    <div class="bk-toc__head"><h3>${homeSec === "ot" ? "구약" : "신약"}</h3><small>${books.length}권</small></div>
+    <div class="bk-toc__head"><h3>${homeSec === "ot" ? "구약" : "신약"}</h3><small>${books.length}권</small>${Marker.openBtn()}</div>
     <div class="bk-toc__stats">
       ${weekAll.length ? `<p><span>이번 주</span><b>${weekDone}</b> / ${weekAll.length}장</p>` : ""}
       <p><span>전체</span><b>${done}</b> / ${total}장</p>
@@ -3631,6 +3645,8 @@ function renderSettingsPages(){
   const prefs = `
     <h4 class="bk-set__group">화면</h4>
     ${switchHTML("dark", dark, "다크 모드", "어두운 곳에서 눈이 편해요 · 이 기기에 기억")}
+    <h4 class="bk-set__group">말씀 보관함</h4>
+    ${switchHTML("askFolder", Marker.askFolderOn(), "칠할 때 폴더 고르기", "끄면 칠만 하고, 폴더는 나중에 말씀 보관함에서 골라요 · 이 기기에 기억")}
     <h4 class="bk-set__group">계시록 암기</h4>
     ${switchHTML("keepTest", memoKeepTestOn(), "바로 테스트", "테스트 중 앞·뒤 절로 넘기면 본문 없이 바로 가린 채로 열어요")}`;
   const account = `
@@ -3638,6 +3654,7 @@ function renderSettingsPages(){
       <span class="bk-set__avatar">${escapeHtml((me.name || "?").slice(0, 1))}</span>
       <div><b>${escapeHtml(me.name || "")}</b><small>${me.role === "admin" ? "관리자" : "회원"}</small></div>
     </div>
+    <button type="button" class="bk-set__btn" data-hl-open>말씀 보관함 <span>›</span></button>
     ${me.role === "admin" ? `<button type="button" class="bk-set__btn" data-set-go="admin">관리자 화면 <span>›</span></button>` : ""}
     <button type="button" class="bk-set__btn is-danger" data-set-go="logout">로그아웃 <span>›</span></button>`;
   document.getElementById("btn-bk-toc").hidden = true;
@@ -3662,6 +3679,8 @@ function onSettingsChange(e){
   const cb = e.target.closest("[data-set]"); if (!cb) return;
   if (cb.dataset.set === "dark"){
     if ((document.documentElement.dataset.theme === "dark") !== cb.checked) themeBtn.click();
+  } else if (cb.dataset.set === "askFolder"){
+    Marker.setAskFolder(cb.checked);
   } else if (cb.dataset.set === "keepTest"){
     try { localStorage.setItem(MEMO_KEEP_TEST_KEY, cb.checked ? "1" : "0"); } catch { /* 이번 방문에만 */ }
     const memoCb = document.getElementById("memo-keep-test"); if (memoCb) memoCb.checked = cb.checked;
@@ -4967,6 +4986,9 @@ document.getElementById("btn-content-save").addEventListener("click", async () =
    시작
    =========================================================== */
 showView(AUTH.token && AUTH.user ? "view-home" : "view-auth");
+
+// 아이폰·아이패드는 화면에 터치 처리기가 하나라도 있어야 단추의 눌림 모양(:active)을 보여 준다
+document.addEventListener("touchstart", () => {}, { passive: true });
 
 /* 관리자 화면 — 칸(section)마다 제목을 눌러 펼치고 접는다. 처음엔 모두 접혀 있다 */
 document.querySelectorAll(".admin-panel > section").forEach(sec => {

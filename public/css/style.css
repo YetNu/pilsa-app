@@ -182,10 +182,19 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
   background: var(--card); color: var(--ink);
   box-shadow: var(--btn-shadow);
   letter-spacing:.02em;
-  transition: background .15s, box-shadow .15s, transform .15s;
+  transition: background .15s, box-shadow .15s, transform .15s, scale .1s;
 }
 .btn:hover{ box-shadow: var(--btn-shadow-hover); transform: translateY(-1px); }
 .btn:active{ box-shadow: var(--btn-shadow-active); transform:none; }
+/* 눌리는 느낌 — 모든 단추가 누르는 동안 살짝 작아진다 (필사 장 칸과 같은 정도). transform 대신 scale을 써서 단추마다 있는 위치·hover 움직임과 겹쳐도 된다.
+   단추에 transition을 따로 적을 때는 "scale .1s"도 함께 적는다 (안 적으면 부드럽게 말고 툭 줄어든다) */
+:where(button, a.btn, label.memo-done, label.design-img__slot, label.sticker-admin__pick, .admin-fold__head){ --press:.94; transition: scale .1s; }
+:where(button, a.btn, label.memo-done, label.design-img__slot, label.sticker-admin__pick, .admin-fold__head):active:where(:not(:disabled)){ scale: var(--press); }
+/* 가로로 긴 줄·큰 사진은 같은 비율이면 너무 많이 움직여서 조금만 */
+.memo-review-item, .bible-book, .bk-toc__book, .bk-set__btn, .admin-pick__btn, .admin-fold__head, .memo-admin-name, .chat-photo{ --press:.97; }
+/* 칸 안에 단추가 들어 있는 것(암기 장·절 칸)은 글자만 줄지 않고 칸 전체가 눌린다 */
+.memo-chapter-box:has(> .memo-chapter-box__main:active), .memo-verse-item:has(> .memo-verse-item__btn:active){ scale:.94; }
+.memo-chapter-box__main:active, .memo-verse-item__btn:active{ scale:none; }
 .btn:disabled{ opacity:.5; cursor:not-allowed; box-shadow: var(--btn-shadow); transform:none; }
 .btn--primary{ background: var(--primary-bg); color: var(--primary-fg); font-weight:600; }
 .btn--primary:hover{ background: var(--primary-hover); }
@@ -483,7 +492,7 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 .memo-chapter-box{
   position:relative;
   background: var(--card); border:1px solid var(--rule); border-radius: var(--radius);
-  transition: border-color .15s, background .15s;
+  transition: border-color .15s, background .15s, scale .1s;
 }
 .memo-chapter-box:hover{ border-color: var(--ink); background: rgba(var(--accent-rgb),.08); }
 .memo-chapter-box__main{
@@ -496,7 +505,7 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
   position:absolute; top:8px; right:8px;
   width:30px; height:30px; padding:0; display:grid; place-items:center;
   background: var(--card); border:none; border-radius:50%; box-shadow: var(--btn-shadow);
-  color: var(--ink-soft); cursor:pointer; transition: box-shadow .15s, color .15s;
+  color: var(--ink-soft); cursor:pointer; transition: box-shadow .15s, color .15s, scale .1s;
 }
 .memo-chapter-box__text:hover{ color: var(--ink); box-shadow: var(--btn-shadow-hover); }
 .memo-chapter-box__num{ font-family: var(--serif); font-weight:600; font-size:1.05rem; }
@@ -809,7 +818,7 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
   border:none; border-radius: var(--radius); box-shadow: var(--btn-shadow);
   padding: 10px 18px; background: var(--card);
   font-size:.9rem; font-weight:600; letter-spacing:.02em; line-height:normal;
-  cursor:pointer; user-select:none; transition: background .15s, color .15s, box-shadow .15s, transform .15s;
+  cursor:pointer; user-select:none; transition: background .15s, color .15s, box-shadow .15s, transform .15s, scale .1s;
 }
 .memo-done:hover{ box-shadow: var(--btn-shadow-hover); transform: translateY(-1px); }
 .memo-done input{ width:16px; height:16px; margin:0; accent-color: var(--green-ink); cursor:pointer; }
@@ -1100,14 +1109,13 @@ button.assign-cal__day:hover{ border-color: var(--ink-soft); }
   display:inline-flex; align-items:center; gap:4px; height:30px; padding: 0 9px;
   border:1px solid transparent; border-radius:999px; background: transparent; cursor:pointer;
   font-size:.82rem; color: var(--ink-soft);
-  transition: background .15s, transform .1s;
+  transition: background .15s, scale .1s;
 }
 .board-react__emoji{ font-size:1rem; filter: grayscale(.85); opacity:.55; transition: filter .15s, opacity .15s; }
 .board-react:hover{ background: rgba(var(--ink-rgb),.05); }
 .board-react:hover .board-react__emoji, .board-react.has-count .board-react__emoji{ filter:none; opacity:1; }
 .board-react.has-count{ background: rgba(var(--ink-rgb),.05); }
 .board-react.is-on{ background: rgba(var(--accent-rgb),.12); border-color: rgba(var(--accent-rgb),.45); color: var(--gold); font-weight:600; }
-.board-react:active{ transform: scale(.92); }
 .board-react__n{ font-family: var(--mono); }
 .board-comment-toggle{
   margin-left:auto; border:none; background:transparent; cursor:pointer;
@@ -1151,7 +1159,7 @@ button.assign-cal__day:hover{ border-color: var(--ink-soft); }
 .bible-chip{
   border:1px solid var(--rule); background: var(--card); color: var(--ink); cursor:pointer;
   border-radius:999px; padding: 6px 14px; font-size:.85rem; display:inline-flex; align-items:center; gap:5px;
-  transition: border-color .15s, background .15s;
+  transition: border-color .15s, background .15s, scale .1s;
 }
 .bible-chip:hover{ border-color: var(--ink); }
 .bible-chip.is-done{ border-color: rgba(var(--green-rgb),.5); background: rgba(var(--green-rgb),.08); color: var(--green-ink); }
@@ -1169,7 +1177,7 @@ button.assign-cal__day:hover{ border-color: var(--ink-soft); }
   display:grid; grid-template-columns: minmax(0,1fr) auto; align-items:center; gap: 6px 8px;
   text-align:left; padding: 12px 14px 10px; cursor:pointer;
   background: var(--card); color: var(--ink); border:1px solid var(--rule); border-radius: var(--radius-sm);
-  transition: border-color .15s, background .15s;
+  transition: border-color .15s, background .15s, scale .1s;
 }
 .bible-book:hover{ border-color: var(--ink); background: rgba(var(--accent-rgb),.06); }
 .bible-book__name{ font-family: var(--serif); font-weight:600; font-size:.98rem; display:flex; align-items:center; gap:6px; white-space:nowrap; }
@@ -1337,10 +1345,9 @@ body.is-home #view-home{ padding-top:0; }
   height:38px; border:1px solid var(--bk-paper-edge); border-radius:8px; cursor:pointer;
   background: transparent; color: var(--ink); font-family: var(--serif); font-size:.92rem;
   display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.1;
-  transition: background .15s, border-color .15s, transform .1s;
+  transition: background .15s, border-color .15s, scale .1s;
 }
 .bk__ch:hover{ background: rgba(var(--accent-rgb),.1); border-color: var(--gold); }
-.bk__ch:active{ transform: scale(.94); }
 /* 다 쓴 장 = 굵은 주황 테두리 + 연한 주황 바탕 / 이번 주인데 아직 = 주황 점선 테두리 */
 .bk__ch{ box-sizing:border-box; }
 .bk__ch.is-week{ border: 2px solid rgb(var(--red-rgb)); color: rgb(var(--red-rgb)); font-weight:700; }
@@ -1422,7 +1429,7 @@ body.is-home #view-home{ padding-top:0; }
   width:100%; display:flex; align-items:baseline; gap:6px; padding: 6px 8px;
   border:1px solid transparent; border-radius:7px; background:transparent; cursor:pointer;
   color: var(--ink); font-family: var(--serif); font-size:.93rem; text-align:left;
-  transition: background .15s, border-color .15s;
+  transition: background .15s, border-color .15s, scale .1s;
 }
 .bk-toc__book:hover{ background: rgba(var(--accent-rgb),.08); }
 .bk-toc__name{ flex:none; }
@@ -1549,7 +1556,7 @@ body.is-home #view-home{ padding-top:0; }
   writing-mode: vertical-rl; text-orientation: upright;
   font-family: var(--serif); font-size: clamp(.95rem, 1.9vh, 1.25rem); font-weight:700; letter-spacing:.35em;
   border-radius: 0 8px 8px 0; box-shadow: 2px 2px 6px rgba(0,0,0,.15);
-  transition: width .18s, filter .15s, box-shadow .18s;
+  transition: width .18s, filter .15s, box-shadow .18s, scale .1s;
 }
 .bk__tab.is-ot{ background:#E9C07A; color:#5A350B; }
 .bk__tab.is-nt{ background:#8FCDB6; color:#0B4637; }
@@ -2036,8 +2043,11 @@ body.is-home #view-home{ padding-top:0; }
   .bk.is-reading .bk__reader-page{ padding-top: 34px; padding-bottom: 34px; }
 }
 
-/* 책 안의 뽑기 기계 — 책장 높이에 맞춰 한 화면에 들어오게 */
-#bk-reader-page #view-gacha .gc-machine{ --S: min(340px, calc(100vw - 48px), calc((var(--rd-h, 640px) - 330px) / 1.75)); }
+/* 책 안의 뽑기 기계 — 책장 높이에 맞춰, 아래 "남은 기회"·안내 글까지 굴리지 않고 한 화면에 들어오게.
+   기계를 뺀 나머지(제목·소리 단추·아래 글·쪽 여백)가 쪽 높이의 20% + 190px쯤, 기계 높이는 S의 1.73배 + 10px */
+#bk-reader-page #view-gacha .gc-machine{ --S: min(340px, calc(100vw - 48px), calc((var(--rd-h, 640px) * .8 - 205px) / 1.73)); }
+/* 낮은 화면 — 뽑기 종류 단추가 두 줄이 되면 그만큼 기계를 더 줄인다 */
+@media (min-width: 800px) and (max-height: 800px){ #bk-reader-page #view-gacha .gacha__inner:has(.gacha__sets:not([hidden])) .gc-machine{ --S: min(340px, calc((var(--rd-h, 640px) * .8 - 250px) / 1.73)); } }
 /* 좁은 화면 — 쪽 안쪽 폭(화면 폭 - 여백·책갈피 약 150px)에 맞춘다. 책갈피가 넓은 화면 크기가 된 뒤로 80px로는 기계가 쪽 밖으로 넘쳤다 */
 @media (max-width: 799.98px){ #bk-reader-page #view-gacha .gc-machine{ --S: min(300px, calc(100vw - 150px)); } }
 .bk__reader-frame.is-copy{ display:block !important; }
@@ -2203,7 +2213,7 @@ body.is-home #view-home{ padding-top:0; }
 }
 /* 펼친 책에서도 책갈피·✕(뒤로가기)는 숨기지 않고 늘 나와 있다 (마우스를 올리면 조금 더 나온다) */
 @media (min-width: 800px) and (hover: hover){
-  .bk__tab, .bk__goback{ transition: width .4s cubic-bezier(.3,.1,.2,1), color .2s, filter .15s, box-shadow .18s, opacity .3s, background-color .25s; }
+  .bk__tab, .bk__goback{ transition: width .4s cubic-bezier(.3,.1,.2,1), color .2s, filter .15s, box-shadow .18s, opacity .3s, background-color .25s, scale .1s; }
 }
 
 
@@ -2301,7 +2311,7 @@ body.is-home #view-home{ padding-top:0; }
   display:flex; align-items:center; justify-content:center;
   border:none; cursor:pointer; border-radius: 0 8px 8px 0;
   color:#fff; background:#C9443A; box-shadow: 2px 2px 6px rgba(0,0,0,.15);
-  transition: width .18s, filter .15s, opacity .3s;
+  transition: width .18s, filter .15s, opacity .3s, scale .1s;
 }
 .bk__goback svg{ width:14px; height:14px; }
 .bk__goback:hover{ width: calc(var(--bk-tab-w) - 6px); filter: brightness(1.06); }
@@ -2309,7 +2319,7 @@ body.is-home #view-home{ padding-top:0; }
 /* 책이 덮여 있을 때는 없다 */
 .bk:not(.is-open) .bk__goback{ opacity:0; pointer-events:none; transition: opacity .15s; }
 /* 펼칠 때 ✕는 표지가 옆으로 선 뒤(책갈피 묶음이 앞으로 올라올 때)에 나타난다 — 표지가 들리기도 전에 튀어나와 보였다 */
-.bk.is-open .bk__goback{ transition: width .4s cubic-bezier(.3,.1,.2,1), color .2s, filter .15s, box-shadow .18s, background-color .25s,
+.bk.is-open .bk__goback{ transition: width .4s cubic-bezier(.3,.1,.2,1), color .2s, filter .15s, box-shadow .18s, background-color .25s, scale .1s,
   opacity .3s calc(var(--bk-turn, .9s) * .42); }
 /* 크게 펼친 쪽(필사·암기 등) 위에도 보이게 책갈피 묶음을 맨 앞으로 */
 .bk.is-open .bk__tabs{ z-index:7; }
@@ -2416,18 +2426,26 @@ body.is-home #view-home{ padding-top:0; }
   #bk-reader-page #view-gacha .gacha__head{ margin-top:0; }
   /* 오른쪽 쪽 = 상품 + 내가 뽑은 것, 길면 이 쪽만 굴린다 */
   #bk-reader-page #view-gacha .gacha-spread__right{ max-height: calc(var(--rd-h, 640px) - var(--bk-w) * .14 - 40px); overflow-y:auto; padding-right:4px; }
-  #bk-reader-page #view-gacha .gacha-spread__subhead{ display:flex; }
 }
 
 /* ===== 뽑기 상품 — 종류별 묶음 (색 점 + 이름 + 개수, 아래 항목 칩) ===== */
-.gacha-spread__subhead{ display:none; margin: 1.6em 0 .8em; padding-bottom:.35em; border-bottom:1px solid var(--rule-soft);
-  font-weight:700; color: var(--ink); }
-.gacha-spread__subhead.is-always{ display:flex; }
+/* 뽑기 종류 이름 — 크게, 고른 것만 진하게 + 밑줄 */
+.gacha-view{ display:flex; flex-wrap:wrap; gap:.2em 1.1em; margin-bottom:.9em; }
+.gacha-view__name{ margin:0; padding:.1em 0 .2em; border:0; border-bottom:2px solid transparent; background:none; font: 700 1.3em/1.35 var(--serif); color: var(--ink-soft); text-align:left; word-break:keep-all; overflow-wrap:anywhere; }
+button.gacha-view__name{ cursor:pointer; }
+button.gacha-view__name:hover{ color: var(--ink); }
+.gacha-view__name.is-on{ color: var(--ink); }
+button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
+/* 묶음 제목 — 누르면 접고 편다 (오른쪽 화살표) */
+.gacha-fold{ --press:.97; width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px; margin: 0 0 .8em; padding:.4em 4px .4em 0; border:0; border-bottom:1px solid var(--rule-soft);
+  background:none; font: inherit; font-weight:700; color: var(--ink); text-align:left; cursor:pointer; }
+.gacha-fold svg{ flex:none; width:14px; height:10px; color: var(--ink-soft); transition: transform .2s; }
+.gacha-fold[aria-expanded="true"] svg{ transform: rotate(180deg); }
+.gacha-fold:hover svg{ color: var(--ink); }
+#gacha-prize-pane, #gacha-mine-pane, #gacha-recent-pane{ margin-bottom: 1.2em; }
 .gacha-recent__who{ flex:none; max-width:30%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; color: var(--ink); }
 .gacha-recent .gacha-row__text{ max-width:45%; }
 .gacha-recent .gacha-row.is-lose .gacha-row__text{ color: var(--ink-soft); }
-.gacha-prize__set{ margin:0 0 .8em; font-size:.88em; color: var(--ink-soft); }
-.gacha-prize__set:empty{ display:none; }
 .gacha-prize{ margin-bottom: 1em; }
 .gacha-prize__head{ display:flex; align-items:center; gap:6px; margin:0 0 .45em; font-size:.95em; color: var(--ink); }
 .gacha-prize__head i{ width:9px; height:9px; border-radius:50%; background: var(--gk-win); }
@@ -2571,7 +2589,7 @@ body.is-home #view-home{ padding-top:0; }
   justify-content:center; align-items:center; text-align:center; line-height:1; }
 #bk-reader-page .memo-verse-item input[type="checkbox"]{ left:8px; top:8px; width:14px; height:14px; }
 /* 마우스를 올리면 필사 장 칸(.bk__ch:hover)과 같은 주황 칠 — 미션 절은 빨간 테두리 그대로 */
-#bk-reader-page .memo-verse-item{ transition: background .15s, border-color .15s; }
+#bk-reader-page .memo-verse-item{ transition: background .15s, border-color .15s, scale .1s; }
 #bk-reader-page .memo-verse-item:hover{ background: rgba(var(--accent-rgb),.1); border-color: var(--gold); }
 #bk-reader-page .memo-verse-item.is-week:not(.is-done):hover{ border-color: rgb(var(--red-rgb)); }
 @media (min-width: 800px){
@@ -2585,7 +2603,7 @@ body.is-home #view-home{ padding-top:0; }
 
 /* ✕ 책갈피가 뒤로가기로 바뀐 모습 — 빨강 대신 책 장식과 같은 바랜 금빛 갈색, ✕ 대신 ‹ */
 .bk__goback .bk__goback-back{ display:none; }
-.bk__goback.is-back{ background:#9A7444; transition: width .18s, filter .15s, opacity .3s, background-color .25s; }
+.bk__goback.is-back{ background:#9A7444; transition: width .18s, filter .15s, opacity .3s, background-color .25s, scale .1s; }
 .bk__goback.is-back .bk__goback-x{ display:none; }
 .bk__goback.is-back .bk__goback-back{ display:block; width:16px; height:16px; }
 
@@ -2636,8 +2654,22 @@ body.is-home #view-home{ padding-top:0; }
   #bk-reader-page .pilsa-panel__sticky h3{ font-size: 1.4rem; }
 }
 /* 책 안 필사 — 입력칸 상자 높이를 화면 높이가 아니라 책장 높이에 맞춰, 아래 넝쿨 위에서 끝나게 */
-@media (min-width: 800px){
+/* 손가락으로 쓰는 태블릿은 뺀다(폰 배치라 상자가 쪽과 함께 길어진다) — 높이를 묶으면 절들이 상자 밖으로 넘쳐 제출하기 단추가 절 위에 겹친다.
+   조건은 PHONE_LAYOUT_QUERY의 반대 */
+@media (min-width: 800px) and (hover: hover), (min-width: 800px) and (pointer: fine), (min-width: 800px) and (pointer: none){
   #bk-reader-page .pilsa-panel__typing{ max-height: max(160px, calc(var(--rd-h, 640px) - 560px)); }
+}
+
+/* 필사를 마친 장 — 입력칸이 없으니 본문 상자가 남은 높이를 다 쓴다. 폰은 상자 안에서 따로 스크롤하지 않고 쪽과 함께 내려간다 */
+#bk-reader-page .pilsa-panel.is-done .pilsa-panel__text{ max-height:none; scroll-snap-type:none; }
+#bk-reader-page .pilsa-panel.is-done .pilsa-panel__sticky{ padding-bottom:0; }
+#bk-reader-page .pilsa-panel.is-done .pilsa-panel__text-spacer{ display:none; }
+@media (min-width: 800px){
+  /* 쪽 높이 - 위아래 여백(테두리·넝쿨) - 제목 줄과 상자 여백. 줄 높이(30px)의 배수로 맞춰 맨 아랫줄이 반쯤 잘리지 않게 */
+  #bk-reader-page .pilsa-panel.is-done .pilsa-panel__text{
+    max-height: max(240px, calc(var(--rd-h, 640px) * .913 - var(--vine-band) - 112px));
+    max-height: max(240px, round(down, calc(var(--rd-h, 640px) * .913 - var(--vine-band) - 112px), 30px));
+  }
 }
 
 /* 필사 — 이전·다음 장 단추는 장 제목과 같은 줄 오른쪽 */
@@ -2756,7 +2788,7 @@ body.is-home #view-home{ padding-top:0; }
   .bk .bk__tabs .bk__tab{
     margin-left: -22px;
     width: calc(var(--bk-tab-w) + 4px); padding-left: 22px;        /* 덮은 책: 보이는 길이는 그대로(tab-w - 18px) */
-    transition: width .4s cubic-bezier(.3,.1,.2,1), margin-left .4s cubic-bezier(.3,.1,.2,1), filter .15s, box-shadow .18s, opacity .3s;
+    transition: width .4s cubic-bezier(.3,.1,.2,1), margin-left .4s cubic-bezier(.3,.1,.2,1), filter .15s, box-shadow .18s, opacity .3s, scale .1s;
   }
   .bk .bk__tabs .bk__tab:hover{ width: calc(var(--bk-tab-w) + 4px); margin-left: -15px; }
   :is(.bk.is-open, .bk.is-reading) .bk__tabs .bk__tab{ width: calc(var(--bk-tab-w) + 4px); } /* 펼친 책도 덮은 책과 같은 길이(tab-w - 18px)만 보인다 */
@@ -3027,7 +3059,8 @@ body.is-home #view-home{ padding-top:0; }
 .chat-msg__meta{ flex:none; display:flex; flex-direction:column; align-items:flex-start; gap:1px; font-size:.66rem; color: rgba(var(--ink-rgb),.55); white-space:nowrap; padding-bottom:1px; }
 .chat-msg.is-mine .chat-msg__meta{ align-items:flex-end; }
 .chat-msg__meta .board-del, .chat-cmt__meta .board-del{ font-size:.66rem; padding:0; background:none; border:none; color: rgba(var(--ink-rgb),.5); cursor:pointer; }
-/* 말풍선 — 남은 흰색, 나는 노란색, 꼬리는 첫 말풍선 위쪽 모서리에 */
+/* 말풍선 — 남은 흰색, 나는 노란색, 꼬리는 첫 말풍선 위쪽 모서리에.
+   주의: chat-msg-bubble · chat-cmt-bubble · …-sticker 는 chatBodyHTML이 `${cls}-bubble` 로 이름을 조립한다 — 검색에 안 걸려도 쓰는 스타일이다 */
 .chat-msg-bubble{ position:relative; margin:0; padding: 8px 11px; border-radius: 4px 14px 14px 14px; background:#fff; color:#191919;
   font-size:.92rem; line-height:1.5; white-space:pre-wrap; word-break:break-word; box-shadow: 0 1px 1px rgba(0,0,0,.06); }
 .chat-msg.is-mine .chat-msg-bubble{ background:#FEE500; border-radius: 14px 4px 14px 14px; }
@@ -3252,9 +3285,8 @@ body.is-home #view-home{ padding-top:0; }
   box-shadow: 0 2px 10px rgba(0,0,0,.14), 0 0 0 1px rgba(0,0,0,.05); animation: chatReactIn .18s cubic-bezier(.3,1.5,.5,1) both; transform-origin: left center; }
 .chat-msg.is-mine .chat-react-row{ transform-origin: right center; }
 .chat-react-row__btn{ width:30px; height:30px; border:none; border-radius:50%; background:none; font-size:1.15rem; line-height:1; cursor:pointer; padding:0;
-  transition: transform .12s, background .12s; }
+  transition: transform .12s, background .12s, scale .1s; }
 .chat-react-row__btn:hover{ transform: scale(1.25); background: rgba(0,0,0,.05); }
-.chat-react-row__btn:active{ transform: scale(.9); }
 @keyframes chatReactIn{ from{ opacity:0; transform: scale(.4); } }
 :root[data-theme="dark"] .chat-react-row{ background: #2a2520; }
 /* 긴 퍼즐 어록이 칸 밖으로 튀어나가지 않게 — 칸 폭 안에서 "…"로 줄인다 (펼치면 입력 칸에서 전부 보인다) */
@@ -3319,7 +3351,7 @@ body.is-home #view-home{ padding-top:0; }
 .admin-panel > .admin-fold{ margin:0 !important; padding:0; border:none; border-radius:0; border-top:1px solid var(--rule); transition: background .2s; }
 .admin-panel > .admin-fold:first-of-type{ border-top:none; }
 .admin-fold > .admin-fold__head{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0; padding: 18px 20px;
-  font-size:1.02rem; font-weight:700; cursor:pointer; user-select:none; transition: color .15s, background .15s; }
+  font-size:1.02rem; font-weight:700; cursor:pointer; user-select:none; transition: color .15s, background .15s, scale .1s; }
 .admin-fold > .admin-fold__head:hover{ background: rgba(var(--accent-rgb, 201,162,94), .06); }
 .admin-fold > .admin-fold__head:focus-visible{ outline: 2px solid var(--gold, #c9a25e); outline-offset:-2px; }
 /* 오른쪽 둥근 꺾쇠 — 펼치면 위로 */
@@ -3461,7 +3493,6 @@ body.is-home #view-home{ padding-top:0; }
 .cover-pos__pad button, .cover-pos__zb{ border:1px solid var(--rule, #ddd); background: var(--card, #fff); border-radius:10px; cursor:pointer;
   font-size:.85rem; color: var(--ink, #333); touch-action:manipulation; -webkit-user-select:none; user-select:none; }
 .cover-pos__pad button:hover, .cover-pos__zb:hover{ background: rgba(var(--accent-rgb, 201,162,94), .12); }
-.cover-pos__pad button:active, .cover-pos__zb:active{ transform: scale(.94); }
 .cover-pos__pad [data-nudge="0,-1"]{ grid-area: 1 / 2; }
 .cover-pos__pad [data-nudge="-1,0"]{ grid-area: 2 / 1; }
 .cover-pos__pad [data-nudge="1,0"]{ grid-area: 2 / 3; }
@@ -3496,12 +3527,12 @@ body.is-home #view-home{ padding-top:0; }
 }
 .cover-pos__side .cover-pos__pad button{
   all:unset; box-sizing:border-box; display:flex; align-items:center; justify-content:center; cursor:pointer;
-  color:#8a6a40; border-radius:50%; margin:4px; transition: background-color .15s, color .15s, transform .1s;
+  color:#8a6a40; border-radius:50%; margin:4px; transition: background-color .15s, color .15s, scale .1s;
   -webkit-user-select:none; user-select:none; touch-action:manipulation;
 }
 .cover-pos__side .cover-pos__pad button svg{ width:22px; height:22px; }
 .cover-pos__side .cover-pos__pad button:hover{ background: rgba(201,162,94,.18); color:#5a4024; }
-.cover-pos__side .cover-pos__pad button:active{ transform: scale(.9); background: rgba(201,162,94,.3); }
+.cover-pos__side .cover-pos__pad button:active{ background: rgba(201,162,94,.3); }
 .cover-pos__side .cover-pos__pad button:focus-visible{ outline: 2px solid #c9a25e; outline-offset: -2px; }
 .cover-pos__pad [data-nudge="0,-1"]{ grid-area: 1 / 2; }
 .cover-pos__pad [data-nudge="-1,0"]{ grid-area: 2 / 1; }
@@ -3515,21 +3546,19 @@ body.is-home #view-home{ padding-top:0; }
 .cover-pos__side .cover-pos__zb{
   all:unset; box-sizing:border-box; flex:none; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center;
   cursor:pointer; color:#8a6a40; background:#fff; box-shadow: 0 2px 6px rgba(90,60,25,.14), inset 0 0 0 1px rgba(180,140,80,.3);
-  transition: background-color .15s, transform .1s; touch-action:manipulation;
+  transition: background-color .15s, scale .1s; touch-action:manipulation;
 }
 .cover-pos__side .cover-pos__zb svg{ width:16px; height:16px; }
 .cover-pos__side .cover-pos__zb:hover{ background:#fbf3e4; }
-.cover-pos__side .cover-pos__zb:active{ transform: scale(.9); }
 .cover-pos__side #cover-pos-z{ flex:1; min-width:0; accent-color: #c9a25e; height: 22px; cursor:pointer; }
 /* 저장 — 크게, 그 밑에 처음대로 · 닫기는 작은 글자 단추 */
 .cover-pos__side .cover-pos__btns{ display:flex; flex-direction:column; align-items:stretch; gap:10px; }
 .cover-pos__save{
   all:unset; box-sizing:border-box; text-align:center; cursor:pointer; padding: 12px 16px; border-radius:12px;
   font-weight:800; letter-spacing:.2em; color:#fff; background: linear-gradient(160deg, #d9b26a, #b8873e);
-  box-shadow: 0 6px 16px rgba(150,100,40,.3), inset 0 1px 0 rgba(255,255,255,.35); transition: filter .15s, transform .1s;
+  box-shadow: 0 6px 16px rgba(150,100,40,.3), inset 0 1px 0 rgba(255,255,255,.35); transition: filter .15s, scale .1s;
 }
 .cover-pos__save:hover{ filter: brightness(1.05); }
-.cover-pos__save:active{ transform: translateY(1px); }
 .cover-pos__save:disabled{ opacity:.6; cursor:default; }
 .cover-pos__sub{ display:flex; justify-content:center; align-items:center; gap:10px; color:#b09a7c; font-size:.85rem; }
 .cover-pos__sub button{ all:unset; cursor:pointer; color:#8a6a40; padding: 4px 6px; border-radius:6px; }
@@ -3551,7 +3580,7 @@ body.is-home #view-home{ padding-top:0; }
   background: rgba(253,248,238,.9); border: 1px solid rgba(190,150,90,.42);
   box-shadow: 0 6px 16px rgba(60,36,12,.16), inset 0 1px 0 rgba(255,255,255,.7);
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
-  transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease;
+  transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease, scale .1s;
 }
 :root .bk .bk__front .bk__mission:hover:not(:disabled){ background: rgba(255,251,243,.96); transform: translateY(-2px); box-shadow: 0 10px 20px rgba(60,36,12,.2), inset 0 1px 0 rgba(255,255,255,.7); }
 :root .bk .bk__front .bk__mission:active:not(:disabled){ transform: translateY(0); }
@@ -3763,7 +3792,6 @@ body.is-home #view-home{ padding-top:0; }
 #bk-reader-page.is-wide-page #memo-home .memo-chapter-box__text{ top:12px; right:12px; width:34px; height:34px; }
 /* 미션 카드 — 마우스를 대면 위로 뜨지 않고 제자리에서 살짝 커진다 */
 :root .bk .bk__front .bk__mission:hover:not(:disabled){ transform: scale(1.05) !important; }
-:root .bk .bk__front .bk__mission:active:not(:disabled){ transform: scale(1.02) !important; }
 /* 마우스를 댔을 때 — 갈색 대신, 빨간 글씨와 어울리는 연분홍 바탕 + 빨간 테두리 */
 :root .bk .bk__front .bk__mission:hover:not(:disabled){
   background: #FFF1EF !important; border-color: #D9534F !important;

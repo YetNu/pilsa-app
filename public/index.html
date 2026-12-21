@@ -12,6 +12,7 @@
   try { if (localStorage.getItem("pilsa_theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch {}
 </script>
 <link rel="stylesheet" href="/css/gacha.css" />
+<link rel="stylesheet" href="/css/marker.css" />
 <!-- 성경책 디자인 — 목록과 도안 3개(표지 · 그림 있는 쪽 · 그림 없는 쪽)를 여기서 불러온다 (/themes) -->
 <script src="/themes/themes.js"></script>
 </head>
@@ -230,8 +231,6 @@
                   </div>
                 </div>
 
-                <p class="typing-hint">직접 타이핑만 가능해요 (복사·붙여넣기 불가). 절마다 이어서 입력하고, Enter를 누르면 다음 절로 넘어가요. 원문과 다른 단어는 주황색 글씨로 표시돼요.</p>
-
                 <div class="pilsa-panel__actions">
                   <button class="btn btn--primary" id="btn-submit">제출하기</button>
                 </div>
@@ -434,16 +433,22 @@
               </div>
               <div class="gacha-spread__page gacha-spread__right">
                 <div class="bk-toc__head gacha-spread__head"><h3>뽑기 상품</h3></div>
+                <!-- 뽑기 종류 이름 — 둘 이상이면 눌러서 고르고, 아래 세 묶음이 고른 뽑기의 것으로 바뀐다 -->
+                <div class="gacha-view" id="gacha-view" hidden></div>
                 <div id="gacha-prize-pane" hidden>
-                  <p class="gacha-prize__set" id="gacha-prize-set"></p>
-                  <div class="gacha-prizes" id="gacha-prizes"></div>
-                  <div class="gacha-spread__subhead is-always">최근 뽑기</div>
-                  <ul class="gacha-rows gacha-recent" id="gacha-recent"></ul>
+                  <button type="button" class="gacha-fold" data-gacha-fold="prize" aria-expanded="true" aria-controls="gacha-fold-prize"><span>상품</span><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  <div class="gacha-prizes" id="gacha-fold-prize"></div>
                 </div>
-                <div class="gacha-spread__subhead">내가 뽑은 것</div>
                 <div id="gacha-mine-pane" hidden>
-                  <div class="gacha-mine__sum" id="gacha-mine-sum"></div>
-                  <ul class="gacha-rows" id="gacha-mine-log"></ul>
+                  <button type="button" class="gacha-fold" data-gacha-fold="mine" aria-expanded="true" aria-controls="gacha-fold-mine"><span>내가 뽑은 것</span><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  <div id="gacha-fold-mine">
+                    <div class="gacha-mine__sum" id="gacha-mine-sum"></div>
+                    <ul class="gacha-rows" id="gacha-mine-log"></ul>
+                  </div>
+                </div>
+                <div id="gacha-recent-pane" hidden>
+                  <button type="button" class="gacha-fold" data-gacha-fold="recent" aria-expanded="true" aria-controls="gacha-fold-recent"><span>최근 뽑기</span><svg viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  <ul class="gacha-rows gacha-recent" id="gacha-fold-recent"></ul>
                 </div>
               </div>
             </div>
@@ -919,6 +924,7 @@
   <script src="/js/data.js"></script>
   <script src="/js/audio.js"></script>
   <script src="/js/voice.js"></script>
+  <script src="/js/marker.js"></script><!-- 형광펜 — app.js가 화면을 그리며 부르므로 먼저 -->
   <script src="/js/app.js"></script>
   <script src="/js/gacha.js"></script>
   <script src="/js/design-image.js"></script>

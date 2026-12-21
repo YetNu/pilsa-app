@@ -26,6 +26,8 @@ let curSet = null; // 지금 기계에 들어 있는 뽑기 번호
 let tokens = 0;    // 그 뽑기의 남은 기회
 let items = [];    // 기계 안의 항목 [{ type, text }]
 const curSetObj = () => sets.find(x => x.id === curSet);
+let viewSet = null; // 오른쪽 쪽(상품·내가 뽑은 것·최근 뽑기)에서 보고 있는 뽑기 번호 — 기계와 따로 고를 수 있다
+const viewSetObj = () => sets.find(x => x.id === viewSet) || curSetObj();
 
 // 아이콘 숫자 = 모든 뽑기의 남은 기회를 더한 것
 function renderGachaState(){
@@ -49,7 +51,9 @@ function renderGachaState(){
 // 기계에 넣을 뽑기를 정한다 — 주어진 번호가 없으면 기회가 남은 첫 뽑기
 function useSet(id){
   const s = sets.find(x => x.id === id) || sets.find(x => x.tokens > 0) || sets[0];
-  curSet = s ? s.id : null;
+  const nextId = s ? s.id : null;
+  if (nextId !== curSet || !sets.some(x => x.id === viewSet)) viewSet = nextId; // 기계의 뽑기가 바뀌면 상품 쪽도 따라간다
+  curSet = nextId;
   const next = s ? s.items : [];
   if (JSON.stringify(next) !== JSON.stringify(items)){ items = next; balls = []; } // 다른 뽑기면 공을 새로 채운다
   renderGachaState();
@@ -68,6 +72,7 @@ $("gacha-sets").addEventListener("click", e => {
   if (!b || busy) return;
   useSet(b.dataset.set);
   syncMachine();
+  loadSideLogs();
 });
 window.refreshGachaChip = refreshGachaChip;
 
@@ -89,6 +94,7 @@ async function setGachaViewActive(on){
   if (!running){ running = true; last = performance.now(); requestAnimationFrame(frame); }
   await refreshGachaChip();  // 그사이 관리자가 항목이나 기회를 바꿨을 수 있다
   syncMachine();
+  loadSideLogs(); // 어느 뽑기를 보는지 정해진 뒤에 기록을 받는다
 }
 window.setGachaViewActive = setGachaViewActive;
 // 이름 옆 아이콘 → 뽑기 화면으로 (시험 중이면 먼저 묻는다)
@@ -488,7 +494,7 @@ function closeReveal(){
   busy = false; current = null; $("gacha-mix").disabled = false;
   $("gacha-mini").className = "gc-mini";
   syncMachine();
-  if (gachaBothPages() && viewOn){ loadMyGacha(); loadRecentGacha(); } // 오른쪽 쪽의 뽑기 결과에 방금 뽑은 것도 바로
+  if (gachaBothPages()) loadSideLogs(); // 오른쪽 쪽의 뽑기 결과에 방금 뽑은 것도 바로
 }
 $("gacha-reveal-close").addEventListener("click", () => { closeReveal(); $("gacha-pull").focus(); });
 $("gacha-again").addEventListener("click", () => { closeReveal(); setTimeout(() => { if (!$("gacha-pull").disabled) pull(); }, 350); });
@@ -569,25 +575,49 @@ function showGachaTab(tab){
   const both = gachaBothPages();
   document.querySelectorAll("[data-gacha-tab]").forEach(b => b.classList.toggle("is-active", b.dataset.gachaTab === tab));
   $("gacha-host").hidden = !both && tab !== "machine";
+  $("gacha-view").hidden = !both && tab === "machine";
   $("gacha-prize-pane").hidden = !both && tab !== "prize";
-  $("gacha-mine-pane").hidden = !both && tab !== "mine";
+  $("gacha-mine-pane").hidden = $("gacha-recent-pane").hidden = !both && tab !== "mine"; // 최근 뽑기도 결과라 "뽑기 결과"에
   renderPrizes();
-  if (both || tab === "prize") loadRecentGacha();
-  if (both || tab === "mine") loadMyGacha(); // 결과 목록을 먼저 — 기계 쪽에서 문제가 나도 목록은 뜨게
+  loadSideLogs(); // 결과 목록을 먼저 — 기계 쪽에서 문제가 나도 목록은 뜨게
   if (both || tab === "machine"){ resize(); syncMachine(); }
 }
 document.querySelectorAll("[data-gacha-tab]").forEach(b => b.addEventListener("click", () => { if (!busy) showGachaTab(b.dataset.gachaTab); }));
 
-// 뽑기 상품 — 지금 기계에 든 항목을 종류별로 (당첨 → 벌칙 → 사랑 → 꽝). 같은 항목이 여럿이면 ×개수
+// 보이는 기록만 새로 받는다 (아직 뽑기 종류를 못 받았으면 받은 뒤에)
+function loadSideLogs(){
+  if (!viewOn || !viewSetObj()) return;
+  if (!$("gacha-recent-pane").hidden) loadRecentGacha();
+  if (!$("gacha-mine-pane").hidden) loadMyGacha();
+}
+$("gacha-view").addEventListener("click", e => {
+  const b = e.target.closest("[data-set]");
+  if (!b || b.dataset.set === viewSet) return;
+  viewSet = b.dataset.set;
+  $("gacha-fold-recent").innerHTML = ""; // 다른 뽑기의 기록이 잠깐 남아 보이지 않게
+  renderPrizes();
+  loadSideLogs();
+});
+
+// 묶음 접기·펴기 — 접어 둔 것은 이 기기에 기억한다
+document.querySelectorAll("[data-gacha-fold]").forEach(b => {
+  const key = `gachaFold:${b.dataset.gachaFold}`, body = $(`gacha-fold-${b.dataset.gachaFold}`);
+  const set = open => { b.setAttribute("aria-expanded", open); body.hidden = !open; };
+  set(store.get(key) !== "0");
+  b.addEventListener("click", () => { const open = body.hidden; set(open); store.set(key, open ? "1" : "0"); });
+});
+
+// 뽑기 상품 — 고른 뽑기의 항목을 종류별로 (당첨 → 벌칙 → 사랑 → 꽝). 같은 항목이 여럿이면 ×개수
 function renderPrizes(){
-  const box = $("gacha-prizes");
-  if (!box) return;
-  const s = curSetObj();
-  $("gacha-prize-set").textContent = s && sets.length > 1 ? `${s.name}에 든 것` : "";
-  if (!items.length){ box.innerHTML = `<p class="gacha-cards__empty">아직 뽑기 상품이 없어요.</p>`; return; }
+  const box = $("gacha-fold-prize"), s = viewSetObj();
+  const names = sets.length < 2 ? (s ? `<h4 class="gacha-view__name is-on">${esc(s.name)}</h4>` : "")
+    : sets.map(x => `<button type="button" class="gacha-view__name${x === s ? " is-on" : ""}" data-set="${esc(x.id)}" aria-pressed="${x === s}">${esc(x.name)}</button>`).join("");
+  if ($("gacha-view").innerHTML !== names) $("gacha-view").innerHTML = names;
+  const goods = !s ? [] : s.id === curSet ? items : s.items;
+  if (!goods.length){ box.innerHTML = `<p class="gacha-cards__empty">아직 뽑기 상품이 없어요.</p>`; return; }
   box.innerHTML = TYPE_ORDER.map(t => {
     const counts = new Map();
-    items.filter(it => (it.type || "win") === t).forEach(it => counts.set(it.text, (counts.get(it.text) || 0) + 1));
+    goods.filter(it => (it.type || "win") === t).forEach(it => counts.set(it.text, (counts.get(it.text) || 0) + 1));
     if (!counts.size) return "";
     const total = [...counts.values()].reduce((a, b) => a + b, 0);
     return `<section class="gacha-prize is-${t}">
@@ -610,11 +640,11 @@ const agoText = iso => {
   return `${d.getMonth() + 1}월 ${d.getDate()}일`;
 };
 async function loadRecentGacha(){
-  const list = $("gacha-recent");
-  if (!list) return;
+  const list = $("gacha-fold-recent"), id = viewSetObj().id;
   if (!list.children.length) list.innerHTML = `<li class="form-note">불러오는 중…</li>`;
   try {
-    const { log } = await api("/gacha?recent=1");
+    const { log } = await api(`/gacha?recent=1&set=${encodeURIComponent(id)}`);
+    if (viewSetObj()?.id !== id) return; // 받는 사이 다른 뽑기를 골랐다
     list.innerHTML = !log.length ? `<li class="gacha-cards__empty">아직 아무도 뽑지 않았어요.</li>`
       : log.map(l => `
       <li class="gacha-row is-${l.type}" title="${esc(l.setName || "")} · ${esc(fmtAt(l.at))}">
@@ -630,11 +660,13 @@ async function loadRecentGacha(){
 }
 
 async function loadMyGacha(){
-  const list = $("gacha-mine-log"), sum = $("gacha-mine-sum");
+  const list = $("gacha-mine-log"), sum = $("gacha-mine-sum"), s = viewSetObj();
+  const others = new Set(sets.filter(x => x.id !== s.id).map(x => x.name)); // 이름이 바뀌거나 없어진 뽑기의 기록은 어디서든 보이게, 다른 뽑기 것만 뺀다
   sum.innerHTML = "";
   list.innerHTML = `<li class="form-note">불러오는 중…</li>`;
   try {
-    const { log } = await api("/gacha?mine=1");
+    const log = (await api("/gacha?mine=1")).log.filter(l => !others.has(l.setName));
+    if (viewSetObj()?.id !== s.id) return; // 받는 사이 다른 뽑기를 골랐다
     if (!log.length){ list.innerHTML = `<li class="gacha-cards__empty">아직 뽑은 게 없어요.</li>`; return; }
     const n = t => log.filter(l => l.type === t).length;
     // 목차처럼 한 줄에 하나씩 — 종류 점 · 내용 · 점선 · 날짜 (쓴 것은 흐리게 ✓)
@@ -643,8 +675,9 @@ async function loadMyGacha(){
     const groups = new Map();
     log.forEach(l => { const k = l.setName || "뽑기"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); });
     const shortAt = iso => { const d = new Date(iso); return isNaN(d) ? "" : `${d.getMonth() + 1}월 ${d.getDate()}일`; };
-    list.innerHTML = [...groups].map(([name, ls]) => `
-      <li class="gacha-rows__group"><span>${esc(name)}</span><small>${ls.length}번</small></li>`
+    const oneGroup = groups.size === 1 && groups.has(s.name); // 위에 크게 쓴 이름과 같으면 묶음 이름은 뺀다
+    list.innerHTML = [...groups].map(([name, ls]) => (oneGroup ? "" : `
+      <li class="gacha-rows__group"><span>${esc(name)}</span><small>${ls.length}번</small></li>`)
       + ls.map(l => `
       <li class="gacha-row is-${l.type}${l.used ? " is-used" : ""}" title="${esc(TYPE_LABEL[l.type] || "")} · ${esc(fmtAt(l.at))}${l.used ? " · 사용함" : ""}">
         <i class="gacha-row__dot" aria-hidden="true"></i>

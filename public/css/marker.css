@@ -1,0 +1,115 @@
+/* ===== 형광펜 — 필사하다 칠한 절, 색 고르개, 모아 보기 (public/js/marker.js) ===== */
+:root{ --hl-orange: 255,145,45; --hl-yellow: 255,222,40; --hl-pink: 255,130,165; --hl-green: 130,215,95; --hl-blue: 95,185,255; }
+.hl, .hl-dot{ --hl: var(--hl-yellow); }
+.hl.is-orange, .hl-dot.is-orange{ --hl: var(--hl-orange); }
+.hl.is-pink, .hl-dot.is-pink{ --hl: var(--hl-pink); }
+.hl.is-green, .hl-dot.is-green{ --hl: var(--hl-green); }
+.hl.is-blue, .hl-dot.is-blue{ --hl: var(--hl-blue); }
+/* 글자 뒤로 비치는 마카 자국 — 줄이 바뀌어도 줄마다 따로 칠한 것처럼. 글자 폭·줄 높이는 바꾸지 않는다(입력칸과 줄바꿈 자리가 같아야 한다) */
+.hl{
+  color:inherit; border-radius:.35em .2em .4em .15em;
+  background: linear-gradient(100deg, rgba(var(--hl),.3), rgba(var(--hl),.55) 4%, rgba(var(--hl),.42) 96%, rgba(var(--hl),.25));
+  box-shadow: -3px 0 0 rgba(var(--hl),.3), 3px 0 0 rgba(var(--hl),.25);
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+/* 누를 수 있는 절 */
+.pilsa-panel__text .source-row, #typing-area-list .verse-input-row__source{ cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.pilsa-panel__text .source-row__text.is-picking, #typing-area-list .verse-input-row__source.is-picking{ outline:2px dashed rgba(var(--accent-rgb),.55); outline-offset:-1px; border-radius:8px; }
+@media (hover: hover){
+  .pilsa-panel__text .source-row:hover .source-row__text:not(.is-picking){ outline:1px dashed rgba(var(--accent-rgb),.35); outline-offset:-1px; border-radius:8px; }
+}
+
+/* 색 고르개 — 누른 절 바로 아래 */
+.hl-pick{
+  position:fixed; z-index:19; display:flex; align-items:center; gap:6px; padding:6px 8px; border-radius:999px;
+  background: var(--card); border:1px solid rgba(var(--ink-rgb),.14); box-shadow: 0 6px 20px rgba(var(--shadow-rgb),.28);
+}
+.hl-pick[hidden]{ display:none; }
+.hl-dot{
+  width:34px; height:34px; padding:0; border-radius:50%; cursor:pointer;
+  border:2px solid transparent; background: rgba(var(--hl),.75); background-clip:padding-box;
+}
+.hl-dot.is-on{ border-color: var(--ink); }
+.hl-pick__off{ height:34px; padding:0 12px; border:none; border-radius:999px; background: rgba(var(--ink-rgb),.07); color: var(--ink); font-size:.84rem; cursor:pointer; white-space:nowrap; }
+
+/* 모아 보기를 여는 단추 — 필사 화면 제목 줄, 구약·신약 목차 제목 줄 */
+.hl-open{
+  display:inline-flex; align-items:center; gap:5px; border:none; cursor:pointer; white-space:nowrap;
+  background: rgba(var(--ink-rgb),.06); color: var(--ink-soft); font-size:.82rem; border-radius:10px; padding:0 12px; min-height:34px;
+}
+.hl-open:hover{ background: rgba(var(--hl-yellow),.3); color: var(--ink); }
+.hl-open svg{ width:17px; height:17px; flex:none; }
+.hl-open b{ font-weight:700; color: var(--ink); }
+.hl-open b:empty{ display:none; }
+.bk-toc__head{ flex-wrap:wrap; }
+.bk-toc__head .hl-open{ margin-left:auto; margin-right:.9em; /* 모서리 장식과 겹치지 않게 */ align-self:center; min-height:30px; padding:0 10px; }
+
+@media (max-width: 600px){ /* 폰 — 장 제목이 접히지 않게 아이콘과 숫자만 */
+  .pilsa-panel__titlebar{ gap:6px; }
+  .pilsa-panel__titlebar h3{ min-width:0; word-break:keep-all; }
+  .pilsa-panel__titlebar .memo-verse-nav{ gap:4px; }
+  .pilsa-panel__titlebar .hl-open{ padding:0 8px; gap:3px; }
+  .pilsa-panel__titlebar .hl-open span{ display:none; }
+}
+
+/* 모아 보기 창 — 지울지 묻는 안내창(z-index 20)이 이 위에 뜨게 한 단 아래 */
+#hl-modal, #hl-folders{ z-index:19; }
+/* 닫기 단추가 모서리 장식에 묻히지 않게 바탕을 깐다 */
+.modal-overlay .hl-box .modal-close{ top:12px; right:12px; width:32px; height:32px; padding:0; border-radius:50%; background: var(--bk-paper); color: var(--ink); box-shadow: 0 0 0 1px rgba(var(--bk-gold-rgb),.5); }
+.modal-overlay .hl-box{ padding: 30px 30px 34px; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); }
+.hl-box .modal-box__title{ margin:0 40px 12px 0; display:flex; align-items:baseline; gap:8px; }
+.hl-box .modal-box__title small{ font-family: var(--sans, inherit); font-size:.82rem; font-weight:400; color: var(--ink-soft); }
+.hl-filter{ display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.hl-filter[hidden]{ display:none; }
+.hl-filter .hl-dot{ width:28px; height:28px; }
+.hl-filter__all{ height:28px; padding:0 12px; border-radius:999px; border:2px solid transparent; background: rgba(var(--ink-rgb),.07); color: var(--ink); font-size:.8rem; cursor:pointer; }
+.hl-filter__all.is-on{ border-color: var(--ink); }
+.hl-list{ flex:1; min-height:0; overflow-y:auto; scrollbar-width:thin; }
+.hl-list h4{ margin:14px 0 4px; font-family: var(--serif); font-size:1rem; color: var(--ink); }
+.hl-list h4:first-child{ margin-top:0; }
+.hl-item{ display:flex; align-items:flex-start; gap:4px; border-bottom:1px solid rgba(var(--ink-rgb),.08); }
+.hl-item__go{
+  --press:.98; flex:1; min-width:0; display:flex; gap:10px; padding:9px 4px; text-align:left;
+  border:none; background:none; cursor:pointer; color: var(--ink); font-family: var(--serif); font-size:1rem; line-height:1.7;
+}
+.hl-item__go small{ flex:none; min-width:2.6em; font-family: var(--sans, inherit); font-size:.78rem; line-height:1.7rem; color: var(--ink-soft); }
+.hl-item__del{ flex:none; width:36px; height:36px; margin-top:4px; border:none; border-radius:50%; background:none; color: var(--ink-soft); cursor:pointer; font-size:.85rem; }
+.hl-item__del:hover{ background: rgba(var(--ink-rgb),.07); color: var(--ink); }
+@media (max-width: 600px){ .modal-overlay .hl-box{ padding: 28px 20px 30px; } }
+
+/* ----- 폴더 ----- */
+.hl-tabs__row{ display:flex; flex-wrap:wrap; gap:6px; max-height:30vh; overflow-y:auto; scrollbar-width:thin; }
+.hl-tab{ min-height:32px; padding:3px 12px; border-radius:999px; border:1px solid rgba(var(--bk-gold-rgb),.5); background:none; color: var(--ink); font: inherit; font-size:.84rem; cursor:pointer; overflow-wrap:anywhere; text-align:left; }
+.hl-tab small{ color: var(--ink-soft); font-size:.9em; }
+.hl-tab.is-on{ background: var(--gold); border-color: var(--gold); color: var(--on-accent); }
+.hl-tab.is-on small{ color:inherit; }
+.hl-tab--new{ border-style:dashed; color: var(--ink-soft); }
+.hl-tabs{ margin-bottom:10px; }
+.hl-tabs:empty{ display:none; }
+.hl-tabs__edit{ display:flex; gap:14px; margin-top:8px; }
+.hl-tabs__edit button{ min-height:30px; padding:0 2px; border:none; background:none; color: var(--ink-soft); font: inherit; font-size:.82rem; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.hl-tabs__edit button:hover{ color: var(--ink); }
+.hl-name{ display:flex; gap:6px; margin-top:10px; }
+.hl-name input{ flex:1; min-width:0; height:40px; padding:0 12px; border:1px solid rgba(var(--bk-gold-rgb),.6); border-radius:10px; background: var(--card); color: var(--ink); font: inherit; font-size:16px; }
+.hl-name .btn{ flex:none; height:40px; padding:0 14px; white-space:nowrap; }
+.hl-item__del svg{ width:18px; height:18px; display:block; margin:auto; }
+.hl-item__in{ display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; font-style:normal; }
+.hl-item__in em{ padding:1px 8px; border-radius:999px; background: rgba(var(--ink-rgb),.07); color: var(--ink-soft); font: 400 .74rem/1.6 var(--sans, inherit); }
+/* 담을 폴더 고르는 창 */
+.modal-overlay .hl-put{ width:min(380px, 100%); }
+.hl-put .modal-box__title{ flex-wrap:wrap; row-gap:2px; }
+.hl-put__list{ flex:0 1 auto; min-height:0; overflow-y:auto; scrollbar-width:thin; }
+.hl-put__row{ display:flex; align-items:center; gap:10px; min-height:44px; padding:4px; border-bottom:1px solid rgba(var(--ink-rgb),.08); color: var(--ink); cursor:pointer; overflow-wrap:anywhere; }
+.hl-put__row input{ flex:none; width:20px; height:20px; margin:0; accent-color: var(--gold); }
+.hl-put .form-error{ margin:8px 0 0; }
+.hl-put .form-error:empty{ display:none; }
+.hl-put .modal-box__actions{ margin-top:14px; }
+
+/* 폴더 안 순서 바꾸기 */
+.hl-list{ position:relative; }
+.hl-item__grip{ flex:none; align-self:stretch; width:32px; padding:0; border:none; background:none; color: var(--ink-soft); cursor:grab; touch-action:none; -webkit-user-select:none; user-select:none; }
+.hl-item__grip:hover{ color: var(--ink); }
+.hl-item__grip svg{ width:10px; height:16px; display:block; margin:auto; pointer-events:none; }
+.hl-item.is-dragging{ position:relative; z-index:1; background: var(--bk-paper); border-radius:8px; box-shadow: 0 6px 18px rgba(var(--shadow-rgb),.25); }
+.hl-item.is-dragging .hl-item__grip{ cursor:grabbing; }
+.hl-item__go .hl-item__ref{ display:block; min-width:0; line-height:1.5; }
