@@ -66,11 +66,10 @@ const PILSA_DAILY_FROM = "2026-11-29";
 /* 처음부터 정해 둔 "배정 안 함" 날짜 — 관리자 달력에 "제외"로 보인다 (달력에서 따로 개수를 정하면 그 값이 우선) */
 const PILSA_FIXED_SKIPS = ["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"];
 
-function daysBetween(fromStr, toStr){
-  const utc = s => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); };
-  return Math.round((utc(toStr) - utc(fromStr)) / 86400000);
+// 배정 달력에서 바꾼 값으로 쓸 수 있는지 — 개수는 0~5, null은 기본대로
+function isOverride(date, count){
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(date)) && (count === null || (Number.isInteger(count) && count >= 0 && count <= 5));
 }
-
 /* ---------- 날마다 몇 개씩 배정할지 바꾸기 (관리자 "필사 배정"·"암기 배정" 달력) ----------
    기본 규칙(위의 평일/매일 규칙)으로 그 날 1개 또는 0개가 배정되는데, 관리자가 날짜별로
    "배정 안 함(0)"이나 "2개, 3개…"로 바꿀 수 있다. 바꾼 값은 { "YYYY-MM-DD": 개수 } 로 Config에 저장되고,
@@ -122,32 +121,6 @@ function dateToDayIndices(dateStr, startDate){
   const e = pilsaSchedule(startDate).byDate[dateStr];
   return e ? Array.from({ length: e[1] }, (_, k) => e[0] + k) : [];
 }
-/* 그 날짜의 첫 번째 장 dayIndex. 배정이 없는 날이면 null */
-function dateToDayIndex(dateStr, startDate){
-  const list = dateToDayIndices(dateStr, startDate);
-  return list.length ? list[0] : null;
-}
-
-/* dateToDayIndex의 반대 — dayIndex번째 장을 하는 날짜 */
-function dayIndexToDate(dayIndex, startDate){
-  return pilsaSchedule(startDate).dateOf[dayIndex] || null;
-}
-
-/* dateStr 이전(그 날짜는 제외)에 배정된 장이 모두 몇 개인지 */
-function countAssignedBefore(dateStr, startDate){
-  if (!startDate || dateStr <= startDate) return 0;
-  const { dateOf } = pilsaSchedule(startDate);
-  let n = 0;
-  while (n < dateOf.length && dateOf[n] < dateStr) n++;
-  return n;
-}
-
-/* "로마서1장" 형태로 표기 */
-function formatAssignmentLabel(pair){
-  if (pair.length === 0) return "-";
-  return `${pair[0].book}${pair[0].chapter}장`;
-}
-
 /* ===========================================================
    계시록 암기 — 요한계시록 장별 절 수 (개역한글 기준, 총 404절)
    필사 배정(EPISTLES)과는 별개라서 따로 둔다. 본문 자체는 필사와 똑같이
@@ -176,10 +149,8 @@ const OLD_TESTAMENT = [
 ].map(([book, chapters]) => ({ book, chapters }));
 /* 필사 목록(구약·신약 책갈피)에는 요한계시록을 넣지 않는다 — 요한계시록은 계시록 책갈피에서 암기만 */
 const BIBLE_BOOKS = [...OLD_TESTAMENT, ...MORE_NT_BOOKS, ...EPISTLES];
-/* 필사할 수 있는 책 (요한계시록을 뺀 65권) */
-const PILSA_FREE_BOOKS = BIBLE_BOOKS;
 function isPilsaChapter(book, chapter){
-  const b = PILSA_FREE_BOOKS.find(x => x.book === book);
+  const b = BIBLE_BOOKS.find(x => x.book === book);
   return !!b && Number.isInteger(chapter) && chapter >= 1 && chapter <= b.chapters;
 }
 /* (책, 장)이 날짜별 배정 순서에서 몇 번째 장인지 (배정에 없는 장이면 -1) */
@@ -252,11 +223,6 @@ function getMemoVersesForDate(dateStr, startDate, startChapter){
   const offset = Math.max(REVELATION_SEQUENCE.findIndex(v => v.chapter === (startChapter || MEMO_DEFAULT_START_CHAPTER)), 0);
   return Array.from({ length: e[1] }, (_, k) => REVELATION_SEQUENCE[(offset + e[0] + k) % REVELATION_SEQUENCE.length]);
 }
-/* 그 날짜의 첫 절 (예전 코드와의 호환용). 없으면 null */
-function getMemoVerseForDate(dateStr, startDate, startChapter){
-  return getMemoVersesForDate(dateStr, startDate, startChapter)[0] || null;
-}
-
 /* 보이지 않는 문자(BOM, zero-width space 등)와 줄바꿈 없는 공백(NBSP), 중복 공백을
    정리해서 눈으로는 같아 보이는데 byte 단위로는 다른 텍스트 때문에 채점이 계속
    틀리게 나오는 걸 막는다. 서버(submit.js)와 클라이언트(실시간 오타 표시) 양쪽에서
@@ -296,17 +262,33 @@ function addDays(dateStr, n){
   return toISODate(d);
 }
 
+/* ===========================================================
+   오답노트 — 실수 발생 구간과 세부 항목, 고르는 값 (화면과 서버가 함께 쓴다)
+   공연동작의 세부 항목은 관리자가 넣는 공연곡이라 여기에는 없다
+   =========================================================== */
+const MISTAKE = {
+  DETAIL: {
+    "기본제식": ["좌향좌", "우향우", "좌로이동", "우로이동", "우로어깨총", "뒤로돌아", "앞으로가(제자리)", "공군경례"],
+    "해군동작": ["아홉", "아홉투", "열둘", "열여섯", "사인조", "20계", "36계"],
+    "공군1동작": ["십이-원", "십사-원", "십육-원", "십팔-원", "이십-원"],
+    "공군2동작": ["십이-투", "십사-투", "십육-투", "십팔-투", "이십-투"],
+    "공군3동작": ["십이-쓰리", "십사-쓰리", "십육-쓰리", "십팔-쓰리", "이십-쓰리"],
+    "공연동작": [],
+  },
+  SONG: "공연동작",
+  TYPE: ["동작 누락", "틀린 동작", "박자 빠름", "박자 느림", "자세 불량", "동작 각도 불량", "대형 이탈", "간격 이탈", "시선 불량", "절도 부족"],
+  LV: ["적음", "보통", "많음"],
+  ST: [["need", "교정 필요"], ["doing", "교정 진행 중"], ["done", "교정 완료"]],
+};
+// 실수가 남아 있으면 교정 완료로 둘 수 없다 — 유형이 하나라도 있거나 강도가 보통·많음일 때
+const mistakeCanDone = o => !o.type.length && !["보통", "많음"].includes(o.lv);
+
 /* Netlify Functions(Node)에서도 같은 배정/본문 로직을 재사용하기 위한 export
    (브라우저에서는 module이 없어 이 블록이 그냥 무시됨) */
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    EPISTLES, PILSA_BOOKS, CHAPTER_SEQUENCE, buildChapterSequence,
-    getAssignmentForDayIndex, formatAssignmentLabel,
-    PILSA_WEEKDAY_ONLY_FROM, dateToDayIndex, dateToDayIndices, dayIndexToDate, countAssignedBefore,
-    setPilsaOverrides, setMemoOverrides, getMemoVersesForDate,
-    REVELATION, memoTitleRanges, normalizeMemoTitles, REVELATION_TOTAL_VERSES, CONTENT_BOOKS, isValidRevelationVerse,
-    BIBLE_BOOKS, PILSA_FREE_BOOKS, isPilsaChapter, chapterSequenceIndex,
-    REVELATION_SEQUENCE, MEMO_DEFAULT_START_CHAPTER, MEMO_DAILY_FROM, getMemoVerseForDate,
-    toISODate, addDays, normalizeVerseText,
+    CHAPTER_SEQUENCE, BIBLE_BOOKS, REVELATION, MEMO_DEFAULT_START_CHAPTER,
+    dateToDayIndices, getMemoVersesForDate, isOverride, isPilsaChapter, isValidRevelationVerse,
+    memoTitleRanges, normalizeMemoTitles, normalizeVerseText, addDays, MISTAKE, mistakeCanDone,
   };
 }

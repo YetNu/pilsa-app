@@ -13,15 +13,6 @@
 }
 
 /* 상단 바: 이름 옆 뽑기 아이콘 (기회가 있을 때만) */
-.gacha-chip{
-  display:inline-flex; align-items:center; gap:3px; margin-left:8px; vertical-align:middle;
-  padding:3px 8px 3px 5px; border:0; border-radius:999px; cursor:pointer;
-  background:#fff1e3; color:#d9680a; font: 700 .8rem/1 var(--sans); letter-spacing:0;
-  box-shadow: 0 0 0 1.5px #ffc48c;
-  animation: gc-chip 2.4s ease-in-out infinite;
-}
-.gacha-chip svg{ width:20px; height:20px; display:block; }
-.gacha-chip:hover{ background:#ffe4c7; }
 @keyframes gc-chip{ 50%{ box-shadow: 0 0 0 1.5px #ffc48c, 0 0 10px 2px rgba(255,160,70,.45); } }
 
 /* ---------- 뽑기 창 ---------- */
@@ -188,7 +179,7 @@
 .gc-btn[hidden]{display:none}
 
 @media (prefers-reduced-motion: reduce){
-  .gc-rays, .gacha-chip, .gc-pull.ready{animation:none}
+  .gc-rays, .gc-pull.ready{animation:none}
 }
 
 /* ---------- 관리자: 뽑기 탭 ---------- */
@@ -300,5 +291,4 @@
 :root[data-theme="dark"] #view-gacha .gacha__mute{ background: var(--card); }
 :root[data-theme="dark"] #view-gacha .gacha__set-btn.is-active,
 :root[data-theme="dark"] #view-gacha .gacha__mix:hover{ background: rgba(210,121,58,.18); }
-:root[data-theme="dark"] .gacha-chip{ background: rgba(210,121,58,.18); color:#E3A06B; box-shadow: 0 0 0 1.5px rgba(210,121,58,.6); }
 :root[data-theme="dark"] .gacha-token-row.has-tokens{ background: rgba(210,121,58,.14); }

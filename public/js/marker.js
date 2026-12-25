@@ -4,9 +4,12 @@ const Marker = (() => {
   // 말씀 보관함 — 펼친 책에 책갈피
   const ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10 5 7 4.5 3 4.8v13.4c4-.3 7 .2 9 1.8 2-1.6 5-2.1 9-1.8V4.8C17 4.5 14 5 12 6.5z"/><path d="M12 6.5V20"/><path d="M15.5 5v6l1.7-1.3L19 11V4.700" fill="rgb(var(--hl-orange))" stroke-width="1.2"/></svg>`;
   const openBtn = () => `<button type="button" class="hl-open" data-hl-open title="칠해 둔 구절을 폴더별로 모아 보기" aria-label="말씀 보관함">${ICON}<span>말씀 보관함</span><b>${marks.size || ""}</b></button>`;
+  const verseRef = (book, chapter, verse) => `${book} ${chapter}장 ${verse}절`;
   const keyOf = (book, chapter, verse) => `${book}|${chapter}|${verse}`;
 
   const FOLDER = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
+
+  const FOLDER_NEW = FOLDER.replace("</svg>", `<path d="M12 10.5v5M9.5 13h5"/></svg>`);
 
   let marks = new Map(); // "책|장|절" → 색
   let folders = [], inFolders = new Map(); // 폴더 [{ id, name, order: 담긴 구절 순서 }], "책|장|절" → 담긴 폴더 번호들
@@ -118,7 +121,6 @@ const Marker = (() => {
     if (color && isNew && askFolderOn()) openFolders({ book, chapter, verse }); // 처음 칠할 때 담을 폴더를 바로 고른다 (설정에서 끌 수 있다)
   });
   const panel = document.getElementById("pilsa-panel");
-  panel.querySelector(".memo-verse-nav").insertAdjacentHTML("afterbegin", openBtn());
   const verseAt = t => {
     const top = t.closest("#pilsa-panel__text .source-row"); if (top) return { el: top.querySelector(".source-row__text"), i: Number(top.dataset.sourceIdx) };
     const el = t.closest("#typing-area-list .verse-input-row__source"); return el && { el, i: [...document.querySelectorAll("#typing-area-list .verse-input-row__source")].indexOf(el) };
@@ -151,23 +153,25 @@ const Marker = (() => {
         <button type="button" class="modal-close" aria-label="닫기">✕</button>
         <h2 class="modal-box__title" id="hl-put-title">폴더에 담기 <small></small></h2>
         <div class="hl-put__list"></div>
-        <div class="hl-name"><input type="text" maxlength="20" placeholder="새 폴더 이름" aria-label="새 폴더 이름"><button type="button" class="btn" data-put-add>추가</button></div>
+        <button type="button" class="hl-put__new" data-put-new aria-label="새 폴더" title="새 폴더">${FOLDER_NEW}</button>
+        <div class="hl-name" hidden><input type="text" maxlength="20" placeholder="새 폴더 이름" aria-label="새 폴더 이름"><button type="button" class="btn" data-put-add>추가</button></div>
         <p class="form-error" role="alert"></p>
         <div class="modal-box__actions"><button type="submit" class="btn btn--primary">완료</button></div>
       </form>
     </div>`);
 
   /* ---------- 폴더에 담기 — 한 절을 여러 폴더에 함께 담을 수 있다 ---------- */
-  const putEl = document.getElementById("hl-folders"), putList = putEl.querySelector(".hl-put__list"), putName = putEl.querySelector("input"), putErr = putEl.querySelector(".form-error");
+  const putEl = document.getElementById("hl-folders"), putList = putEl.querySelector(".hl-put__list"), putName = putEl.querySelector("input"), putErr = putEl.querySelector(".form-error"), putNew = putEl.querySelector("[data-put-new]");
+  // 이름 칸은 "새 폴더"를 눌렀을 때만 그 자리에 나온다
+  function showName(on){ putName.parentElement.hidden = !on; putNew.hidden = on; if (on) putName.focus(); else { putName.value = ""; putErr.textContent = ""; } }
   let putting = null; // { m, on: 고른 폴더 번호들, back: 돌려줄 커서, done: 저장한 뒤 할 일 }
   function drawPut(){
-    putList.innerHTML = folders.length ? folders.map(f => `<label class="hl-put__row"><input type="checkbox" value="${f.id}"${putting.on.has(f.id) ? " checked" : ""}><span>${escapeHtml(f.name)}</span></label>`).join("")
-      : `<p class="form-note">아직 폴더가 없어요. 아래에 이름을 적어 만들어 보세요.</p>`;
+    putList.innerHTML = folders.map(f => `<label class="hl-put__row"><input type="checkbox" value="${f.id}"${putting.on.has(f.id) ? " checked" : ""}><span>${escapeHtml(f.name)}</span></label>`).join("");
   }
   async function openFolders(m, done){
     const my = putting = { m, on: new Set(), back: document.activeElement, done };
-    putEl.querySelector("small").textContent = `${m.book} ${m.chapter}장 ${m.verse}절`;
-    putName.value = ""; putErr.textContent = "";
+    putEl.querySelector("small").textContent = verseRef(m.book, m.chapter, m.verse);
+    showName(false);
     putList.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
     putEl.hidden = false;
     putEl.querySelector("[type=submit]").focus();
@@ -191,7 +195,7 @@ const Marker = (() => {
   async function addTyped(){
     const my = putting, name = putName.value.trim(); if (!name) return true;
     putErr.textContent = "";
-    try { const id = await newFolder(name); if (putting !== my) return false; my.on.add(id); putName.value = ""; drawPut(); return true; }
+    try { const id = await newFolder(name); if (putting !== my) return false; my.on.add(id); showName(false); drawPut(); return true; }
     catch (err){ if (putting === my) putErr.textContent = err.message; return false; }
   }
   const once = async run => { if (putBusy) return; putBusy = true; try { await run(); } finally { putBusy = false; } };
@@ -211,17 +215,22 @@ const Marker = (() => {
   putEl.addEventListener("submit", e => { e.preventDefault(); once(savePut); });
   putEl.addEventListener("click", e => {
     if (e.target === putEl || e.target.closest(".modal-close")) closeFolders();
+    else if (e.target.closest("[data-put-new]")) showName(true);
     else if (e.target.closest("[data-put-add]")) once(async () => { if (!putName.value.trim()) putName.focus(); else await addTyped(); });
   });
-  const modal = document.getElementById("hl-modal"), listEl = modal.querySelector(".hl-list"), filterEl = modal.querySelector(".hl-filter"), tabsEl = modal.querySelector(".hl-tabs");
+  const modal = document.getElementById("hl-modal"), listEl = modal.querySelector(".hl-list"), filterEl = modal.querySelector(".hl-filter"), tabsEl = modal.querySelector(".hl-tabs"), searchEl = document.createElement("input"); // 폴더 줄은 다시 그려져도 검색 칸은 같은 것을 끼워 넣는다
+  Object.assign(searchEl, { type: "search", className: "hl-search", autocomplete: "off" });
+  searchEl.setAttribute("aria-label", "말씀 보관함에서 구절 찾기");
   let items = [], filter = "", openNo = 0;
-  let folder = "", naming = ""; // 보는 폴더("" 전체, "-" 폴더 없음), 이름 적는 중("new" 새 폴더, "edit" 바꾸기)
+  let folder = "", naming = ""; // 보는 폴더("" 전체, "-" 폴더 없음), 이름 적는 중("new" 새 폴더, 폴더 번호면 그 이름 바꾸기)
+  let managing = false; // 폴더 설정을 펼쳤는지
+  let searching = false, editing = false; // 돋보기를 눌러 검색 칸을 열었는지, 설정(톱니바퀴)을 눌러 폴더·지우기 단추를 꺼냈는지
   const inTab = (m, f) => !f || (f === "-" ? !m.folders.length : m.folders.includes(f));
   function closeList(){ drag = null; modal.hidden = true; openNo++; }
   async function openList(){
     closePick(); const no = ++openNo;
-    filter = folder = naming = ""; filterEl.hidden = true; tabsEl.innerHTML = ""; modal.querySelector("small").textContent = "";
-    listEl.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
+    filter = folder = naming = ""; managing = searching = editing = false; filterEl.hidden = true; searchEl.value = listEl.style.flexBasis = ""; tabsEl.innerHTML = ""; modal.querySelector("small").textContent = "";
+    listEl.hidden = false; listEl.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
     modal.hidden = false;
     try {
       await queue; // 방금 칠한 것까지 저장된 뒤에
@@ -233,39 +242,54 @@ const Marker = (() => {
       renderList();
     } catch (err){ if (no === openNo) listEl.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; }
   }
-  // 폴더 줄 — 전체 · 폴더들 · 폴더 없음 · 새 폴더. 폴더를 고르면 이름 바꾸기·삭제가 함께
+  // 폴더 줄 — 전체 · 폴더들 · 폴더 없음 · 돋보기 · 설정. 새 폴더 · 폴더 설정은 설정을 눌렀을 때만. 이름 바꾸기·삭제는 폴더 설정 안에서만
+  const LENS = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg>`;
+  const GEAR = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10.1 5.3L10.4 2.7L13.6 2.7L13.9 5.3L15.5 5.9L17.4 4.3L19.7 6.6L18.1 8.5L18.7 10.1L21.3 10.4L21.3 13.6L18.7 13.9L18.1 15.5L19.7 17.4L17.4 19.7L15.5 18.1L13.9 18.7L13.6 21.3L10.4 21.3L10.1 18.7L8.5 18.1L6.6 19.7L4.3 17.4L5.9 15.5L5.3 13.9L2.7 13.6L2.7 10.4L5.3 10.1L5.9 8.5L4.3 6.6L6.6 4.3L8.5 5.9Z"/><circle cx="12" cy="12" r="2.8"/></svg>`;
+  const TUNE = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>`;
+  const nameForm = (name, ok) => `<form class="hl-name" autocomplete="off"><input type="text" maxlength="20" placeholder="폴더 이름" aria-label="폴더 이름" value="${escapeHtml(name).replace(/"/g, "&quot;")}"><button type="submit" class="btn btn--primary">${ok}</button><button type="button" class="btn" data-hl-name="">취소</button></form>`;
   function renderTabs(){
-    const now = folders.find(f => f.id === folder); if (!now && folder !== "-") folder = "";
-    if (!now && naming === "edit") naming = "";
-    const tab = (f, name) => `<button type="button" class="hl-tab${f === folder ? " is-on" : ""}" data-hl-tab="${f}" aria-pressed="${f === folder}">${escapeHtml(name)} <small>${items.filter(m => inTab(m, f)).length}</small></button>`;
-    tabsEl.innerHTML = `<div class="hl-tabs__row">${tab("", "전체")}${folders.map(f => tab(f.id, f.name)).join("")}${folders.length ? tab("-", "폴더 없음") : ""}<button type="button" class="hl-tab hl-tab--new" data-hl-name="new">＋ 새 폴더</button></div>`
-      + (naming ? `<form class="hl-name" autocomplete="off"><input type="text" maxlength="20" placeholder="폴더 이름" aria-label="폴더 이름" value="${naming === "edit" ? escapeHtml(now.name).replace(/"/g, "&quot;") : ""}"><button type="submit" class="btn btn--primary">${naming === "edit" ? "바꾸기" : "만들기"}</button><button type="button" class="btn" data-hl-name="">취소</button></form>`
-        : now ? `<div class="hl-tabs__edit"><button type="button" data-hl-name="edit">이름 바꾸기</button><button type="button" data-hl-folder-del>폴더 삭제</button></div>` : "");
+    const count = f => items.filter(m => inTab(m, f)).length, loose = folders.length && count("-"); // 폴더에 안 담긴 절이 있을 때만 "폴더 없음"을 보인다
+    if (!folders.some(f => f.id === folder) && !(folder === "-" && loose)) folder = "";
+    if (!folders.length) managing = false;
+    modal.querySelector(".hl-box").classList.toggle("is-managing", managing); // 폴더 설정은 작은 창으로, 제목 자리에 "‹ 폴더 설정"
+    if (managing){
+      tabsEl.innerHTML = `<div class="hl-manage__head"><button type="button" class="hl-manage__back" data-hl-manage aria-label="돌아가기" title="돌아가기">‹</button><b>폴더 설정</b></div>`
+        + folders.map(f => naming === f.id ? nameForm(f.name, "바꾸기")
+          : `<div class="hl-manage__row"><span>${escapeHtml(f.name)} <small>${count(f.id)}절</small></span><button type="button" data-hl-name="${f.id}">이름 바꾸기</button><button type="button" class="is-del" data-hl-folder-del="${f.id}">삭제</button></div>`).join("");
+      return;
+    }
+    const tab = (f, name) => `<button type="button" class="hl-tab${f === folder ? " is-on" : ""}" data-hl-tab="${f}" aria-pressed="${f === folder}">${escapeHtml(name)} <small>${count(f)}</small></button>`;
+    tabsEl.innerHTML = `<div class="hl-tabs__row">${tab("", "전체")}${folders.map(f => tab(f.id, f.name)).join("")}${loose ? tab("-", "폴더 없음") : ""}${items.length ? `<button type="button" class="hl-tab hl-tab--set" data-hl-search aria-label="구절 찾기" aria-expanded="${searching}" title="구절 찾기">${LENS}</button>` : ""}${editing ? `<button type="button" class="hl-tab hl-tab--set" data-hl-name="new" aria-label="새 폴더" title="새 폴더">${FOLDER_NEW}</button>${folders.length ? `<button type="button" class="hl-tab hl-tab--set" data-hl-manage aria-label="폴더 설정" title="폴더 설정 (이름 바꾸기·삭제)">${TUNE}</button>` : ""}` : ""}<button type="button" class="hl-tab hl-tab--edit${editing ? "" : " hl-tab--set"}" data-hl-edit${editing ? "" : ` aria-label="설정" title="설정 (폴더 정리 · 형광펜 지우기 · 순서 바꾸기)"`}>${editing ? "완료" : GEAR}</button></div>`
+      + (naming === "new" ? nameForm("", "만들기") : "");
+    if (searching && items.length) tabsEl.querySelector("[data-hl-search]").after(searchEl);
   }
   tabsEl.addEventListener("submit", async e => {
     e.preventDefault();
     const name = e.target.querySelector("input").value.trim(), btn = e.target.querySelector("[type=submit]"), no = openNo; if (!name || btn.disabled) return;
     btn.disabled = true;
     try {
-      if (naming === "edit") folders = (await send({ action: "renameFolder", id: folder, name })).folders;
+      if (managing) folders = (await send({ action: "renameFolder", id: naming, name })).folders;
       else { const id = await newFolder(name); if (no === openNo) folder = id; }
       if (no !== openNo) return;
       naming = ""; renderList();
     } catch (err){ btn.disabled = false; if (no === openNo) showAlertModal(err.message); }
   });
   tabsEl.addEventListener("click", async e => {
-    const t = e.target.closest("[data-hl-tab]"), n = e.target.closest("[data-hl-name]"), no = openNo;
+    const t = e.target.closest("[data-hl-tab]"), n = e.target.closest("[data-hl-name]"), d = e.target.closest("[data-hl-folder-del]"), no = openNo;
     if (t){ folder = t.dataset.hlTab; naming = ""; filter = ""; renderList(); listEl.scrollTop = 0; }
-    else if (n){ naming = n.dataset.hlName; renderTabs(); const i = tabsEl.querySelector("input"); if (i){ i.focus(); i.select(); } }
-    else if (e.target.closest("[data-hl-folder-del]")){
-      const f = folders.find(x => x.id === folder);
+    else if (n){ naming = n.dataset.hlName; renderTabs(); const i = tabsEl.querySelector(".hl-name input"); if (i){ i.focus(); i.select(); } }
+    else if (e.target.closest("[data-hl-search]")) setSearch(!searching);
+    else if (e.target.closest("[data-hl-edit]")){ editing = !editing; naming = ""; renderList(); tabsEl.querySelector("[data-hl-edit]").focus(); }
+    else if (e.target.closest("[data-hl-manage]")){ managing = !managing; naming = ""; renderList(); }
+    else if (d){
+      const f = folders.find(x => x.id === d.dataset.hlFolderDel);
       if (!(await showConfirmModal(`"${f.name}" 폴더를 삭제할까요? 안에 담긴 구절의 형광펜은 그대로 남아요.`, "삭제")) || no !== openNo) return;
       try {
         folders = (await send({ action: "deleteFolder", id: f.id })).folders;
         inFolders.forEach((ids, k) => inFolders.set(k, ids.filter(x => x !== f.id)));
         if (no !== openNo) return;
         items.forEach(m => { m.folders = m.folders.filter(x => x !== f.id); });
-        folder = ""; renderList();
+        renderList();
       } catch (err){ showAlertModal(`폴더를 삭제하지 못했어요. ${err.message}`); }
     }
   });
@@ -276,8 +300,24 @@ const Marker = (() => {
     const at = new Map(f.order.map((k, i) => [k, i])), pos = m => at.has(keyM(m)) ? at.get(keyM(m)) : 1e9;
     return list.sort((a, b) => pos(a) - pos(b));
   }
+  // 찾는 말이 본문이나 절 이름(마태복음 5장 20절 · 마태복음 5:20)에 있는지 — 띄어쓰기는 따지지 않는다
+  const squash = t => t.replace(/\s+/g, "").normalize("NFC");
+  const found = (m, q) => !q || [m.text || "", verseRef(m.book, m.chapter, m.verse), `${m.book}${m.chapter}:${m.verse}`].some(t => squash(t).includes(q));
+  function setSearch(on){
+    searching = on; if (!on) searchEl.value = listEl.style.flexBasis = "";
+    renderList();
+    if (on) searchEl.focus(); else tabsEl.querySelector("[data-hl-search]").focus();
+  }
+  searchEl.addEventListener("keydown", e => { if (e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); setSearch(false); } }); // 창은 두고 검색 칸만 닫는다
+  searchEl.addEventListener("input", () => {
+    if (!searchEl.value) listEl.style.flexBasis = ""; else if (!listEl.style.flexBasis) listEl.style.flexBasis = `${listEl.offsetHeight}px`; // 찾는 동안 창 크기가 들썩이지 않게
+    renderItems(); listEl.scrollTop = 0; });
   function renderList(){
-    renderTabs();
+    renderTabs(); renderItems();
+  }
+  // 글자를 치는 동안에는 구절만 다시 그린다 (폴더 줄까지 그리면 커서가 풀린다)
+  function renderItems(){
+    listEl.hidden = managing; if (managing){ filterEl.hidden = true; return; }
     const shown = shownItems(), sortable = !!folder && folder !== "-";
     const used = COLORS.filter(([c]) => shown.some(m => m.color === c));
     if (filter && !used.some(([c]) => c === filter)) filter = "";
@@ -285,17 +325,14 @@ const Marker = (() => {
     filterEl.hidden = used.length < 2;
     filterEl.innerHTML = `<button type="button" class="hl-filter__all${filter ? "" : " is-on"}" data-hl-filter="">전체</button>`
       + used.map(([c, name]) => `<button type="button" class="hl-dot is-${c}${filter === c ? " is-on" : ""}" data-hl-filter="${c}" aria-label="${name}만 보기" title="${name}만 보기"></button>`).join("");
-    if (!items.length){ listEl.innerHTML = `<p class="form-note">아직 칠한 구절이 없어요. 필사하다가 마음에 드는 절을 누르면 색을 고를 수 있어요.</p>`; return; }
-    if (!shown.length){ listEl.innerHTML = `<p class="form-note">${folder === "-" ? "모든 구절이 폴더에 담겨 있어요." : "이 폴더는 비어 있어요. \"전체\"에서 구절 옆의 폴더 단추를 누르면 담을 수 있어요."}</p>`; return; }
-    const nameOf = new Map(folders.map(f => [f.id, f.name]));
-    let last = "";
-    const canDrag = sortable && shown.filter(m => !filter || m.color === filter).length > 1;
-    listEl.innerHTML = shown.map(m => {
-      if (filter && m.color !== filter) return "";
-      const i = items.indexOf(m), head = `${m.book} ${m.chapter}장`, h = sortable || head === last ? "" : `<h4>${escapeHtml(head)}</h4>`; last = head;
-      return `${h}<div class="hl-item" data-hl-i="${i}">${canDrag ? `<button type="button" class="hl-item__grip" aria-label="${escapeHtml(head)} ${m.verse}절 순서 바꾸기 (위·아래 화살표 키)" title="끌어서 순서 바꾸기">${GRIP}</button>` : ""}<button type="button" class="hl-item__go" data-hl-go="${i}" title="이 장으로 가기">${sortable ? "" : `<small>${m.verse}절</small>`}<span>${sortable ? `<small class="hl-item__ref">${escapeHtml(head)} ${m.verse}절</small>` : ""}<mark class="hl is-${m.color}">${escapeHtml(m.text || "본문이 없어요")}</mark>${m.folders.some(f => f !== folder) ? `<i class="hl-item__in">${m.folders.filter(f => f !== folder && nameOf.has(f)).map(f => `<em>${escapeHtml(nameOf.get(f))}</em>`).join("")}</i>` : ""}</span></button>
-        <button type="button" class="hl-item__del" data-hl-put="${i}" aria-label="${escapeHtml(head)} ${m.verse}절 폴더 고르기" title="폴더에 담기·빼기">${FOLDER}</button>
-        <button type="button" class="hl-item__del" data-hl-del="${i}" aria-label="${escapeHtml(head)} ${m.verse}절 형광펜 지우기" title="형광펜 지우기">✕</button></div>`;
+    const q = squash(searchEl.value), hits = shown.filter(m => (!filter || m.color === filter) && found(m, q)), canDrag = editing && sortable && hits.length > 1;
+    listEl.innerHTML = hits.map(m => {
+      const i = items.indexOf(m), ref = verseRef(m.book, m.chapter, m.verse);
+      return `<div class="hl-item" data-hl-i="${i}">${canDrag ? `<button type="button" class="hl-item__grip" aria-label="${ref} 순서 바꾸기 (위·아래 화살표 키)" title="끌어서 순서 바꾸기">${GRIP}</button>` : ""}
+        <div class="hl-item__body">
+          <div class="hl-item__top"><b>${ref}</b>${editing ? `<button type="button" data-hl-put="${i}" aria-label="${ref} 폴더 고르기" title="폴더에 담기·빼기">폴더</button><button type="button" class="is-del" data-hl-del="${i}" aria-label="${ref} 형광펜 지우기" title="형광펜 지우기">지우기</button>` : ""}</div>
+          <button type="button" class="hl-item__go" data-hl-go="${i}" title="이 장으로 가기"><mark class="hl is-${m.color}">${escapeHtml(m.text || "본문이 없어요")}</mark></button>
+        </div></div>`;
     }).join("");
   }
   /* ---------- 폴더 안 순서 — 손잡이를 끌거나 위·아래 화살표 키 ---------- */

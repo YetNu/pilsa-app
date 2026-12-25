@@ -13,38 +13,11 @@
 </script>
 <link rel="stylesheet" href="/css/gacha.css" />
 <link rel="stylesheet" href="/css/marker.css" />
+<link rel="stylesheet" href="/css/mistake.css" />
 <!-- 성경책 디자인 — 목록과 도안 3개(표지 · 그림 있는 쪽 · 그림 없는 쪽)를 여기서 불러온다 (/themes) -->
 <script src="/themes/themes.js"></script>
 </head>
 <body>
-
-  <!-- ============ 상단 바 — 이제 쓰지 않는다 (모든 이동은 홈 성경책의 책갈피로). 스크립트가 참조하는 단추들이 있어 숨긴 채 둔다 ============ -->
-  <header class="topbar" id="topbar" hidden>
-    <div class="topbar__left">
-      <!-- 왼쪽 위 목록 단추 — 누르면 화면 목록이 펼쳐진다 -->
-      <button type="button" class="topbar__menu-btn" id="btn-menu" aria-label="목록 열기" aria-expanded="false" aria-controls="topbar-menu">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
-      <span class="topbar__here" id="topbar-here"></span>
-      <nav class="topbar__menu" id="topbar-menu" hidden>
-        <button class="topbar__btn" id="btn-home">홈</button>
-        <button class="topbar__btn" id="btn-bible">성경</button>
-        <button class="topbar__btn" id="btn-gacha-view">뽑기</button>
-        <button type="button" class="topbar__btn topbar__theme" id="btn-theme" aria-pressed="false">다크 모드</button>
-      </nav>
-    </div>
-    <div class="topbar__title">
-      <span id="topbar-name"><!-- 로그인한 사람의 이름 (JS로 채움) --></span>
-      <!-- 관리자가 준 뽑기 기회가 있을 때만 보이는 뽑기 아이콘 (숫자 = 남은 기회) -->
-      <button type="button" class="gacha-chip" id="btn-gacha" hidden aria-label="뽑기" title="뽑기">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.2h10" stroke="#ee8a33" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="10.5" r="6.3" fill="#fff" stroke="#ee8a33" stroke-width="1.6"/><circle cx="9.7" cy="11.6" r="1.9" fill="#ff6fae"/><circle cx="14.3" cy="11.4" r="1.9" fill="#3fa9f5"/><circle cx="12" cy="8.2" r="1.9" fill="#ffc53d"/><rect x="5.5" y="15.6" width="13" height="6" rx="2" fill="#ffc48c"/><circle cx="12" cy="18.6" r="1.4" fill="#fff"/></svg><span id="gacha-chip-count">0</span>
-      </button>
-    </div>
-    <div class="topbar__right">
-      <button class="topbar__btn" id="btn-admin" hidden title="관리자">관리자</button>
-      <button class="topbar__btn topbar__btn--logout" id="btn-logout" title="로그아웃">로그아웃</button>
-    </div>
-  </header>
 
   <main id="app">
 
@@ -418,6 +391,9 @@
           <!-- 나눔 (넓은 화면) — 필사처럼 두 쪽을 합친 한 장에서. 나눔 칸(#bk-board)을 여기로 옮겨 쓴다 (폰은 오른쪽 쪽 그대로) -->
           <section class="view" id="view-board" hidden></section>
 
+          <!-- 오답노트 (단원) — 내 기록만 본다. 내용은 mistake.js가 그린다 -->
+          <section class="view" id="view-mistake" hidden></section>
+
           <section class="view" id="view-gacha" hidden>
             <button class="btn btn--ghost btn-back view-home-back" data-go-home>‹ 홈</button>
             <!-- 폰: 위 단추로 하나씩 / 넓은 화면: 왼쪽 쪽 = 뽑기, 오른쪽 쪽 = 뽑기 상품 (그 아래 내 뽑기 결과) -->
@@ -470,6 +446,7 @@
                   <li role="option" data-pick="design">책 디자인</li>
                   <li role="option" data-pick="content">필사</li>
                   <li role="option" data-pick="memoplan">암기</li>
+                  <li role="option" data-pick="mistakes">오답노트</li>
                   <li role="option" data-pick="gacha">뽑기</li>
                   <li role="option" data-pick="stickers">이모티콘</li>
                 </ul>
@@ -480,12 +457,15 @@
               <button class="tabs__btn" data-admin-tab="design">책 디자인</button>
               <button class="tabs__btn" data-admin-tab="content">필사</button>
               <button class="tabs__btn" data-admin-tab="memoplan">암기</button>
+              <button class="tabs__btn" data-admin-tab="mistakes">오답노트</button>
               <button class="tabs__btn" data-admin-tab="gacha">뽑기</button>
               <button class="tabs__btn" data-admin-tab="stickers">이모티콘</button>
             </div>
       
             <!-- 전체 회원 (승인 대기 중인 새 가입자는 목록 맨 아래에서 바로 승인/거절) -->
             <div class="admin-panel" id="admin-members"></div>
+            <!-- 오답노트: 단원마다 실수를 적는다 (mistake.js) -->
+            <div class="admin-panel" id="admin-mistakes" hidden></div>
             <!-- 홈: 어록 -->
             <!-- 이모티콘: 관리자가 그림을 올리면 회원이 나눔에서 글·댓글로 보내거나 반응으로 단다 (서버: netlify/functions/stickers.js) -->
             <div class="admin-panel sticker-admin" id="admin-stickers" hidden>
@@ -601,12 +581,14 @@
               <div class="memo-admin__head">
                 <button type="button" class="btn btn--ghost btn-back" id="btn-memo-admin-back" hidden>‹ 이름</button>
                 <h5 id="memo-admin-title">암기 결과</h5>
+              </div>
+              <div class="memo-admin__bar">
+                <div class="memo-kind-toggle" id="memo-admin-kind" role="tablist">
+                  <button type="button" role="tab" data-kind="exam">암기 시험</button>
+                  <button type="button" role="tab" data-kind="practice">암기 테스트</button>
+                </div>
                 <!-- 새로 들어온 기록을 다시 불러온다 (이름·목록에서 보임) -->
                 <button type="button" class="memo-review-refresh" id="btn-memo-admin-refresh" aria-label="새로고침" title="새로고침">↻</button>
-              </div>
-              <div class="memo-kind-toggle" id="memo-admin-kind" role="tablist">
-                <button type="button" role="tab" data-kind="exam">암기 시험</button>
-                <button type="button" role="tab" data-kind="practice">암기 테스트</button>
               </div>
               <div class="memo-admin-names" id="memo-admin-names"></div>
               <div id="memo-admin-list" hidden></div>
@@ -752,6 +734,7 @@
           <button type="button" class="bk__tab is-ot" data-bk-sec="ot">구약<span class="bk__tab-badge" id="bk-badge-ot" hidden></span></button>
           <button type="button" class="bk__tab is-nt" data-bk-sec="nt">신약<span class="bk__tab-badge" id="bk-badge-nt" hidden></span></button>
           <button type="button" class="bk__tab is-memo" data-bk-sec="memo">암기<span class="bk__tab-badge" id="bk-badge-memo" hidden></span></button>
+          <button type="button" class="bk__tab is-mistake" data-bk-go="mistake">오답<span class="bk__tab-badge" id="bk-badge-mistake" hidden></span></button>
           <button type="button" class="bk__tab is-board" data-bk-sec="board">나눔<span class="bk__tab-badge" id="bk-badge-board" hidden></span></button>
           <button type="button" class="bk__tab is-gacha" data-bk-go="gacha">뽑기<span class="bk__tab-badge" id="bk-gacha-badge" hidden></span></button>
           <button type="button" class="bk__tab is-settings" data-bk-sec="settings">설정</button>
@@ -849,6 +832,19 @@
     </div>
   </div>
 
+  <!-- 오답노트 — 저장하지 않고 넘어갈 때 -->
+  <div class="modal-overlay" id="mn-ask" hidden>
+    <div class="modal-box modal-box--alert" role="alertdialog" aria-modal="true" aria-labelledby="mn-ask-message">
+      <p id="mn-ask-message" class="modal-box__message">저장하지 않은 내용이 있어요.</p>
+      <div class="modal-box__actions">
+        <button type="button" class="btn btn--primary" data-answer="save">저장하고 넘어가기</button>
+        <button type="button" class="btn btn--ghost" data-answer="drop">저장 안 함</button>
+        <button type="button" class="btn btn--ghost" data-answer="">계속 작성</button>
+      </div>
+    </div>
+  </div>
+  <div class="mn-toast" id="mn-toast" role="status"></div>
+
   <!-- ============ 제출 완료 ============ -->
   <div class="modal-overlay" id="done-modal" hidden>
     <div class="modal-box modal-box--done" role="dialog" aria-modal="true" aria-labelledby="done-modal-message">
@@ -925,6 +921,7 @@
   <script src="/js/audio.js"></script>
   <script src="/js/voice.js"></script>
   <script src="/js/marker.js"></script><!-- 형광펜 — app.js가 화면을 그리며 부르므로 먼저 -->
+  <script src="/js/mistake.js"></script><!-- 오답노트 — 형광펜과 같은 까닭으로 app.js보다 먼저 -->
   <script src="/js/app.js"></script>
   <script src="/js/gacha.js"></script>
   <script src="/js/design-image.js"></script>

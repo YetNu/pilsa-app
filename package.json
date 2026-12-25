@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "description": "성경 서신서 필사(타이핑) 사이트 - Netlify + Google Sheets",
   "scripts": {
-    "dev": "netlify dev"
+    "dev": "netlify dev",
+    "dev:fake": "node test/serve.js",
+    "test": "node --test test/api.test.js"
   },
   "dependencies": {
     "@netlify/blobs": "^8.2.0",

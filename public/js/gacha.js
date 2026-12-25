@@ -20,7 +20,7 @@ const store = {
   set(k, v){ try { localStorage.setItem(k, v); } catch { /* 저장 못 해도 동작에는 지장 없음 */ } },
 };
 
-/* ---------- 이름 옆 뽑기 아이콘 ---------- */
+/* ---------- 남은 기회 (뽑기 책갈피 숫자) ---------- */
 let sets = [];     // 뽑기 종류 [{ id, name, items, tokens }]
 let curSet = null; // 지금 기계에 들어 있는 뽑기 번호
 let tokens = 0;    // 그 뽑기의 남은 기회
@@ -29,12 +29,9 @@ const curSetObj = () => sets.find(x => x.id === curSet);
 let viewSet = null; // 오른쪽 쪽(상품·내가 뽑은 것·최근 뽑기)에서 보고 있는 뽑기 번호 — 기계와 따로 고를 수 있다
 const viewSetObj = () => sets.find(x => x.id === viewSet) || curSetObj();
 
-// 아이콘 숫자 = 모든 뽑기의 남은 기회를 더한 것
+// 책갈피 숫자 = 모든 뽑기의 남은 기회를 더한 것
 function renderGachaState(){
   const total = sets.reduce((n, x) => n + x.tokens, 0);
-  $("gacha-chip-count").textContent = total;
-  $("btn-gacha").hidden = total < 1;
-  // 홈 성경책의 뽑기 책갈피에도 남은 기회 표시
   const badge = $("bk-gacha-badge");
   if (badge){ badge.textContent = total; badge.hidden = total < 1; }
   const s = curSetObj();
@@ -97,11 +94,6 @@ async function setGachaViewActive(on){
   loadSideLogs(); // 어느 뽑기를 보는지 정해진 뒤에 기록을 받는다
 }
 window.setGachaViewActive = setGachaViewActive;
-// 이름 옆 아이콘 → 뽑기 화면으로 (시험 중이면 먼저 묻는다)
-$("btn-gacha").addEventListener("click", async () => {
-  if (typeof confirmLeaveMemoTest === "function" && !(await confirmLeaveMemoTest())) return;
-  showView("view-gacha");
-});
 document.addEventListener("keydown", e => {
   if (e.key !== "Escape" || rv.hidden) return;
   if (rv.classList.contains("done")) closeReveal();

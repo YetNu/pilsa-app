@@ -60,7 +60,7 @@ function logout(){
   AUTH.user = null;
   // 같은 기기에서 다른 사람이 이어서 로그인해도 앞사람 것이 보이지 않게
   bibleData = null; homeData = null; memoData = null;
-  Marker.reset();
+  Marker.reset(); Mistake.reset();
   showView("view-auth");
 }
 
@@ -69,7 +69,7 @@ function memoTitlesOf(chapter){ return memoTitles[chapter] || []; }
 let openAssignment = null;   // 지금 펼쳐진 필사 장 { book, chapter, verses, done }
 
 /* ---------- 화면 전환 ---------- */
-const views = ["view-auth", "view-home", "view-bible", "view-memo", "view-board", "view-gacha", "view-admin"];
+const views = ["view-auth", "view-home", "view-bible", "view-memo", "view-board", "view-mistake", "view-gacha", "view-admin"];
 // 로그인은 닫힌 성경책 표지 위에서 — 로그인 카드를 표지 앞면으로 옮겨 둔다
 document.querySelector("#bk-cover .bk__front").appendChild(document.querySelector("#view-auth .auth-card"));
 function showView(id){
@@ -80,7 +80,7 @@ function showView(id){
   const enteringGacha = id === "view-gacha" && document.getElementById("view-gacha").hidden;
   // 필사·암기는 홈 성경책 안(크게 펼친 한 쪽)에서 한다 — 홈 화면은 그대로 두고 책만 "읽는 중"으로
   // 필사·암기·뽑기·관리자는 모두 성경책 안에서 — 홈(책)은 그대로 두고 책을 "읽는 중"으로
-  const inBook = id === "view-bible" || id === "view-memo" || id === "view-board" || id === "view-gacha" || id === "view-admin";
+  const inBook = id === "view-bible" || id === "view-memo" || id === "view-board" || id === "view-mistake" || id === "view-gacha" || id === "view-admin";
   // 책이 덮여 있으면 펼쳐서 그 안에서 연다 (돌아올 때 다시 덮는다)
   let openedNow = false;
   if (inBook && !homeSec && document.getElementById("view-auth").hidden){ bookOpenedFor = true; openedNow = true; openHomeSection(homeBookBySec.nt ? "nt" : "ot"); }
@@ -158,20 +158,10 @@ function showView(id){
     setTimeout(place, Math.max(0, 1600 - (performance.now() - bkOpenedAt)));
   }
   document.body.classList.toggle("is-home", id === "view-home" || inBook || onCover);
-  // 책갈피 표시 — 뽑기는 뽑기 책갈피, 관리자는 설정 책갈피
-  if (id === "view-gacha" || id === "view-admin")
-    document.querySelectorAll(".bk__tab").forEach(t => t.classList.toggle("is-on", id === "view-gacha" ? t.classList.contains("is-gacha") : t.dataset.bkSec === "settings"));
+  // 책갈피 표시 — 뽑기·오답은 제 책갈피(data-bk-go), 관리자는 설정 책갈피
+  if (id === "view-gacha" || id === "view-mistake" || id === "view-admin")
+    document.querySelectorAll(".bk__tab").forEach(t => t.classList.toggle("is-on", id === "view-admin" ? t.dataset.bkSec === "settings" : `view-${t.dataset.bkGo}` === id));
   else if (homeSec) document.querySelectorAll(".bk__tab").forEach(t => t.classList.toggle("is-on", t.dataset.bkSec === homeSec)); // 홈(성경책)은 화면을 꽉 채운다
-  document.getElementById("topbar").hidden = true; // 위 막대는 쓰지 않는다 — 책갈피와 각 화면의 "‹ 홈"으로 이동
-  const me = getCurrentUser();
-  document.getElementById("btn-admin").hidden = !(me && me.role === "admin");
-  document.getElementById("topbar-name").textContent = me ? me.name : "";
-  // 상단 메뉴에서 지금 보고 있는 화면 표시
-  const menuFor = { "view-home": "btn-home", "view-bible": "btn-bible", "view-memo": "btn-bible", "view-gacha": "btn-gacha-view", "view-admin": "btn-admin" };
-  document.querySelectorAll(".topbar__btn").forEach(b => b.classList.toggle("is-active", b.id === menuFor[id]));
-  // 목록 단추 옆에 지금 보는 화면 이름
-  document.getElementById("topbar-here").textContent = { "view-home": "홈", "view-bible": "성경", "view-memo": "계시록 암기", "view-gacha": "뽑기", "view-admin": "관리자" }[id] || "";
-  closeTopMenu();
   window.scrollTo({ top: 0 });
   if (inBook) document.getElementById("bk-reader-scroll").scrollTop = 0; // 책 안 화면이 바뀌면 맨 위부터
   if (id === "view-home") renderHome();
@@ -181,6 +171,7 @@ function showView(id){
     if (id === "view-memo") renderMemo();
   } finally { viewSwitching = false; }
   if (id === "view-admin") renderAdmin();
+  if (id === "view-mistake") Mistake.open(); else Mistake.refresh(); // mistake.js — 오답 책갈피와 숫자
   if (inBook) updateReader();
   // 들어갈 때는 앞으로, 책(장 목록)으로 돌아갈 때는 뒤로 넘긴다
   if (turnSnap) scheduleTurn(turnSnap, turnDirOverride ?? !inBook); // 책갈피를 눌렀으면 책갈피 순서대로
@@ -197,12 +188,13 @@ let bkOpenedAt = -1e9; // 덮인 책을 마지막으로 펼친 때 (performance.
 let turnDirOverride = null; // 책갈피를 눌러 넘길 때의 방향 (true = 거꾸로). 그 한 번만 쓰고 지운다 // 덮인 책을 뽑기·관리자 때문에 펼쳤는지 — 홈으로 돌아가면 다시 덮는다
 const elOf = id => document.getElementById(id);
 // 두 쪽을 합쳐 펼칠지 — 필사, 그리고 암기(첫 화면 장 목록·절·테스트·결과). 암기 장 안(절 목록)만 오른쪽 쪽에 — 왼쪽 쪽엔 그 장 퍼즐
-function readerWide(){ return !elOf("view-bible").hidden || !elOf("view-board").hidden || !elOf("view-gacha").hidden || !elOf("view-admin").hidden || (!elOf("view-memo").hidden && elOf("memo-chapter").hidden); }
+function readerWide(){ return !elOf("view-bible").hidden || !elOf("view-board").hidden || !elOf("view-mistake").hidden || !elOf("view-gacha").hidden || !elOf("view-admin").hidden || (!elOf("view-memo").hidden && elOf("memo-chapter").hidden); }
 function offsetIn(el, anc){ let x = 0, y = 0; while (el && el !== anc){ x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return { x, y }; }
 // 읽는 쪽 자리 잡기 (넓은 화면). wide = 책을 왼쪽으로 밀고 오른쪽 쪽을 키운다, 아니면 오른쪽 쪽 자리 그대로
 function placeReader(wide){
   const bk = elOf("bk"), body = elOf("bk-body"), tabs = elOf("bk-tabs"), reader = elOf("bk-reader"), page = elOf("bk-page");
-  if (isPhoneBook()){ body.style.transform = tabs.style.transform = ""; reader.removeAttribute("style"); bk.classList.remove("is-wide"); elOf("bk-reader-page").classList.remove("is-wide-page"); return; }
+  if (isPhoneBook()){ body.style.transform = tabs.style.transform = ""; reader.removeAttribute("style"); bk.classList.remove("is-wide"); elOf("bk-reader-page").classList.remove("is-wide-page");
+    bk.style.setProperty("--rd-w", bk.clientWidth - parseFloat(getComputedStyle(bk).paddingLeft) * 2 + "px"); return; } // 스크롤바가 있든 없든 내용 폭이 같게 (style.css 제목 줄)
   const p = offsetIn(page, bk), pw = page.offsetWidth, ph = page.offsetHeight;
   // wide = 왼쪽·오른쪽 두 쪽을 합친 한 장 (책 크기 그대로, 가운데 책등 그늘만 남는다)
   bk.classList.toggle("is-wide", wide);
@@ -299,6 +291,16 @@ function pagePart(el, shift){
   const rect = el.getBoundingClientRect();
   ["width", "height"].forEach(k => c.style.setProperty(k, rect[k] + "px", "important"));
   c.style.setProperty("left", shift + "px", "important");
+  // 스크롤되는 안쪽 칸도 — 여백·높이가 책의 "읽는 중" 상태(.is-reading)에 달려 있어, 뽑기·암기에서 설정·구약으로 갈 때
+  // 넘어가는 종이의 양옆 여백이 사라져 내용이 갑자기 넓어졌다
+  const sc = el.querySelector(":scope > .bk__reader-scroll"), scCopy = c.querySelector(":scope > .bk__reader-scroll");
+  if (sc && scCopy){
+    const ss = getComputedStyle(sc);
+    ["padding-top", "padding-right", "padding-bottom", "padding-left", "overflow-x", "overflow-y", "scrollbar-gutter"].forEach(k => scCopy.style.setProperty(k, ss.getPropertyValue(k), "important"));
+    scCopy.style.setProperty("box-sizing", "border-box", "important");
+    scCopy.style.setProperty("flex", "none", "important");
+    ["width", "height"].forEach(k => scCopy.style.setProperty(k, sc.getBoundingClientRect()[k] + "px", "important"));
+  }
   // 입력한 글자·스크롤 위치도 그대로
   const src = [el, ...el.querySelectorAll("*")], dst = [c, ...c.querySelectorAll("*")];
   const scrolls = [];
@@ -503,11 +505,6 @@ function phoneOpenOver(bkEl){
   clearTimeout(phoneOpenTimer);
   phoneOpenTimer = setTimeout(done, 800); // 폰 표지 넘김 .7초
 }
-// 폰 — 한 쪽이 화면을 채우며 살짝 커진다
-function flipReaderPhone(){
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  elOf("bk-reader").animate([{ transform: "scale(.94)", opacity: .6 }, { transform: "none", opacity: 1 }], { duration: 350, easing: "cubic-bezier(.3,.1,.2,1)" });
-}
 // 창 크기·화면 확대(줌)가 바뀌면 책 폭이 0.7초 동안 천천히 바뀐다 — 그동안 매 프레임 읽는 쪽 자리를 다시 맞춰야
 // 다 바뀐 뒤 책과 읽는 쪽이 어긋나지 않는다
 let readerFollowUntil = 0;
@@ -625,43 +622,11 @@ document.getElementById("form-signup").addEventListener("submit", async e => {
   }
 });
 
-/* ---------- 상단바 이동 ---------- */
-// 필사 패널에 입력 중이던 내용은 타이핑하는 동안 계속 임시저장(draft)되기 때문에
-// (아래 draftKey/saveDraft 등 참고) 화면을 이동해도 잃어버리지 않는다 — 그래서
-// 예전에 있던 "정말 나가시겠어요?" 확인창은 더 이상 필요 없어서 제거함
-// 범위 암기 시험 중이면 옮기기 전에 한 번 묻는다 (confirmLeaveMemoTest — 아래 "범위 암기 테스트는 전체화면에서만" 부분)
-document.getElementById("btn-home").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; showView("view-home"); });
-document.getElementById("btn-bible").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; bibleOrigin = "list"; showView("view-bible"); });
-document.getElementById("btn-gacha-view").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; showView("view-gacha"); });
-
-/* ---------- 다크 모드 (목록 맨 아래 단추) — 기본은 밝은 화면, 바꾸면 이 기기에 기억 ---------- */
-const themeBtn = document.getElementById("btn-theme");
+/* ---------- 다크 모드 (설정) — 기본은 밝은 화면, 바꾸면 이 기기에 기억 ---------- */
 function applyTheme(dark){
   if (dark) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
-  themeBtn.textContent = dark ? "라이트 모드" : "다크 모드";
-  themeBtn.setAttribute("aria-pressed", String(dark));
-}
-applyTheme(document.documentElement.dataset.theme === "dark");
-themeBtn.addEventListener("click", () => {
-  const dark = document.documentElement.dataset.theme !== "dark";
-  applyTheme(dark);
   try { localStorage.setItem("pilsa_theme", dark ? "dark" : "light"); } catch { /* 기억 못 해도 지금 화면은 바뀐다 */ }
-});
-
-/* ---------- 왼쪽 위 목록 단추 ---------- */
-const topMenu = document.getElementById("topbar-menu"), topMenuBtn = document.getElementById("btn-menu");
-function closeTopMenu(){ topMenu.hidden = true; topMenuBtn.setAttribute("aria-expanded", "false"); }
-topMenuBtn.addEventListener("click", e => {
-  e.stopPropagation();
-  const open = topMenu.hidden;
-  topMenu.hidden = !open;
-  topMenuBtn.setAttribute("aria-expanded", String(open));
-});
-// 목록 밖을 누르거나 Esc면 닫는다 (목록 안 단추를 누르면 그 화면으로 옮기며 닫힘)
-document.addEventListener("click", e => { if (!topMenu.hidden && !e.target.closest("#topbar-menu")) closeTopMenu(); });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !topMenu.hidden) closeTopMenu(); });
-document.getElementById("btn-admin").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; showView("view-admin"); });
-document.getElementById("btn-logout").addEventListener("click", async () => { if (!(await confirmLeaveMemoTest())) return; logout(); });
+}
 
 /* ===========================================================
    성경 — 66권 목록(책마다 몇 장 했는지) → 한 권의 장 상자 → 한 장 필사
@@ -733,8 +698,8 @@ function renderBibleHome(){
     }).join("");
   }
 
-  const totalCh = PILSA_FREE_BOOKS.reduce((t, b) => t + b.chapters, 0);
-  const doneCh = PILSA_FREE_BOOKS.reduce((t, b) => t + bookDoneCount(b.book), 0);
+  const totalCh = BIBLE_BOOKS.reduce((t, b) => t + b.chapters, 0);
+  const doneCh = BIBLE_BOOKS.reduce((t, b) => t + bookDoneCount(b.book), 0);
   document.getElementById("bible-total").innerHTML =
     `전체 필사 <span class="status-week-avg__num">${doneCh}</span> / ${totalCh}장`;
 
@@ -828,11 +793,11 @@ document.getElementById("btn-memo-back-bible").addEventListener("click", () => {
 
 // 앞·뒤 장 (책 끝에서는 다음 책으로 — 창세기 1장 ~ 요한계시록 22장)
 function neighborChapter(book, chapter, delta){
-  const i = PILSA_FREE_BOOKS.findIndex(b => b.book === book);
+  const i = BIBLE_BOOKS.findIndex(b => b.book === book);
   let c = chapter + delta, j = i;
-  if (c < 1){ j = i - 1; if (j < 0) return null; c = PILSA_FREE_BOOKS[j].chapters; }
-  else if (c > PILSA_FREE_BOOKS[i].chapters){ j = i + 1; if (j >= PILSA_FREE_BOOKS.length) return null; c = 1; }
-  return { book: PILSA_FREE_BOOKS[j].book, chapter: c };
+  if (c < 1){ j = i - 1; if (j < 0) return null; c = BIBLE_BOOKS[j].chapters; }
+  else if (c > BIBLE_BOOKS[i].chapters){ j = i + 1; if (j >= BIBLE_BOOKS.length) return null; c = 1; }
+  return { book: BIBLE_BOOKS[j].book, chapter: c };
 }
 function updateBibleNav(){
   const { book, chapter } = openAssignment;
@@ -1047,8 +1012,39 @@ function keepTypingRowInBox(row, smooth){
   if (r.bottom > c.bottom - MARGIN) delta = r.bottom - (c.bottom - MARGIN);
   // 칸이 박스보다 클 정도로 길면 아래쪽(지금 쓰고 있는 줄)을 우선하고, 아니면 위가 잘리지 않게
   if (r.top - delta < c.top + MARGIN && r.height + MARGIN * 2 <= c.height) delta = r.top - (c.top + MARGIN);
-  if (Math.abs(delta) < 1) return;
-  container.scrollBy({ top: delta, behavior: smooth ? "smooth" : "auto" });
+
+  // 창이 작으면(작은 창에서 브라우저 배율을 줄였을 때 등) 입력 박스 자체가 창 밖으로 나가 있어서, 박스 안만 옮기면
+  // 지금 쓰는 칸이 창 아래에 가려진다. 이때는 칸을 박스 맨 위로 올리고, 모자란 만큼 바깥(책 쪽 → 창)도 옮긴다
+  const sc = scrollBoxOf(row), page = sc === window ? null : sc.getBoundingClientRect();
+  const viewTop = Math.max(0, page ? page.top : 0);
+  const viewBottom = Math.min(window.innerHeight, page ? page.bottom : Infinity);
+  const sourceTop = document.getElementById("pilsa-panel__text").getBoundingClientRect().top;
+  const cramped = c.bottom - sourceTop > viewBottom - viewTop;
+  if (cramped && r.height + MARGIN * 2 <= c.height) delta = r.top - (c.top + MARGIN);
+  // 마지막 절들도 박스 맨 위까지 올라오게, 이때만 목록 끝에 여백을 둔다 (원문 칸의 끝 여백과 같은 이유)
+  const list = document.getElementById("typing-area-list");
+  if (!cramped) list.style.paddingBottom = "";
+  else if (container.scrollHeight > container.clientHeight) list.style.paddingBottom = Math.max(0, container.clientHeight - r.height - MARGIN * 2) + "px";
+
+  const maxTop = container.scrollHeight - container.clientHeight;
+  const moved = Math.min(maxTop, Math.max(0, container.scrollTop + delta)) - container.scrollTop; // 끝에 닿으면 덜 움직인다
+  if (Math.abs(moved) >= 1) container.scrollBy({ top: moved, behavior: smooth ? "smooth" : "auto" });
+
+  const hiddenBelow = r.bottom - moved + MARGIN - viewBottom;
+  if (hiddenBelow > 0) scrollOuterBy(sc, hiddenBelow, smooth);
+  // 칸을 옮겨 왔는데 위쪽 원문이 가려져 있으면, 지금 칸이 잘리지 않는 만큼만 되돌려 원문도 보이게
+  else if (smooth && sourceTop < viewTop) scrollOuterBy(sc, -Math.min(viewTop - sourceTop, -hiddenBelow), smooth);
+}
+// 책 안 쪽(.bk__reader-scroll)을 먼저 옮기고, 끝까지 가도 모자라면 나머지는 창 전체를 옮긴다
+function scrollOuterBy(sc, delta, smooth){
+  const behavior = smooth ? "smooth" : "auto";
+  let rest = delta;
+  if (sc !== window){
+    const to = Math.min(sc.scrollHeight - sc.clientHeight, Math.max(0, sc.scrollTop + delta));
+    rest = delta - (to - sc.scrollTop);
+    sc.scrollTo({ top: to, behavior });
+  }
+  if (Math.abs(rest) >= 1) window.scrollBy({ top: rest, behavior });
 }
 
 // 복사·붙여넣기 금지 — 절 입력칸이 장을 열 때마다 새로 만들어지므로 만들어질 때마다 걸어준다.
@@ -1198,7 +1194,8 @@ function buildTypingArea(){
     textarea.addEventListener("focus", () => {
       showSourceVerse(i);
       revealTypingRow(row);
-      keepTypingRowInBox(row, true);
+      // 브라우저가 커서를 따라 스스로 옮기는 스크롤이 끝난 다음에 잰다
+      requestAnimationFrame(() => { if (document.activeElement === textarea) keepTypingRowInBox(row, true); });
     });
 
     // 칸을 벗어날 때(Enter로 다음 절 이동, 다른 곳 클릭, 제출 버튼 클릭 등)는 스페이스 없이
@@ -1271,7 +1268,7 @@ document.getElementById("btn-submit").addEventListener("click", async () => {
    계시록 암기
    화면은 3단계: 전체 장(1~22장 박스) → 한 장의 절 목록(체크박스) → 한 절 보기/테스트
    =========================================================== */
-let memoData = null;          // 마지막으로 불러온 /memorize 응답 { users, checks, startDate, startChapter, totalVerses }
+let memoData = null;          // 마지막으로 불러온 /memorize 응답 { checks, startDate, startChapter, myTests … }
 let memoChapterNum = null;    // 지금 열려 있는 장
 let memoOpen = null;          // 지금 열려 있는 절 { chapter, verse, text }
 const memoTextCache = {};     // { [장]: [{ verse, text }] } — 한 번 불러온 본문은 다시 안 부른다
@@ -1405,7 +1402,6 @@ function renderMemoRangeParts(){
         </button>
       </div>`).join("");
 }
-function fixMemoRangePart(){ /* 상자에서 고르므로 고칠 숫자가 없다 */ }
 const memoRangeBox = document.getElementById("memo-range-parts");
 memoRangeBox.addEventListener("click", e => {
   const rm = e.target.closest(".memo-range__remove");
@@ -1544,7 +1540,6 @@ function openMemoRange(){
 }
 
 async function startMemoRange(){
-  memoRangeParts.forEach((_, i) => fixMemoRangePart(i));
   const parts = memoRangeParts.map(p => ({ ...p }));
   if (parts.some(p => !p.chapter || !p.from || !p.to)){ showAlertModal("장과 절을 선택해주세요."); return; }
   const overlap = parts.some((p, i) => parts.some((q, k) => k > i && q.chapter === p.chapter && q.from <= p.to && p.from <= q.to));
@@ -1981,11 +1976,9 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") closeDoneMod
 
 /* ---------- 시험 결과 (내 시험) ---------- */
 let memoReviewTests = [], memoReviewAll = [], memoReviewKind = "exam";
-let memoReviewMode = "mine"; // 내 시험 결과 (예전에는 채점자가 모든 사람 것을 보는 "all"도 있었다)
 // 홈에서 들어오면 지금 모드 쪽(시험 결과/테스트 결과)부터, 새로고침은 보던 쪽 그대로
 async function openMemoReview(e){
   const fromHome = !(e && e.currentTarget && e.currentTarget.id === "btn-memo-review-refresh");
-  memoReviewMode = "mine";
   document.getElementById("btn-memo-review-switch").hidden = false;
   showMemoSection("review");
   document.getElementById("memo-review-detail").hidden = true;
@@ -2023,20 +2016,15 @@ async function renderMemoReviewList(){
   // 목록에 맞은/틀린 개수까지 보여주려면 본문이 필요하다 — 나오는 장들을 한 번씩만 불러온다
   await Promise.all(memoChaptersOf(memoReviewTests).map(c => getRevelationChapterText(c).catch(() => [])));
   if (kind !== memoReviewKind) return; // 불러오는 사이에 다른 쪽을 골랐다
-  const nameOf = n => { const u = (memoData.users || []).find(x => x.name === n); return u && u.nickname ? `${n} · ${u.nickname}` : n; };
 
   list.innerHTML = memoReviewTests.map((t, i) => {
-    const { words } = t.pending ? { words: 0 } : scoreMemoTest(t);
+    const { words } = scoreMemoTest(t);
     const when = new Date(t.at);
     const whenText = isNaN(when) ? "" : `${when.getMonth() + 1}월 ${when.getDate()}일 ${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
     return `
-      <button type="button" class="memo-review-item${memoReviewMode === "mine" ? " memo-review-item--mine" : ""}" data-idx="${i}"${t.pending ? " disabled" : ""}>
-        ${memoReviewMode === "all"
-          ? `<span class="memo-review-item__name">${escapeHtml(nameOf(t.name))}${t.sent ? ` <small class="memo-review-item__sent">결과 보냄</small>` : ""}</span>
-             <span class="memo-review-item__range">${memoRangeLabel(memoPartsOf(t))}</span>`
-          : `<span class="memo-review-item__name">${memoRangeLabel(memoPartsOf(t))}<span class="memo-review-item__date">${whenText}</span>${!t.pending && !t.seen ? ` <small class="memo-review-item__new">새 결과</small>` : ""}</span>`}
-        <span class="memo-review-item__score">${t.pending ? `<small class="memo-review-item__wait">채점 대기</small>` : `오답 ${words}개`}</span>
-        ${memoReviewMode === "all" ? `<span class="memo-review-item__when">${whenText}</span>` : ""}
+      <button type="button" class="memo-review-item memo-review-item--mine" data-idx="${i}">
+        <span class="memo-review-item__name">${memoRangeLabel(memoPartsOf(t))}<span class="memo-review-item__date">${whenText}</span></span>
+        <span class="memo-review-item__score">오답 ${words}개</span>
       </button>`;
   }).join("");
   list.querySelectorAll("[data-idx]").forEach(b => b.addEventListener("click", () => openMemoReviewDetail(Number(b.dataset.idx))));
@@ -2120,7 +2108,7 @@ function openMemoReviewDetail(idx){
   document.getElementById("memo-review-detail").hidden = false;
   document.getElementById("btn-memo-review-refresh").hidden = true;
   document.getElementById("btn-memo-review-switch").hidden = true;
-  document.getElementById("memo-review-title").textContent = memoReviewMode === "all" ? t.name : memoResultName(memoReviewKind === "exam");
+  document.getElementById("memo-review-title").textContent = memoResultName(memoReviewKind === "exam");
   document.getElementById("btn-memo-review-back").textContent = "‹ 목록";
   document.getElementById("memo-review-detail-title").textContent = `${REVELATION.book} ${memoRangeLabel(memoPartsOf(t))}`;
 
@@ -2129,16 +2117,6 @@ function openMemoReviewDetail(idx){
   document.getElementById("memo-review-rows").innerHTML = rowsHTML;
   document.getElementById("memo-review-summary").innerHTML = gradedMemoSummaryHTML(ok, wrong, skipped, words, titles);
   window.scrollTo(0, 0);
-  if (memoReviewMode === "mine" && !t.seen) markMemoResultSeen(t, idx);
-}
-
-// 받은 결과를 처음 열어 보면 "확인"을 남기고 목록의 "새 결과" 표시를 뗀다
-function markMemoResultSeen(t, idx){
-  t.seen = new Date().toISOString();
-  const badge = document.querySelector(`.memo-review-item[data-idx="${idx}"] .memo-review-item__new`);
-  if (badge) badge.remove();
-  api("/memorize", { method: "POST", body: { action: "ackResults", ats: [t.at] } })
-    .catch(() => { /* 표시를 못 남겼으면 다음에 "새 결과"가 한 번 더 보이는 정도라 조용히 넘어간다 */ });
 }
 
 document.getElementById("btn-memo-review").addEventListener("click", openMemoReview);
@@ -3228,12 +3206,6 @@ function canvasColor(css, fallback){
   x.fillStyle = fallback; x.fillStyle = css || fallback;
   return x.fillStyle;
 }
-// 캔버스에 쓸 수 있는 색으로 — 디자인 값(color-mix 등)을 한 번 거쳐 바꾼다
-function canvasColor(css, fallback){
-  const x = (canvasColor.c = canvasColor.c || document.createElement("canvas").getContext("2d"));
-  x.fillStyle = fallback; x.fillStyle = css || fallback;
-  return x.fillStyle;
-}
 // 완성 그림 가운데에 — 맑은 흰 종이 카드(금빛 가는 테두리) 위에 어록 · ── ✝ ── · 출처
 // 완성 그림 테두리 — 그림 바깥을 두르는 금빛 띠 하나 (안쪽 가는 줄 없이). 띠 폭 b, 그 안에 그림이 들어간다
 function drawWinFrame(x, W, H, b){
@@ -3415,7 +3387,6 @@ function tocHTML(){
     }).join("")}</ol>`;
 }
 
-const boardCompose = document.getElementById("board-compose"); // 나눔 입력 칸 — 대화 맨 아래
 // 나눔 칸 자리 — 넓은 화면은 두 쪽을 합친 한 장(view-board), 폰은 오른쪽 쪽(장 자리)
 function mountBoard(){
   const board = document.getElementById("bk-board");
@@ -3431,6 +3402,7 @@ function renderBookPages(){
   if (!homeSec) return;
   const isBoard = homeSec === "board", isSet = homeSec === "settings";
   document.getElementById("bk").classList.toggle("is-board", isBoard);
+  if (isBoard) document.getElementById("bk").classList.remove("is-memo-sec"); // 암기 → 오답·뽑기 → 나눔으로 오면 남아서 나눔 제목이 숨었다
   document.getElementById("bk-board").hidden = !isBoard;
   document.getElementById("bk-settings").hidden = !isSet;
   document.getElementById("bk-chapters").hidden = isBoard || isSet;
@@ -3490,12 +3462,12 @@ function renderBookPages(){
 }
 
 document.getElementById("bk-tabs").addEventListener("click", async e => {
-  const go = e.target.closest("[data-bk-go=gacha]"), t = e.target.closest("[data-bk-sec]");
+  const go = e.target.closest("[data-bk-go]"), t = e.target.closest("[data-bk-sec]");
   if (!go && !t) return;
   // 넘기는 방향은 오른쪽 책갈피 순서(위 → 아래)로 정한다:
   // 지금 책갈피보다 아래 것을 누르면 오른쪽 쪽이 왼쪽으로(앞으로), 위 것을 누르면 왼쪽 쪽이 오른쪽으로(거꾸로)
   const tabs = [...document.querySelectorAll("#bk-tabs .bk__tab")];
-  const curKey = !elOf("view-gacha").hidden ? "gacha" : !elOf("view-admin").hidden ? "settings" : homeSec;
+  const curKey = !elOf("view-gacha").hidden ? "gacha" : !elOf("view-mistake").hidden ? "mistake" : !elOf("view-admin").hidden ? "settings" : homeSec;
   const curIdx = tabs.findIndex(b => (b.dataset.bkSec || b.dataset.bkGo) === curKey);
   const tabRev = curIdx >= 0 ? tabs.indexOf(go || t) < curIdx : null;
   // 지금 펼쳐 둔 책갈피를 또 누르면 아무 일도 없다 (덮거나 처음 화면으로 돌아가지 않는다)
@@ -3509,7 +3481,7 @@ document.getElementById("bk-tabs").addEventListener("click", async e => {
     const snap = canTurn() && !turnPending ? captureView() : null;
     turnPending = true; // 아래 showView가 다시 뜨지 않게
     try {
-      if (go) showView("view-gacha");
+      if (go) showView(`view-${go.dataset.bkGo}`);
       else {
         const sec = t.dataset.bkSec;
         if (sec === "memo"){ openHomeSection("memo"); showView("view-memo"); } // 암기는 바로 암기 첫 화면
@@ -3527,7 +3499,7 @@ document.getElementById("bk-tabs").addEventListener("click", async e => {
     return;
   }
   turnDirOverride = tabRev; queueMicrotask(() => { turnDirOverride = null; });
-  if (go){ showView("view-gacha"); return; }
+  if (go){ showView(`view-${go.dataset.bkGo}`); return; }
   // 펼친 책에서 다른 책갈피로 옮길 때는 바꾸기 전 모습을 먼저 찍어 두고 책장을 넘긴다
   const fromSec = homeSec, toSec = t.dataset.bkSec;
   const pre = fromSec && fromSec !== toSec && canTurn() && !turnPending ? captureView() : null;
@@ -3614,7 +3586,6 @@ document.getElementById("bk-chapters").addEventListener("click", e => {
 // 성경책 디자인 — 기본 제공 흰색 + 관리자가 "책 디자인" 탭에서 올린 디자인 (불러오기는 /themes/themes.js).
 // 관리자가 달마다 정한 디자인을 모든 회원이 같이 본다 (정하지 않은 달은 기본 디자인).
 // <html>에 bk-theme--<디자인> 을 붙여 책과 안내 창이 같은 디자인을 따른다
-function bookThemes(){ return window.bookThemeList().themes; }
 function bookColor(){ return window.bookThemeChosen(); }
 function applyBookColor(c){ return window.bookThemeApply(c); }
 try { localStorage.removeItem("pilsa_book_color"); } catch {} // 예전에 회원이 고르던 값 — 이제 쓰지 않는다
@@ -3671,14 +3642,15 @@ function renderSettingsPages(){
     document.getElementById("bk-settings").innerHTML = prefs;
   }
 }
-function onSettingsClick(e){
+async function onSettingsClick(e){
   const go = e.target.closest("[data-set-go]");
-  if (go){ document.getElementById(go.dataset.setGo === "admin" ? "btn-admin" : "btn-logout").click(); }
+  if (!go || !(await confirmLeaveMemoTest())) return; // 범위 암기 시험 중이면 옮기기 전에 한 번 묻는다
+  if (go.dataset.setGo === "admin") showView("view-admin"); else logout();
 }
 function onSettingsChange(e){
   const cb = e.target.closest("[data-set]"); if (!cb) return;
   if (cb.dataset.set === "dark"){
-    if ((document.documentElement.dataset.theme === "dark") !== cb.checked) themeBtn.click();
+    applyTheme(cb.checked);
   } else if (cb.dataset.set === "askFolder"){
     Marker.setAskFolder(cb.checked);
   } else if (cb.dataset.set === "keepTest"){
@@ -3699,18 +3671,6 @@ function backToHomeBook(book, mode){
   showView("view-home");
 }
 
-// "방금", "5분 전", "3시간 전", "어제", "12월 3일"
-function timeAgo(iso){
-  const t = new Date(iso); if (isNaN(t)) return "";
-  const sec = (Date.now() - t) / 1000;
-  if (sec < 60) return "방금";
-  if (sec < 3600) return `${Math.floor(sec / 60)}분 전`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)}시간 전`;
-  const days = daysBetween(toISODate(t), toISODate(new Date()));
-  if (days === 1) return "어제";
-  if (days < 7) return `${days}일 전`;
-  return t.getFullYear() === new Date().getFullYear() ? `${t.getMonth() + 1}월 ${t.getDate()}일` : `${t.getFullYear()}. ${t.getMonth() + 1}. ${t.getDate()}.`;
-}
 // 프로필 — 카톡처럼 진한 색 둥근 네모에 흰 글자. 색은 이름마다 늘 같게 (익명은 회색 사람 모양)
 const AVATAR_COLORS = ["#E8833A", "#D9534F", "#3B8FD9", "#2FA572", "#8E5BD0", "#D4A017", "#E0609A", "#2BA3B5", "#6B7FD7", "#B8733A"];
 function avatarHTML(author, anonymous){
@@ -3915,10 +3875,15 @@ function onPhotoUi(e){
   if (x){ (form._photos || []).splice(+x.dataset.pendingPhoto, 1); setPending(form); return true; }
   return false;
 }
-function onPhotoPicked(e){
+// 내 컴퓨터의 시험용 주소 — 글은 진짜 시트로 가지만 사진은 이 컴퓨터에만 남아, 실제 사이트에서는 사진이 비어 보인다
+const IS_LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
+async function onPhotoPicked(e){
   const inp = e.target.closest(".chat-photo-input"); if (!inp) return;
-  const form = inp.closest("form"), files = [...inp.files].filter(f => f.type.startsWith("image/"));
+  const form = inp.closest("form"), picked = [...inp.files], files = picked.filter(f => f.type.startsWith("image/"));
   inp.value = "";
+  if (files.length < picked.length) showAlertModal("올릴 수 없는 사진이 있어요.\nJPG나 PNG로 바꿔서 올려 주세요.");
+  if (!files.length) return;
+  if (IS_LOCAL && !(await showConfirmModal("지금은 시험용 주소예요.\n여기서 올린 사진은 이 컴퓨터에서만 보이고, 다른 사람에게는 보이지 않아요.", "그래도 올리기"))) return;
   form._photos = [...(form._photos || []), ...files];
   if (form._photos.length > 4){ form._photos = form._photos.slice(0, 4); showAlertModal("사진은 한 번에 네 장까지 올릴 수 있어요."); }
   setPending(form);
@@ -3946,6 +3911,20 @@ async function buildChatText(form, words){
   const tags = ids.map(id => `[[p:${id}]]`).join("") + (st ? `[[s:${st}]]` : "");
   return tags + (tags && words ? "\n" : "") + words;
 }
+// 사진을 못 불러오면 두 번 더 해 보고, 그래도 안 되면 그 자리에 알린다
+function reloadPhoto(btn, tries){
+  btn.dataset.tries = tries; btn.classList.remove("is-fail");
+  const img = btn.querySelector("img"); img.loading = "eager";
+  img.src = `/api/photos/${encodeURIComponent(btn.dataset.photoView)}?r=${Date.now()}`;
+}
+document.getElementById("board-list").addEventListener("error", e => {
+  const btn = e.target.closest && e.target.closest(".chat-photo"); if (!btn) return;
+  const tries = Number(btn.dataset.tries) || 0;
+  if (tries < 2){ setTimeout(() => { if (btn.isConnected) reloadPhoto(btn, tries + 1); }, 1500 * (tries + 1)); return; }
+  btn.dataset.fail = IS_LOCAL ? "이 컴퓨터에는 없는 사진이에요. 실제 사이트에서 확인해 주세요." : "사진을 불러오지 못했어요. 눌러서 다시 시도";
+  btn.setAttribute("aria-label", btn.dataset.fail);
+  btn.classList.add("is-fail");
+}, true);
 // 사진 크게 보기
 function openPhotoView(id){
   let box = document.getElementById("photo-view");
@@ -4127,7 +4106,7 @@ document.getElementById("board-list").addEventListener("click", async e => {
   if (quick){ closeReactRow(); toggleReact(p, quick.dataset.reactQuick); return; }
 
   const pv = e.target.closest("[data-photo-view]");
-  if (pv){ openPhotoView(pv.dataset.photoView); return; }
+  if (pv){ if (pv.classList.contains("is-fail")) reloadPhoto(pv, 2); else openPhotoView(pv.dataset.photoView); return; }
   // 달린 반응 — 한 번 누르면 내 반응을 달고/빼고, 꾹 누르면 누가 달았는지 (아래 reactHold)
   const react = e.target.closest("[data-react]");
   if (react){
@@ -4577,10 +4556,11 @@ document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
     document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(b => b.classList.remove("is-active"));
     btn.classList.add("is-active");
     setAdminPick(btn.dataset.adminTab, btn.textContent); // 좁은 화면 목록도 같은 메뉴로
-    ["members","content","memoplan","gacha","design","stickers"].forEach(t =>
+    ["members","content","memoplan","mistakes","gacha","design","stickers"].forEach(t =>
       document.getElementById(`admin-${t}`).hidden = t !== btn.dataset.adminTab);
     if (btn.dataset.adminTab === "content"){ jumpToFirstEmptyChapter(); loadAssignCal("pilsa"); }
     if (btn.dataset.adminTab === "memoplan"){ loadAssignCal("memo"); loadMemoTitlesAdmin(); loadAdminMemoTests(); renderMemoArtAdmin(); refreshBookThemes().then(d => { if (d) renderMemoArtAdmin(); }); } // 암기 결과도 암기 안에
+    if (btn.dataset.adminTab === "mistakes") Mistake.openAdmin(); // mistake.js
     if (btn.dataset.adminTab === "gacha") loadAdminGacha(); // gacha.js
     if (btn.dataset.adminTab === "design") loadAdminDesign();
     if (btn.dataset.adminTab === "stickers") loadAdminStickers();
@@ -4656,6 +4636,7 @@ async function renderAdmin(){
   catch (err){ membersEl.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
 
   renderAdminMembers(data.users);
+  if (!document.getElementById("admin-mistakes").hidden) Mistake.openAdmin();
   loadAdminMemoPlan();
 }
 

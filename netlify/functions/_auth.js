@@ -1,27 +1,31 @@
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
+const store = require("./_store");
+const { fail } = require("./_http");
 
-// JWT_SECRET이 없으면(로컬 테스트) 개발용 기본값을 씀 — 배포 전 반드시 Netlify 환경변수로 설정할 것
-const JWT_SECRET = process.env.JWT_SECRET || "local-dev-insecure-secret-change-me";
-if (!process.env.JWT_SECRET){
-  console.warn("[_auth] JWT_SECRET 환경변수가 없어 로컬 개발용 기본값을 사용합니다. 배포 전 반드시 설정하세요.");
-}
+// 로그인 표에 찍는 도장. JWT_SECRET이 없으면 서버만 아는 구글 열쇠에서 만들고, 그것도 없으면(시험용) 켤 때마다 새로 정한다.
+// 코드에 적힌 기본값은 두지 않는다 — 코드를 본 사람이 관리자 표를 만들 수 있다
+const SECRET = process.env.JWT_SECRET
+  || (process.env.GOOGLE_PRIVATE_KEY ? crypto.createHash("sha256").update("pilsa-jwt:" + process.env.GOOGLE_PRIVATE_KEY).digest("hex")
+    : crypto.randomBytes(32).toString("hex"));
 
-// Authorization: Bearer <token> 헤더에서 사용자 정보를 검증/추출
-function requireUser(event){
-  const header = event.headers.authorization || event.headers.Authorization || "";
-  const token = header.replace(/^Bearer\s+/i, "");
-  if (!token) throw { statusCode: 401, message: "로그인이 필요해요." };
-  try {
-    return jwt.verify(token, JWT_SECRET); // { name, role, nickname }
-  } catch {
-    throw { statusCode: 401, message: "세션이 만료됐어요. 다시 로그인해주세요." };
-  }
-}
+const signToken = user => jwt.sign({ name: user.name }, SECRET, { expiresIn: "7d" });
 
-function requireAdmin(event){
-  const user = requireUser(event);
-  if (user.role !== "admin") throw { statusCode: 403, message: "관리자만 접근할 수 있어요." };
+// 표는 "누구인지"만 믿는다. 지금도 활성 회원인지, 관리자인지는 회원 탭이 정한다
+async function requireUser(event){
+  const token = (event.headers.authorization || event.headers.Authorization || "").replace(/^Bearer\s+/i, "");
+  if (!token) fail(401, "로그인이 필요해요.");
+  let name;
+  try { ({ name } = jwt.verify(token, SECRET)); } catch { fail(401, "세션이 만료됐어요. 다시 로그인해주세요."); }
+  const user = (await store.getUsers()).find(u => u.name === name);
+  if (!user || user.status !== "approved") fail(401, "사용할 수 없는 계정이에요. 관리자에게 문의해주세요.");
   return user;
 }
 
-module.exports = { requireUser, requireAdmin, JWT_SECRET };
+async function requireAdmin(event){
+  const user = await requireUser(event);
+  if (user.role !== "admin") fail(403, "관리자만 접근할 수 있어요.");
+  return user;
+}
+
+module.exports = { requireUser, requireAdmin, signToken };
