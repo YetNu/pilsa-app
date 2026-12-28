@@ -2742,6 +2742,10 @@ document.getElementById("memo-admin-names").addEventListener("click", e => {
   const b = e.target.closest(".memo-admin-name");
   if (b) openAdminMemoPerson(b.dataset.name);
 });
+// 펼친 사람의 이름을 누르면 닫고 이름 목록으로
+document.getElementById("memo-admin-title").addEventListener("click", e => {
+  if (e.target.closest(".memo-admin__who")) renderAdminMemoNames();
+});
 function memoTimeText(iso){
   const d = new Date(iso);
   return isNaN(d) ? "" : `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -2749,7 +2753,7 @@ function memoTimeText(iso){
 async function openAdminMemoPerson(name){
   memoAdminName = name;
   memoAdminShow("list");
-  document.getElementById("memo-admin-title").textContent = name;
+  document.getElementById("memo-admin-title").innerHTML = `<button type="button" class="memo-admin__who" title="닫기">${escapeHtml(name)}</button>`;
   const el = document.getElementById("memo-admin-list");
   const mine = memoAdminTests.filter(t => t.name === name);
   if (!mine.length){ el.innerHTML = `<p class="form-note">${memoKindName(memoAdminKind)} 기록이 없어요.</p>`; return; }
@@ -3532,7 +3536,7 @@ function phoneTocBack(){
 const backTarget = () => elOf("bk").classList.contains("is-reading") ? GOBACK_IDS.map(elOf).find(shownInBook)
   : phoneTocBack() ? elOf("btn-bk-toc") : null;
 function updateGoback(){
-  const btn = elOf("bk-goback"), back = !!backTarget();
+  const btn = elOf("bk-goback"), back = !!(Mistake.back() || backTarget()); // mistake.js — 오답노트의 작성·이전 기록
   if (btn.classList.contains("is-back") === back) return;
   btn.classList.toggle("is-back", back);
   const label = back ? "뒤로" : "책 덮기";
@@ -3542,6 +3546,7 @@ function updateGoback(){
 new MutationObserver(() => queueMicrotask(updateGoback)).observe(elOf("bk-reader-page"), { subtree: true, attributes: true, attributeFilter: ["hidden"] });
 new MutationObserver(() => queueMicrotask(updateGoback)).observe(elOf("bk"), { attributes: true, attributeFilter: ["class"] });
 document.getElementById("bk-goback").addEventListener("click", () => {
+  const inNote = Mistake.back(); if (inNote){ inNote(); return; }
   const prev = backTarget();
   if (prev){ backTurnUntil = performance.now() + 1500; prev.click(); return; } // 앞 단계가 있으면 한 단계 뒤로 (넘김은 거꾸로)
   // 그 밖에는 어느 화면에서든 바로 책을 덮는다

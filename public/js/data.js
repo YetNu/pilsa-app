@@ -276,12 +276,8 @@ const MISTAKE = {
     "공연동작": [],
   },
   SONG: "공연동작",
-  TYPE: ["동작 누락", "틀린 동작", "박자 빠름", "박자 느림", "자세 불량", "동작 각도 불량", "대형 이탈", "간격 이탈", "시선 불량", "절도 부족"],
-  LV: ["적음", "보통", "많음"],
-  ST: [["need", "교정 필요"], ["doing", "교정 진행 중"], ["done", "교정 완료"]],
+  ST: [["pass", "통과"], ["fail", "불통과"]],
 };
-// 실수가 남아 있으면 교정 완료로 둘 수 없다 — 유형이 하나라도 있거나 강도가 보통·많음일 때
-const mistakeCanDone = o => !o.type.length && !["보통", "많음"].includes(o.lv);
 
 /* Netlify Functions(Node)에서도 같은 배정/본문 로직을 재사용하기 위한 export
    (브라우저에서는 module이 없어 이 블록이 그냥 무시됨) */
@@ -289,6 +285,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     CHAPTER_SEQUENCE, BIBLE_BOOKS, REVELATION, MEMO_DEFAULT_START_CHAPTER,
     dateToDayIndices, getMemoVersesForDate, isOverride, isPilsaChapter, isValidRevelationVerse,
-    memoTitleRanges, normalizeMemoTitles, normalizeVerseText, addDays, MISTAKE, mistakeCanDone,
+    memoTitleRanges, normalizeMemoTitles, normalizeVerseText, addDays, MISTAKE,
   };
 }

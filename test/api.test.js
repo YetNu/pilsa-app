@@ -203,35 +203,48 @@ test("형광펜 폴더: 한 절을 여러 폴더에 담고, 폴더를 지우거�
   assert.equal((await post({ action: "setFolders", ...at, verse: 8, folders: [] })).status, 404);
 });
 
-test("오답노트: 관리자가 적은 기록을 본인만 보고, 같은 날 다시 저장하면 고른 항목만 바뀐다", async () => {
+test("오답노트: 본인과 관리자가 적고, 부족한 점은 본인만 적고, 기록은 본인만 보고, 같은 날 다시 저장하면 고른 항목만 바뀐다", async () => {
   const admin = await tokenOf("관리자"), token = await tokenOf("가람"), other = await tokenOf("나래");
-  const item = o => ({ type: [], lv: "", st: "need", memo: "", ...o });
+  const item = (st = "fail") => ({ st });
+  const own = (items, date = "2026-12-20", name = "가람", who = token) => req("POST", "/api/mistakes", { token: who, body: { action: "save", name, date, items } });
   const save = (items, date = "2026-12-20", name = "가람") => req("POST", "/api/mistakes", { token: admin, body: { action: "save", name, date, items } });
   // 탭이 아직 없어도 빈 기록으로 열리고, 처음 저장할 때 머리글과 함께 만들어진다
   assert.deepEqual(await req("GET", "/api/mistakes", { token }).then(r => [r.status, r.days, r.songs]), [200, [], []]);
   assert.equal(tabs.has("오답기록"), false);
-  assert.equal((await save({ "기본제식|좌향좌": item({ type: ["시선 불량", "박자 느림"], lv: "보통", memo: " 늦어요 " }), "해군동작|아홉": item() })).updated, false);
+  assert.equal((await save({ "기본제식|좌향좌": item(), "해군동작|아홉": item() })).updated, false);
   await save({ "기본제식|좌향좌": item() }, "2026-12-26");
-  const again = await save({ "해군동작|아홉": item({ lv: "적음", st: "done" }) });
+  assert.equal((await own({ "기본제식|좌향좌": { st: "fail", memo: " 늦어요 " } })).days[1].items["기본제식|좌향좌"].memo, "늦어요");
+  // 관리자가 다시 저장해도 단원이 적은 글은 남는다
+  const again = await save({ "해군동작|아홉": item("pass"), "기본제식|좌향좌": { st: "fail", memo: "관리자 글" } });
   assert.equal(again.updated, true);
+  // 단원은 관리자가 적지 않은 항목도 스스로 적을 수 있고, 남의 기록에는 못 적는다
+  assert.deepEqual((await own({ "기본제식|우향우": { st: "pass", memo: "" } }, "2026-12-19", "나래", other)).days.map(d => d.date), ["2026-12-19"]);
+  assert.equal((await own({ "기본제식|좌향좌": item() }, "2026-12-20", "가람", other)).status, 403);
+  assert.equal((await own({ "기본제식|좌향좌": { st: "fail", memo: "가".repeat(501) } })).status, 400);
   const { days } = await req("GET", "/api/mistakes", { token });
   assert.deepEqual(days.map(d => d.date), ["2026-12-26", "2026-12-20"]);
-  assert.deepEqual(days[1].items, { "기본제식|좌향좌": { type: ["박자 느림", "시선 불량"], lv: "보통", st: "need", memo: "늦어요" }, "해군동작|아홉": { type: [], lv: "적음", st: "done", memo: "" } });
+  assert.deepEqual(days[1].items, { "기본제식|좌향좌": { st: "fail", memo: "늦어요" }, "해군동작|아홉": { st: "pass", memo: "" } });
   // 시트에는 항목마다 한 줄 — 다시 저장한 항목은 줄이 늘지 않고 그 줄이 바뀐다
   const sheet = tabs.get("오답기록").rows;
   assert.deepEqual(sheet[0].slice(0, 4), ["이름", "연습 일자", "구간", "세부 항목"]);
-  assert.deepEqual(sheet.slice(1).map(r => r.slice(0, 8)), [
-    ["가람", "2026-12-20", "기본제식", "좌향좌", "박자 느림, 시선 불량", "보통", "교정 필요", "늦어요"],
-    ["가람", "2026-12-20", "해군동작", "아홉", "", "적음", "교정 완료", ""],
-    ["가람", "2026-12-26", "기본제식", "좌향좌", "", "", "교정 필요", ""]]);
+  assert.deepEqual(sheet.slice(1).filter(r => r[0] === "가람").map(r => r.slice(0, 8)), [
+    ["가람", "2026-12-20", "기본제식", "좌향좌", "", "", "불통과", "늦어요"],
+    ["가람", "2026-12-20", "해군동작", "아홉", "", "", "통과", ""],
+    ["가람", "2026-12-26", "기본제식", "좌향좌", "", "", "불통과", ""]]);
+  // 예전 방식으로 적힌 기록도 읽는다 — 교정 완료 = 통과, 나머지 = 불통과. 다시 저장해도 옛 칸은 지우지 않는다
+  sheet[1][4] = "박자 느림"; sheet[1][5] = "보통"; sheet[1][6] = "교정 진행 중"; sheet[2][6] = "교정 완료";
+  await save({ "공군1동작|십이-원": item() });
+  assert.deepEqual(Object.values((await req("GET", "/api/mistakes", { token })).days[1].items).map(o => o.st), ["fail", "pass", "fail"]);
+  await save({ "기본제식|좌향좌": item("pass") });
+  assert.deepEqual(tabs.get("오답기록").rows[1].slice(4, 8), ["박자 느림", "보통", "통과", "늦어요"]);
   // 남의 기록은 못 본다
-  assert.deepEqual((await req("GET", "/api/mistakes", { token: other })).days, []);
+  assert.deepEqual((await req("GET", "/api/mistakes", { token: other })).days.map(d => d.date), ["2026-12-19"]);
   for (const q of ["name=가람", "admin=1"]) assert.equal((await req("GET", `/api/mistakes?${q}`, { token: other })).status, 403, q);
   assert.equal((await req("GET", "/api/mistakes?name=가람", { token: admin })).days.length, 2);
   assert.deepEqual((await req("GET", "/api/mistakes?admin=1", { token: admin })).users, ["관리자", "가람", "나래"]);
-  // 잘못된 기록은 받지 않는다 — 실수가 남은 교정 완료, 없는 항목·값·날짜
-  for (const bad of [save({ "기본제식|좌향좌": item({ type: ["박자 느림"], st: "done" }) }), save({ "기본제식|좌향좌": item({ lv: "많음", st: "done" }) }), save({ "기본제식|없음": item() }), save({ "constructor|name": item() }),
-    save({ "기본제식|좌향좌": item({ type: ["없는 유형"] }) }), save({ "기본제식|좌향좌": item({ memo: "가".repeat(501) }) }), save({}), save({ "기본제식|좌향좌": item() }, "2026-02-30")]) assert.equal((await bad).status, 400);
+  // 잘못된 기록은 받지 않는다 — 없는 항목·값·날짜
+  for (const bad of [save({ "기본제식|좌향좌": item("") }), save({ "기본제식|좌향좌": item("need") }), save({ "기본제식|없음": item() }), save({ "constructor|name": item() }),
+    save({}), save({ "기본제식|좌향좌": item() }, "2026-02-30")]) assert.equal((await bad).status, 400);
   assert.equal((await save({ "기본제식|좌향좌": item() }, "2026-12-20", "대기")).status, 404);
   assert.equal((await req("GET", "/api/mistakes", { token })).days.length, 2);
 });
@@ -242,7 +255,7 @@ test("오답노트 공연곡: 이름을 바꿔도 기록이 이어지고, 지우
   assert.equal(song.name, "첫 곡");
   assert.equal((await post({ action: "addSong", name: "첫 곡" })).status, 400);
   assert.equal((await post({ action: "addSong", name: " " })).status, 400);
-  const key = `공연동작|${song.id}`, items = { [key]: { type: [], lv: "", st: "doing", memo: "" } };
+  const key = `공연동작|${song.id}`, items = { [key]: { st: "fail" } };
   assert.equal((await post({ action: "save", name: "나래", date: "2026-12-20", items })).status, 200);
   assert.deepEqual((await post({ action: "renameSong", id: song.id, name: "새 이름" })).songs, [{ id: song.id, name: "새 이름" }]);
   assert.equal(tabs.get("오답기록").rows.at(-1)[3], "새 이름"); // 지난 기록에 적힌 곡 이름도 바뀐다

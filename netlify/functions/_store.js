@@ -20,7 +20,7 @@ const TABS = {
 };
 const CHAPTERS = ["본문", "D"];     // 책 | 장 | 절 | 내용 — 성경 전체(약 3만 줄)라 따로 읽는다
 // 오답노트 — 다른 탭과 따로 읽는다 (기록이 많이 쌓여도 로그인·필사가 느려지지 않고, 탭이 없어도 멈추지 않게). 탭은 처음 저장할 때 앱이 만든다
-const MISTAKES = ["오답기록", "J", ["이름", "연습 일자", "구간", "세부 항목", "실수 유형", "실수 강도", "개선 상태", "특이사항", "저장 시각", "곡 번호"]];
+const MISTAKES = ["오답기록", "J", ["이름", "연습 일자", "구간", "세부 항목", "실수 유형", "실수 강도", "개선 상태", "부족한 점", "저장 시각", "곡 번호"]]; // 실수 유형·강도는 이제 쓰지 않는 칸 (옛 기록만)
 const SONGS = ["오답공연곡", "B", ["번호", "이름"]];
 const at = ([title], a1) => `'${title}'!${a1}`;
 const all = tab => at(tab, `A2:${tab[1]}`);
@@ -292,15 +292,15 @@ const deleteGachaLog = (name, time) => deleteRow("gachaLog", isLog(name, time));
 const songList = data => data.songs.filter(r => r[0]).map(r => ({ id: r[0], name: r[1] || "" }));
 const mistakeKey = r => `${r[2]}|${r[2] === MISTAKE.SONG ? r[9] : r[3]}`;
 const getMistakeSongs = async () => songList(await mistakes.get());
-// 한 사람의 기록 [{ date, items: { "구간|세부 항목": { type, lv, st, memo } } }], 최근 날짜부터
+// 한 사람의 기록 [{ date, items: { "구간|세부 항목": { st, memo } } }], 최근 날짜부터.
+// 2026-12-28 전의 기록은 "교정 완료"를 통과로, "교정 필요"·"교정 진행 중"을 불통과로 본다
 async function getMistakes(name){
   const days = new Map();
   (await mistakes.get()).rows.forEach(r => {
     if (r[0] !== name || !/^\d{4}-\d{2}-\d{2}$/.test(r[1] || "")) return;
     if (!days.has(r[1])) days.set(r[1], {});
     days.get(r[1])[mistakeKey(r)] = {
-      type: MISTAKE.TYPE.filter(t => (r[4] || "").split(",").some(x => x.trim() === t)), lv: MISTAKE.LV.includes(r[5]) ? r[5] : "",
-      st: (MISTAKE.ST.find(([, label]) => label === r[6]) || MISTAKE.ST[0])[0], memo: r[7] || "",
+      st: ["통과", "교정 완료"].includes(r[6]) ? "pass" : "fail", memo: r[7] || "",
     };
   });
   return [...days].map(([date, items]) => ({ date, items })).sort((a, b) => b.date.localeCompare(a.date));
@@ -329,8 +329,9 @@ async function saveMistakes(name, date, items){
   const data = await mistakes.get(), songs = songList(data), time = now(), added = [], changed = [];
   Object.entries(items).forEach(([key, o]) => {
     const [part, detail] = key.split("|"), song = part === MISTAKE.SONG && songs.find(s => s.id === detail);
-    const row = [name, date, part, song ? song.name : detail, o.type.join(", "), o.lv, MISTAKE.ST.find(([v]) => v === o.st)[1], o.memo, time, song ? detail : ""];
-    const i = data.rows.findLastIndex(r => r[0] === name && r[1] === date && mistakeKey(r) === key);
+    const i = data.rows.findLastIndex(r => r[0] === name && r[1] === date && mistakeKey(r) === key), old = data.rows[i] || [];
+    // memo가 없으면(관리자가 저장할 때) 단원이 적은 부족한 점은 그대로 둔다. 옛 실수 유형·강도도
+    const row = [name, date, part, song ? song.name : detail, old[4] || "", old[5] || "", MISTAKE.ST.find(([v]) => v === o.st)[1], o.memo ?? (old[7] || ""), time, song ? detail : ""];
     if (i < 0) added.push(row); else changed.push([i, row]);
   });
   await writing(mistakes, async sheets => {

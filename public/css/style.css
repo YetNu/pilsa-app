@@ -135,8 +135,8 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 /* 큰 상자·사진은 같은 비율이면 너무 많이 움직여서 조금만 */
 .admin-pick__btn, .chat-photo, .memo-review-item, .bible-book, .memo-admin-name{ --press:.97; }
 /* 가로로 긴 줄은 작아지지 않는다 (양옆에 틈이 생겨 보였다) — 누르는 동안 줄 전체 색만 살짝 진하게 */
-.bk-toc__book, .bk-set__btn, .admin-fold__head, .gacha-fold, .hl-item__go, .mn-card__top, .mn-unfold{ --press:1; }
-:is(.bk-toc__book, .bk-set__btn, .admin-fold__head, .hl-item__go):active{ box-shadow: inset 0 0 0 100vmax rgba(var(--ink-rgb),.05); }
+.bk-toc__book, .bk-set__btn, .admin-fold__head, .memo-admin__who, .gacha-fold, .hl-item__go, .mn-fail{ --press:1; }
+:is(.bk-toc__book, .bk-set__btn, .admin-fold__head, .memo-admin__who, .hl-item__go):active{ box-shadow: inset 0 0 0 100vmax rgba(var(--ink-rgb),.05); }
 /* 칸 안에 단추가 들어 있는 것(암기 장·절 칸)은 글자만 줄지 않고 칸 전체가 눌린다 */
 .memo-chapter-box:has(> .memo-chapter-box__main:active), .memo-verse-item:has(> .memo-verse-item__btn:active){ scale:.94; }
 .memo-chapter-box__main:active, .memo-verse-item__btn:active{ scale:none; }
@@ -704,6 +704,9 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 .memo-kind-toggle button{ border:0; border-radius:9px; padding:6px 16px; background:transparent; cursor:pointer; font: inherit; font-weight:600; font-size:.9rem; color: var(--ink-soft); }
 .memo-kind-toggle button.is-active{ background: var(--card); color: var(--ink); box-shadow: var(--btn-shadow); }
 .memo-kind-toggle small{ margin-left:4px; font-weight:400; color: var(--ink-soft); }
+.memo-admin__head h5:has(.memo-admin__who){ flex:1; min-width:0; } /* 이름 줄 전체가 닫는 단추 */
+.memo-admin__who{ display:block; width:calc(100% + 40px); min-height:44px; margin:0 -20px -10px; padding:0 20px; text-align:left; border:0; border-radius:0; background:none; color:inherit; font:inherit; cursor:pointer; }
+.memo-admin__who:hover{ background: rgba(var(--accent-rgb, 201,162,94), .06); } /* 칸 제목(.admin-fold__head)과 같은 색 */
 .memo-admin-names{ display:flex; flex-wrap:wrap; gap:8px; }
 .memo-admin-name{ border:0; border-radius:999px; padding:9px 16px; background: var(--card); box-shadow: var(--btn-shadow); cursor:pointer; font: inherit; font-weight:600; color: var(--ink); }
 .memo-admin-name small{ margin-left:4px; font-weight:400; color: var(--ink-soft); }
@@ -3762,11 +3765,9 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 #bk-reader-page #memo-home{ padding-top:0; }
 #view-mistake .mn-page > .mn-head:first-child, #view-mistake .mn-page > .mn-g:first-child > .mn-head{
   box-sizing:border-box; min-height: var(--hd-h); flex-wrap:nowrap; padding-bottom:8px; border-bottom-color: rgba(var(--bk-gold-rgb),.35); }
-#view-mistake .mn-page:first-child > .mn-head:first-child h2{ font-size: calc(var(--hd-fs) * 1.45); line-height:1.55; letter-spacing:.2em; }
-#view-mistake .mn-page > .mn-head:first-child .mn-sw{ padding:2px; }
-#view-mistake .mn-page > .mn-head:first-child .mn-sw button{ min-height:30px; }
+#view-mistake .mn-page > .mn-head:first-child h2{ font-size: calc(var(--hd-fs) * 1.45); line-height:1.55; letter-spacing:.2em; }
 @media (min-width: 800px){
-  #view-mistake .mn-page > .mn-head:first-child, #view-mistake .mn-page > .mn-g:first-child > .mn-head{ margin-left:-3px; margin-right:-10px; } /* 줄 양끝도 다른 쪽과 같게 (배터리 꼭지 자리만큼 넓힘) */
+  #view-mistake .mn-page > .mn-head:first-child, #view-mistake .mn-page > .mn-g:first-child > .mn-head{ margin-left:-3px; margin-right:-10px; } /* 줄 양끝도 다른 쪽과 같게 (스크롤 칸 여백만큼 넓힘) */
   #view-mistake .mn-page > .mn-head:first-child :is(h2, h3), #view-mistake .mn-page > .mn-g:first-child > .mn-head :is(h2, h3){ font: 700 calc(var(--hd-fs) * 1.45)/1.55 var(--serif); letter-spacing:.2em; } /* 오른쪽 쪽 제목도 같은 크기로 */
   /* 읽는 쪽의 시작 높이를 책장(구약·설정)의 제목 시작 높이로 (뽑기는 alignGachaHead가 맞춘다) */
   .bk__reader-scroll:has(> #view-mistake:not([hidden]), > #view-board:not([hidden]), > #view-memo:not([hidden]) > #memo-home:not([hidden])){
@@ -3777,12 +3778,7 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
   #bk.is-reading #bk-reader-page{ padding-top:30px !important; }
   #bk-reader-page .bk__reader-scroll{ padding-top:0; }
   #bk-reader-page #memo-home .memo-home__head{ margin-left:0; margin-right:0; }
-  /* 줄의 오른쪽 끝도 같게 — 스크롤바(4px)나 배터리 꼭지 자리(7px) 때문에 짧아지지 않게 */
+  /* 줄의 오른쪽 끝도 같게 — 스크롤바(4px) 때문에 짧아지지 않게 */
   #bk-reader-page .bk__reader-scroll > *{ width: calc(var(--rd-w, 100%) - 56px); }
-  #view-mistake .mn-page > .mn-head:first-child{ margin-right:-7px; }
   #bk-reader-page #view-gacha .gacha-tabs{ box-sizing:border-box; height: var(--hd-h); border-bottom-color: rgba(var(--bk-gold-rgb),.35); }
-}
-@media (max-width: 359.98px), (min-width: 800px) and (max-width: 999.98px){ /* 아주 좁은 폰·두 쪽이 좁은 태블릿 — 오답노트 제목 옆 단추가 줄 밖으로 나가지 않게 */
-  #view-mistake .mn-page:first-child > .mn-head:first-child h2{ letter-spacing:.08em; }
-  #view-mistake .mn-page > .mn-head:first-child .mn-sw button{ padding:0 5px; font-size:.75rem !important; }
 }
