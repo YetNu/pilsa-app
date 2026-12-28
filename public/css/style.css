@@ -699,11 +699,6 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 .memo-admin__head{ display:flex; align-items:center; gap:10px; margin-bottom:12px; }
 .memo-admin__head h4, .memo-admin__head h5{ margin:0; font-size:1.05rem; }
 /* 암기 시험 / 암기 테스트 고르기 (내 결과, 관리자 암기 결과) */
-.memo-kind-toggle{ display:inline-grid; grid-template-columns:1fr 1fr; gap:4px; padding:3px; border-radius:12px; background: var(--paper); margin-bottom:14px; }
-.memo-kind-toggle[hidden]{ display:none; }
-.memo-kind-toggle button{ border:0; border-radius:9px; padding:6px 16px; background:transparent; cursor:pointer; font: inherit; font-weight:600; font-size:.9rem; color: var(--ink-soft); }
-.memo-kind-toggle button.is-active{ background: var(--card); color: var(--ink); box-shadow: var(--btn-shadow); }
-.memo-kind-toggle small{ margin-left:4px; font-weight:400; color: var(--ink-soft); }
 .memo-admin__head h5:has(.memo-admin__who){ flex:1; min-width:0; } /* 이름 줄 전체가 닫는 단추 */
 .memo-admin__who{ display:block; width:calc(100% + 40px); min-height:44px; margin:0 -20px -10px; padding:0 20px; text-align:left; border:0; border-radius:0; background:none; color:inherit; font:inherit; cursor:pointer; }
 .memo-admin__who:hover{ background: rgba(var(--accent-rgb, 201,162,94), .06); } /* 칸 제목(.admin-fold__head)과 같은 색 */
@@ -1339,23 +1334,24 @@ body.is-home #view-home{ padding-top:0; }
 
 /* 설정 */
 .bk__settings{ flex:1; min-height:0; overflow-y:auto; margin-top:6px; }
-.bk-set__group{ margin: 16px 0 6px; font-size:.78rem; font-weight:700; letter-spacing:.08em; color: var(--ink-soft); }
+.bk-set__group{ margin: 16px 0 6px; font-size:1rem; font-weight:700; letter-spacing:.08em; color: var(--ink-soft); }
 .bk-set__row{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding: 12px 2px; border-bottom: 1px solid var(--bk-paper-edge); cursor:pointer; }
-.bk-set__label{ display:flex; flex-direction:column; gap:3px; font-size:.95rem; color: var(--ink); }
-.bk-set__label small{ font-size:.76rem; color: var(--ink-soft); line-height:1.45; }
+.bk-set__label{ display:flex; flex-direction:column; gap:4px; font-size:1.25rem; color: var(--ink); }
+.bk-set__label small{ font-size:1rem; color: var(--ink-soft); line-height:1.45; }
 .bk-set__switch{ flex:none; }
 /* 색은 themes/themes.js 의 swatch */
-.bk-set__me{ display:flex; align-items:center; gap:12px; padding: 16px 2px 14px; }
+.bk-set__me{ display:flex; align-items:center; gap:16px; padding: 22px 2px 20px; }
 .bk-set__me div{ display:flex; flex-direction:column; gap:2px; }
-.bk-set__me b{ font-size:1.05rem; color: var(--ink); }
-.bk-set__me small{ font-size:.78rem; color: var(--ink-soft); }
-.bk-set__avatar{ width:44px; height:44px; border-radius:50%; display:grid; place-items:center; font-family: var(--serif); font-weight:700; font-size:1.15rem; color:#fff; background: linear-gradient(135deg, var(--gold), #C2410C); }
+.bk-set__me b{ font-size:1.375rem; color: var(--ink); }
+.bk-set__me small{ font-size:1.0625rem; color: var(--ink-soft); }
+.bk-set__avatar{ flex:none; width:60px; height:60px; border-radius:50%; display:grid; place-items:center; font-family: var(--serif); font-weight:700; font-size:1.5rem; color:#fff; background: linear-gradient(135deg, var(--gold), #C2410C); }
 .bk-set__btn{
-  width:100%; display:flex; align-items:center; justify-content:space-between; padding: 12px 4px; border:none; border-top: 1px solid var(--bk-paper-edge);
-  background:transparent; cursor:pointer; font-size:.95rem; color: var(--ink); text-align:left;
+  width:100%; display:flex; align-items:center; justify-content:space-between; min-height:68px; padding: 14px 4px; border:none; border-top: 1px solid var(--bk-paper-edge);
+  background:transparent; cursor:pointer; font-size:1.25rem; color: var(--ink); text-align:left;
 }
 .bk-set__btn:hover{ background: rgba(var(--ink-rgb),.04); }
-.bk-set__btn span{ color: var(--ink-soft); }
+.bk-set__btn span{ color: var(--ink-soft); font-size:1.5rem; line-height:1; }
+.bk__back[data-sec="settings"] .bk-toc__head small{ font-size:1.0625rem; }
 .bk-set__btn.is-danger{ color: var(--red, #D92D20); }
 /* 그림으로 만든 디자인 — 설정 글씨가 바탕 그림에 묻히지 않게 그림 위에 종이색을 덮고, 작은 글씨·줄·화살표를 진하게 */
 :root[class*="bk-theme--d"] .bk .bk__back[data-sec="settings"]{
@@ -1969,12 +1965,6 @@ body.is-home #view-home{ padding-top:0; }
 #bk-reader-page .gacha-token-row.has-tokens .gacha-token-row__count{ color: #9A5B12; }
 
 /* 책 안의 암기 시험/테스트 고르기 — 회색 바탕 대신 종이 위 옅은 칸, 고른 쪽은 갈색 잉크 */
-#bk-reader-page .memo-kind-toggle{ background: rgba(166,124,62,.07); border: 1px solid var(--rule); }
-#bk-reader-page .memo-kind-toggle button{ color: #8A7560; }
-#bk-reader-page .memo-kind-toggle button:hover{ color: #3E2F22; }
-#bk-reader-page .memo-kind-toggle button.is-active{ background: #5A4630; color: #FFF8EC; }
-#bk-reader-page .memo-kind-toggle small{ color: #A8957D; }
-#bk-reader-page .memo-kind-toggle button.is-active small{ color: rgba(255,248,236,.75); }
 
 /* ---------- 책 펼치기·덮기 (넓은 화면) ----------
    예전에는 펼친 뒤 두 쪽 밑 가죽이 서서히 나타났다(투명도). 이제 실제 책처럼:
@@ -3186,21 +3176,10 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 /* 필사·암기 배정 달력 칸의 예전 위 줄·여백은 접는 칸에선 빼낸다 */
 .admin-panel > .admin-fold.assign-cal{ padding-top:0; }
 .gacha-admin__sub{ margin: 22px 0 6px; font-size:1rem; font-weight:700; }
-.memo-admin__head:has(#btn-memo-admin-back[hidden]) #memo-admin-title{ display:none; } /* 맨 처음(이름 고르기)엔 칸 제목 "암기 결과"와 겹치니 숨긴다 */
-.memo-admin__head:has(#btn-memo-admin-back[hidden]){ display:none; }
-/* 암기 시험·암기 테스트와 새로고침을 한 줄에 — 새로고침은 오른쪽 끝 */
-.memo-admin__bar{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px; }
-.memo-admin__bar:has(#memo-admin-kind[hidden]){ display:none; }
-.memo-admin__bar .memo-kind-toggle{ margin:0; min-width:0; }
-.memo-admin__bar .memo-review-refresh{ flex:none; margin:0; }
-.memo-admin__bar .memo-kind-toggle button{ white-space:nowrap; }
-@media (max-width: 480px){ /* 폰 — 새로고침까지 한 줄에 들어가게 글자와 여백을 조금 줄인다 */
-  .memo-admin__bar{ gap:4px; }
-  .admin-panel > .admin-fold.is-open > .memo-admin__bar{ margin-left:12px; margin-right:12px; }
-  .memo-admin__bar .memo-kind-toggle{ gap:2px; grid-template-columns:auto auto; }
-  .memo-admin__bar .memo-kind-toggle button{ padding:8px 6px; font-size:.75rem; }
-  .memo-admin__bar .memo-kind-toggle small{ margin-left:2px; }
-}
+.memo-admin__head:has(.btn-back[hidden]){ display:none; }
+/* 새로고침 — 칸 제목(암기 시험·암기 테스트) 오른쪽 끝, 펼쳤을 때만 */
+.admin-fold__head .memo-review-refresh{ flex:none; margin:0 0 0 auto; }
+.admin-fold__head .memo-review-refresh[hidden], .admin-fold:not(.is-open) > .admin-fold__head .memo-review-refresh{ display:none; }
 .admin-panel:has(> .admin-fold){ gap:0 !important; row-gap:0 !important; } /* 예전 칸 사이 간격(책 디자인 화면 26px)이 접는 칸 사이에 빈 띠로 남았다 */
 .board-react{ -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; } /* 꾹 눌러도 글자 고르기·메뉴가 뜨지 않게 */
 
@@ -3784,4 +3763,10 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
   /* 줄의 오른쪽 끝도 같게 — 스크롤바(4px) 때문에 짧아지지 않게 */
   #bk-reader-page .bk__reader-scroll > *{ width: calc(var(--rd-w, 100%) - 56px); }
   #bk-reader-page #view-gacha .gacha-tabs{ box-sizing:border-box; height: var(--hd-h); border-bottom-color: rgba(var(--bk-gold-rgb),.35); }
+}
+
+/* 책 안 스크롤 막대 — ::-webkit-scrollbar로 꾸민 막대는 스크롤할 때마다 책 전체를 다시 칠해 끊긴다(크롬). 마우스를 쓰는 기기는 브라우저의 얇은 막대로 */
+@media (hover:hover) and (pointer:fine){
+  :where(.bk__reader-scroll, .bk__reader-page, .bk-toc__list, .bk__chapters, .bk__board, .mn-sheet, #bk-settings) > *{ scrollbar-color:auto; } /* 색은 안쪽까지 물려받는다 — 막대를 숨긴 칸이 다시 보이지 않게 */
+  .bk__reader-scroll, .bk__reader-page, .bk-toc__list, .bk__chapters, .bk__board, .mn-sheet, #bk-page #bk-settings{ scrollbar-width:thin; scrollbar-color: rgba(var(--ink-rgb),.25) transparent; }
 }

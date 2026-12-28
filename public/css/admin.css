@@ -1,0 +1,237 @@
+/* ===== 관리자 화면 — 전체 회원·책 디자인·필사·암기·뽑기·이모티콘 (.adm). 오답노트(#admin-mistakes)는 mistake.css =====
+   오답노트 표와 같은 느낌: 진한 제목 띠 + 흰 칸 + 큰 글씨. 책 디자인이 어두워도 이 칸은 늘 밝은 종이다.
+   다른 CSS 뒤에 불러야 한다 (index.html에서 맨 끝) */
+.adm{
+  --card:#fff; --paper:#F7EFE0; --ink:#2B241C; --ink-rgb:43,36,28; --ink-soft:#66563F; --rule:#D9C7A8; --rule-soft:#EADFCA;
+  --gold:#B8470B; --red-ink:#B42318; --band:#5A4630; --band-ink:#FFF8EC; --tan:#E9D8BA;
+  color: var(--ink); color-scheme: light; font-size:1rem; line-height:1.55; word-break:keep-all;
+}
+/* 큰 모니터 — 칸만 넓어지고 글씨는 그대로라 작아 보이던 것을 함께 키운다 */
+@media (min-width:1700px){ .adm{ zoom:1.15; } }
+@media (min-width:2200px){ .adm{ zoom:1.35; } }
+
+/* 메뉴 줄 */
+#view-admin .admin-tabs .tabs__btn{ min-height:48px; font-size:1.0625rem; color: color-mix(in srgb, var(--ink) 75%, transparent); }
+#view-admin .admin-tabs .tabs__btn.is-active{ color: var(--ink); font-weight:700; border-bottom-width:3px; }
+@media (min-width:1700px){ #view-admin .admin-tabs .tabs__btn{ font-size:1.25rem; } }
+
+/* ---------- 왼쪽 메뉴 — 고른 칸 하나만 오른쪽에 (app.js showAdminSec) ---------- */
+#view-admin .adm-menu{ display:flex; flex-direction:column; align-self:start; gap:4px; position:sticky; top:0; }
+#view-admin .adm-menu button{ min-height:52px; padding:10px 16px; border:0; border-radius:10px; background:none; color: var(--ink); font:inherit; font-size:1.0625rem; font-weight:600; line-height:1.3; text-align:left; word-break:keep-all; cursor:pointer; }
+#view-admin .adm-menu button:hover{ background: rgba(90,70,48,.1); }
+#view-admin .adm-menu button.is-on{ background: var(--band); color: var(--band-ink); }
+#view-admin .adm-menu button:focus-visible{ outline:2px solid #E07A2C; outline-offset:-2px; }
+
+/* ---------- 칸 — 흰 카드 ---------- */
+#view-admin .adm:has(> .admin-fold){ display:grid; grid-template-columns:minmax(0,1fr); gap:16px !important; padding:0; border:0; border-radius:0; background:none; overflow:visible; }
+@media (min-width:800px){
+  #view-admin .adm:has(> .admin-fold){ grid-template-columns:200px minmax(0,1fr); }
+  #view-admin .adm > .admin-fold{ grid-column:2; }
+}
+#view-admin .adm[hidden], #view-admin .adm > .admin-fold:not(.is-open){ display:none; }
+#view-admin .adm > .admin-fold{ border:1px solid var(--rule); border-radius:12px; background: var(--card); overflow:hidden; }
+#view-admin .adm > .admin-fold.is-open{ padding-bottom:24px; }
+#view-admin .adm > .admin-fold > .admin-fold__head{ min-height:0; margin-bottom:12px; padding:20px 20px 0; background:none; color: var(--ink); font-size:1.5rem; font-weight:700; cursor:default; scale:none; box-shadow:none; }
+#view-admin .adm > .admin-fold > .admin-fold__head::after{ display:none; }
+#view-admin .adm > .admin-fold.is-open > :not(.admin-fold__head){ animation:none; } /* 나타나는 움직임 — 칸 전체를 따로 떼어 밀면서 화면이 어긋나 보였다 */
+#view-admin .adm > .admin-fold{ transition:none; }
+#view-admin .adm > .admin-fold > .admin-fold__head small{ font-size:.9375rem; }
+
+/* ---------- 함께 쓰는 글씨·단추·입력칸 ---------- */
+#view-admin .adm .form-note{ margin-top:0; margin-bottom:12px; font-size:1rem; line-height:1.6; color: var(--ink-soft); }
+#view-admin .adm .form-note:empty{ display:none; }
+#view-admin .adm .form-note b{ color: var(--ink); }
+#view-admin .adm .form-note a{ color: var(--gold); }
+#view-admin .adm .btn{ min-height:44px; padding:8px 18px; border:1px solid var(--rule); border-radius:10px; background: var(--card); color: var(--ink); font-size:1rem; font-weight:600; box-shadow:none; }
+#view-admin .adm .btn:hover{ background: var(--paper); }
+#view-admin .adm .btn--primary{ border-color: var(--band); background: var(--band); color: var(--band-ink); }
+#view-admin .adm .btn--primary:hover{ background:#463520; }
+#view-admin .adm :is(input[type=text], input[type=number], select, textarea){ min-height:44px; box-sizing:border-box; padding:8px 12px; border:1px solid #BFA981; border-radius:10px; background: var(--card); color: var(--ink); font-size:1rem; }
+#view-admin .adm :is(input[type=text], input[type=number], select, textarea):focus{ outline:2px solid #E07A2C; outline-offset:-1px; border-color:transparent; }
+#view-admin .adm ::placeholder{ color:#8A7860; opacity:1; }
+
+/* ---------- 전체 회원 ---------- */
+#view-admin #admin-members{ padding:8px 20px; border-color: var(--rule); border-radius:12px; background: var(--card); }
+#view-admin .adm .admin-row{ min-height:64px; padding:8px 0; gap:12px; border-bottom-color: var(--rule-soft); }
+#view-admin .adm .admin-row:last-child{ border-bottom:0; }
+#view-admin .adm .admin-row__name{ font-size:1.125rem; font-weight:700; }
+#view-admin .adm .admin-row__state{ margin-left:6px; padding:3px 10px; border:0; background:#E4DED4; color:#4C4335; font-size:.875rem; font-weight:600; }
+#view-admin .adm .admin-row.is-inactive .admin-row__name{ color: var(--ink-soft); font-weight:500; }
+#view-admin .adm .drag-handle{ font-size:1.375rem; }
+#view-admin .adm .admin-members__pending{ margin:16px 0 12px; padding:12px 16px; border:2px solid #E07A2C; border-radius:12px; background:#FFF3E6; }
+#view-admin .adm .admin-members__pending-title{ font-size:1.0625rem; }
+#view-admin .adm .admin-members__pending .admin-row{ border-bottom-color:#F1D3B3; }
+#view-admin .adm .admin-row__state--pending{ background:#FBD9B5; color:#7A2E04; }
+@media (min-width:641px){ /* 별명 칸은 이름 바로 옆에 — 화면이 넓어도 눈이 멀리 가지 않게 */
+  #view-admin .adm .admin-row__name{ flex:0 0 14rem; }
+  #view-admin .adm .admin-row input[type=text]{ width:16rem; margin-right:auto; }
+  #view-admin .adm .admin-row [data-set-active]{ min-width:7rem; }
+  #view-admin .adm .admin-row__mistake{ min-width:10.5rem; }
+}
+
+/* ---------- 필사·암기 배정 달력 ---------- */
+#view-admin .adm .assign-cal__nav, #view-admin .adm .month-set__nav{ gap:16px; margin:16px 0; }
+#view-admin .adm :is(.assign-cal__nav .btn, .month-set__arrow){ width:44px; height:44px; min-height:0; margin:0; padding:0; border:1px solid var(--rule); border-radius:50%; background: var(--card); font-size:1.375rem; line-height:1; }
+#view-admin .adm :is(.assign-cal__month, .month-set__ym){ min-width:8em; font-size:1.375rem; font-weight:700; }
+#view-admin .adm .month-set__ym small{ font-size:.9375rem; font-weight:600; }
+#view-admin .adm .assign-cal__grid{ gap:6px; }
+#view-admin .adm .assign-cal__dow{ padding:6px 0; border-radius:8px; background: var(--tan); color: var(--ink); font-size:1rem; font-weight:700; }
+#view-admin .adm .assign-cal__day{ min-height:80px; gap:4px; padding:8px 10px; border-color: var(--rule); }
+#view-admin .adm .assign-cal__day.is-blank{ border:0; }
+#view-admin .adm .assign-cal__num{ font-size:1rem; line-height:1.3; }
+#view-admin .adm .assign-cal__item{ font-size:1rem; font-weight:600; line-height:1.3; }
+#view-admin .adm .assign-cal__grid > :nth-child(7n+1):is(.assign-cal__dow), #view-admin .adm .assign-cal__grid > :nth-child(7n+1) .assign-cal__num{ color:#B42318; }
+#view-admin .adm .assign-cal__grid > :nth-child(7n):is(.assign-cal__dow), #view-admin .adm .assign-cal__grid > :nth-child(7n) .assign-cal__num{ color:#2453A6; }
+#view-admin .adm .assign-cal__day.is-past{ background:#F3EADA; color: var(--ink-soft); }
+#view-admin .adm .assign-cal__day.is-past .assign-cal__item{ font-weight:500; }
+#view-admin .adm .assign-cal__day.is-skip{ background:#E8E3DB; }
+#view-admin .adm .assign-cal__tag{ align-self:flex-start; padding:2px 8px; border-radius:6px; background:#B42318; color:#fff; font-size:.875rem; }
+#view-admin .adm .assign-cal__day.is-extra{ background:#FFE3A3; }
+#view-admin .adm .assign-cal__day.is-today{ border-color:#D9540B; box-shadow: inset 0 0 0 2px #D9540B; }
+#view-admin .adm .assign-cal__day.is-today .assign-cal__num{ align-self:flex-start; padding:0 8px; border-radius:6px; background:#C2410C; color:#fff; }
+#view-admin .adm .assign-cal__status{ margin:12px 0 0; }
+
+/* ---------- 필사: 장별 본문 ---------- */
+#view-admin .adm .content-picker{ gap:12px; }
+#view-admin .adm .content-picker label{ gap:6px; color: var(--ink); font-size:1rem; font-weight:600; }
+#view-admin .adm #content-chapter{ width:6rem; }
+#view-admin .adm .typing-textarea{ width:calc(100% - 40px); font-size:1.0625rem; line-height:1.7; }
+
+/* ---------- 암기: 결과 ---------- */
+#view-admin .adm .memo-review-refresh{ width:44px; height:44px; border:1px solid var(--rule); border-radius:50%; font-size:1.25rem; color: var(--ink); }
+#view-admin .adm .memo-admin-names{ display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap:8px; }
+#view-admin .adm .memo-admin-names > .form-note{ grid-column:1 / -1; }
+#view-admin .adm .memo-admin-day{ min-width:0; }
+#view-admin .adm .memo-admin-date{ width:auto; max-width:100%; min-height:44px; font-size:1rem; font-weight:600; }
+#view-admin .adm .memo-admin-name{ display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:52px; padding:6px 14px; border:1px solid var(--rule); border-radius:10px; background: var(--paper); font-size:1.0625rem; font-weight:700; box-shadow:none; }
+#view-admin .adm .memo-admin-name:hover{ border-color: var(--band); }
+#view-admin .adm .memo-admin-name:is(.is-pass, .is-fail){ border-color:transparent; }
+#view-admin .adm .memo-admin-name small{ font-size:1rem; font-weight:600; }
+#view-admin .adm #memo-results-practice .memo-admin-name small::after{ content:"회"; }
+#view-admin .adm .memo-admin__who{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:0; font-size:1.25rem; }
+#view-admin .adm .memo-admin__who span{ flex:none; display:inline-flex; align-items:center; min-height:44px; padding:0 18px; border:1px solid var(--band); border-radius:10px; background:#fff; color: var(--band); font-size:1rem; font-weight:700; }
+#view-admin .adm .memo-admin__who:hover{ background:none; }
+#view-admin .adm .memo-admin__who:hover span{ background: var(--band); color: var(--band-ink); }
+#view-admin .adm .memo-review-item{ font-size:1rem; }
+#view-admin .adm .memo-admin-del{ width:44px; height:44px; margin-top:4px; font-size:1.375rem; }
+#view-admin .adm .memo-range__legend{ font-size:.9375rem; }
+
+/* ---------- 암기: 켜고 끄기 — 한 줄 전체가 스위치 ---------- */
+#view-admin .adm .memoplan-strict{ margin-top:0; padding:16px; border:1px solid var(--rule); border-radius:12px; background: var(--paper); }
+#view-admin .adm .memoplan-strict + .memoplan-strict{ margin-top:12px; }
+#view-admin .adm .memoplan-strict .form-note{ margin:6px 0 0; }
+#view-admin .adm .memo-keep-test{ display:flex; flex-direction:row-reverse; justify-content:space-between; align-items:center; gap:12px; min-height:44px; font-size:1.125rem; font-weight:700; }
+#view-admin .adm .memo-keep-test > span:last-child::after{ content:"꺼짐"; display:inline-block; margin-left:10px; padding:2px 10px; border-radius:999px; background:#DDD5C8; color:#4C4335; font-size:.9375rem; font-weight:600; }
+#view-admin .adm .memo-keep-test input:checked ~ span:last-child::after{ content:"켜짐"; background:#2F8750; color:#fff; }
+#view-admin .adm .memo-keep-test__switch{ position:relative; flex:none; width:56px; height:32px; border-radius:999px; background:#A89A86; }
+#view-admin .adm .memo-keep-test__switch::after{ left:4px; top:4px; width:24px; height:24px; background:#fff; }
+#view-admin .adm .memo-keep-test input:checked + .memo-keep-test__switch{ background:#2F8750; }
+#view-admin .adm .memo-keep-test input:checked + .memo-keep-test__switch::after{ transform:translateX(24px); }
+
+/* ---------- 암기: 장 제목 ---------- */
+#view-admin .adm .memo-titles__list{ grid-template-columns:repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap:8px 24px; }
+#view-admin .adm .memo-titles__row{ gap:12px; font-size:1rem; }
+#view-admin .adm .memo-titles__row > span{ flex-basis:6.2em; text-align:left; color: var(--ink); font-weight:700; }
+#view-admin .adm .memo-titles__foot{ margin-top:16px; }
+#view-admin .adm .memo-titles__foot .btn{ min-width:7rem; }
+
+/* ---------- 책 디자인: 그림 프롬프트 ---------- */
+#view-admin .adm .design-prompt{ display:flex; flex-direction:column; gap:24px; }
+#view-admin .adm .design-prompt .form-note{ margin:0; }
+#view-admin .adm .design-prompt__mood{ display:flex; flex-direction:column; gap:8px; }
+#view-admin .adm .design-prompt__mood input{ width:100%; }
+#view-admin .adm .design-prompt__head{ display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:8px; font-size:1.0625rem; }
+#view-admin .adm .design-prompt__head .btn{ min-width:6rem; }
+#view-admin .adm .design-prompt textarea{ display:block; width:100%; padding:16px; background: var(--paper); font-family:inherit; line-height:1.6; resize:vertical; }
+
+/* ---------- 그림 넣는 칸 (책 디자인·암기 퍼즐) ---------- */
+#view-admin .adm .month-set{ max-width:none; margin-top:0; padding:0; border:0; gap:16px; }
+#view-admin .adm .month-set__row{ align-items:center; font-size:1rem; }
+#view-admin .adm .month-set__row > span{ padding:0; color: var(--ink); font-weight:700; }
+#view-admin .adm .month-set__design{ font-size:1.0625rem; }
+#view-admin .adm .month-set__design small{ font-size:.9375rem; }
+#view-admin .adm .month-set__new{ padding:12px 16px; border:1px solid var(--rule); background: var(--paper); }
+#view-admin .adm .month-set__new summary{ min-height:32px; font-size:1.0625rem; line-height:32px; }
+#view-admin .adm .month-set__list{ gap:8px; padding-top:16px; border-top:1px solid var(--rule); font-size:1rem; }
+#view-admin .adm .month-set__list-label{ color: var(--ink); font-weight:700; }
+#view-admin .adm .month-set__chip{ min-height:44px; padding:6px 16px; background: var(--card); font-size:1rem; }
+#view-admin .adm .month-set__chip.is-on{ border-color: var(--band); background: var(--band); color: var(--band-ink); font-weight:700; }
+#view-admin .adm .month-set__foot:not(:has(.form-note:not(:empty))){ display:none; }
+#view-admin .adm .design-img__slots{ grid-template-columns:repeat(2, minmax(0, 220px)); gap:16px; }
+#view-admin .adm .design-img__slot:not(.has-img){ border-color:#BFA981; background: var(--paper); }
+#view-admin .adm .design-img__slot b{ font-family:inherit; font-size:1.0625rem; }
+#view-admin .adm .design-img__slot small{ font-size:.9375rem; color: var(--ink); }
+#view-admin .adm .design-img__clear{ width:36px; height:36px; line-height:36px; font-size:1rem; }
+#view-admin .adm .design-admin__cap{ font-family:inherit; font-size:1rem; }
+#view-admin .adm .design-admin__cap small, #view-admin .adm .design-img__colors{ font-size:.9375rem; }
+
+/* ---------- 뽑기 ---------- */
+#view-admin .adm .gacha-set-chip{ min-height:44px; padding:8px 18px; color: var(--ink-soft); font-size:1.0625rem; }
+#view-admin .adm .gacha-set-chip--add{ width:44px; padding:0; font-size:1.375rem; }
+#view-admin .adm .gacha-set-chip.is-active{ background: var(--paper); color: var(--ink); box-shadow: inset 0 3px 0 var(--band); }
+#view-admin .adm .gacha-set-card{ padding:16px; background: var(--paper); }
+#view-admin .adm .gacha-kind{ background: var(--card); border-color: var(--rule); margin-bottom:12px; }
+#view-admin .adm .gacha-kind span{ padding:8px 18px; font-size:1rem; }
+#view-admin .adm .gacha-kind input:not(:checked) + span{ color: var(--ink-soft); }
+#view-admin .adm .gacha-kind input[value=lose]:checked + span, #view-admin .adm .gacha-tag.is-lose{ background:#75654F; }
+#view-admin .adm :is(.gacha-set-delete, .gacha-set-status){ min-height:32px; color: var(--red-ink); font-size:.9375rem; font-weight:600; }
+#view-admin .adm .gacha-set-status{ min-height:0; color:#1F6B3B; }
+#view-admin .adm .gacha-items{ gap:8px; }
+#view-admin .adm .gacha-items li{ min-height:44px; padding:4px 6px 4px 14px; background: var(--card); border-color: var(--rule); font-size:1rem; }
+#view-admin .adm .gacha-items li.form-note{ min-height:0; }
+#view-admin .adm .gacha-tag{ padding:2px 9px; font-size:.875rem; }
+#view-admin .adm .gacha-items button{ width:36px; height:36px; color: var(--ink-soft); font-size:1.25rem; }
+#view-admin .adm .gacha-admin__sub{ margin-top:28px; margin-bottom:8px; font-size:1.1875rem; }
+#view-admin .adm .gacha-tokens{ grid-template-columns:repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap:8px; }
+#view-admin .adm .gacha-token-row{ min-height:56px; padding:6px 8px 6px 14px; background: var(--paper); border-color: var(--rule); font-size:1.0625rem; }
+#view-admin .adm .gacha-token-row__count{ font-size:1.1875rem; }
+#view-admin .adm .gacha-token-row.has-tokens{ background:#FFE9BF; border-color:#D9A441; }
+#view-admin .adm .gacha-token-row.has-tokens .gacha-token-row__count{ color:#8A3A05; }
+#view-admin .adm .gacha-step{ width:40px; height:40px; border:1px solid var(--rule); color: var(--ink); font-size:1.25rem; box-shadow:none; }
+#view-admin .adm .gacha-log{ font-size:1rem; }
+#view-admin .adm .gacha-log li{ gap:12px; min-height:52px; padding:4px 0; border-bottom-color: var(--rule-soft); }
+#view-admin .adm .gacha-log li.form-note{ margin:0; min-height:0; border:0; }
+#view-admin .adm .gacha-log__set{ font-size:.9375rem; }
+#view-admin .adm .gacha-log__use{ min-height:40px; padding:4px 14px; color: var(--ink); font-size:.9375rem; }
+#view-admin .adm .gacha-log li.is-used .gacha-log__use{ background:#2F8750; border-color:#2F8750; color:#fff; }
+#view-admin .adm .gacha-log__del{ width:40px; height:40px; font-size:1.25rem; }
+
+/* ---------- 이모티콘 ---------- */
+#view-admin .adm .sticker-admin__drop{ width:104px; height:104px; border-color:#BFA981; background: var(--paper); color: var(--ink); }
+#view-admin .adm .sticker-admin__drop small{ font-size:.9375rem; }
+#view-admin .adm .sticker-admin__list{ grid-template-columns:repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap:12px; margin-top:0; }
+#view-admin .adm .sticker-admin__item{ padding:12px; border-color: var(--rule); background: var(--paper); }
+#view-admin .adm .sticker-admin__acts{ gap:8px; }
+#view-admin .adm .sticker-admin__acts .btn{ padding:6px 14px; font-size:.9375rem; }
+
+/* ---------- 폰·한 쪽 화면 — 메뉴를 위쪽에 줄지어 ---------- */
+@media (max-width:799.98px){
+  #view-admin .adm-menu{ position:static; flex-flow:row wrap; }
+  #view-admin .adm-menu button{ min-height:44px; padding:8px 14px; border:1px solid var(--rule); background: var(--card); font-size:1rem; }
+}
+@media (max-width:640px){
+  #view-admin .adm > .admin-fold > .admin-fold__head{ padding:16px 12px 0; }
+  #view-admin .adm > .memo-results > .admin-fold__head{ gap:6px; font-size:1.125rem; white-space:nowrap; }
+  #view-admin .adm .memo-results .memo-admin-date{ padding:4px; font-size:.9375rem; letter-spacing:-.03em; }
+  #view-admin .adm > .admin-fold.is-open > :not(.admin-fold__head){ margin-left:12px; margin-right:12px; }
+  #view-admin .adm .typing-textarea{ width:calc(100% - 24px); }
+  #view-admin .adm .memoplan-strict{ padding:14px 12px; }
+  #view-admin .adm .memoplan-strict .memo-keep-test{ width:100%; margin-left:0; margin-right:0; gap:6px; font-size:1rem; letter-spacing:-.03em; }
+  #view-admin .adm .memo-keep-test > span:last-child::after{ margin-left:6px; padding:2px 7px; font-size:.875rem; }
+  #view-admin .adm > .admin-fold.is-open{ padding-bottom:16px; }
+  #view-admin #admin-members{ padding:4px 14px; }
+  #view-admin .adm .admin-row{ padding:12px 0; gap:8px; }
+  #view-admin .adm .admin-row .btn{ padding-left:14px; padding-right:14px; }
+  #view-admin .adm .admin-row__mistake{ order:2; flex:1 0 100%; }
+  #view-admin .adm .assign-cal__grid{ gap:3px; }
+  #view-admin .adm .assign-cal__dow{ font-size:.9375rem; }
+  #view-admin .adm .assign-cal__day{ min-height:62px; gap:2px; padding:4px 2px; text-align:center; }
+  #view-admin .adm .assign-cal__item{ font-size:.75rem; overflow-wrap:anywhere; word-break:normal; }
+  #view-admin .adm .assign-cal__num{ font-size:.875rem; }
+  #view-admin .adm .assign-cal__day.is-today .assign-cal__num, #view-admin .adm .assign-cal__tag{ align-self:center; padding:0 5px; }
+  #view-admin .adm .assign-cal__tag{ font-size:.75rem; }
+  #view-admin .adm .memo-admin-names{ grid-template-columns:repeat(2, minmax(0,1fr)); }
+  #view-admin .adm .memo-admin-name{ padding:6px 10px; }
+  #view-admin .adm .gacha-kind span{ padding:8px 10px; }
+  #view-admin .adm .gacha-log li{ flex-wrap:wrap; padding:8px 0; }
+}

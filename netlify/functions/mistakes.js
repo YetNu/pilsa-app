@@ -83,7 +83,7 @@ exports.handler = endpoint({
     const q = event.queryStringParameters || {}, forAdmin = q.admin || q.name;
     const me = await (forAdmin ? requireAdmin : requireUser)(event);
     if (q.admin){
-      const users = await approved(), all = {};
+      const { mistakeHidden } = await store.getConfig(), users = (await approved()).filter(n => !mistakeHidden.includes(n)), all = {};
       for (const name of users) all[name] = noMemo(await store.getMistakes(name));
       return { users, songs: await store.getMistakeSongs(), all };
     }

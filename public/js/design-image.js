@@ -305,3 +305,42 @@ ${c.darkCover ? `.bk-theme--새이름 .bk__front .bk__quote-text{ text-shadow: 0
     renderAdminDesign();
   });
 })();
+
+/* ---------- 그림 프롬프트 — _도안/그림-프롬프트.md의 ``` 칸 두 개를 보여 주고 복사한다. 적은 분위기는 ①의 【 】 자리에 들어간다 ---------- */
+(function(){
+  const box = document.getElementById("design-prompts");
+  if (!box) return;
+  const areas = [...box.querySelectorAll("textarea")], btns = [...box.querySelectorAll("[data-prompt-copy]")];
+  const mood = document.getElementById("design-prompt-mood"), status = document.getElementById("design-prompt-status");
+  let texts = null;
+  const fill = () => {
+    if (!texts) return;
+    const m = mood.value.trim();
+    areas.forEach((a, i) => { a.value = m ? texts[i].replace(/【[^】]*】/, () => m) : texts[i]; });
+  };
+  async function load(){
+    if (texts) return;
+    try {
+      const r = await fetch(encodeURI("/themes/_도안/그림-프롬프트.md"), { cache: "no-store" });
+      const found = r.ok ? [...(await r.text()).replace(/\r/g, "").matchAll(/^```\n([\s\S]*?)\n```$/gm)].map(x => x[1]) : [];
+      if (found.length < 2) throw new Error();
+      texts = found.slice(0, 2);
+      fill();
+      btns.forEach(b => { b.disabled = false; });
+      status.textContent = "";
+    } catch { status.textContent = "프롬프트를 불러오지 못했어요. 책 디자인을 다시 눌러 주세요."; }
+  }
+  document.querySelector('[data-admin-tab="design"]').addEventListener("click", load);
+  mood.addEventListener("input", fill);
+  box.addEventListener("click", async e => {
+    const b = e.target.closest("[data-prompt-copy]"); if (!b) return;
+    const i = +b.dataset.promptCopy, a = areas[i];
+    let ok = true;
+    try { await navigator.clipboard.writeText(a.value); }
+    catch { a.focus(); a.select(); ok = document.execCommand("copy"); }
+    if (!ok){ status.textContent = "복사하지 못했어요. 글을 길게 눌러 직접 복사해 주세요."; return; }
+    status.textContent = i === 0 && !mood.value.trim() ? "복사했어요. 분위기를 적지 않아서, 붙여 넣은 뒤 【 】 안을 바꿔 주세요." : "복사했어요. AI 대화창에 붙여 넣어 주세요.";
+    b.textContent = "복사됨";
+    clearTimeout(b._t); b._t = setTimeout(() => { b.textContent = "복사"; }, 2000);
+  });
+})();

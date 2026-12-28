@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="/css/gacha.css" />
 <link rel="stylesheet" href="/css/marker.css" />
 <link rel="stylesheet" href="/css/mistake.css" />
+<link rel="stylesheet" href="/css/admin.css" />
 <!-- 성경책 디자인 — 목록과 도안 3개(표지 · 그림 있는 쪽 · 그림 없는 쪽)를 여기서 불러온다 (/themes) -->
 <script src="/themes/themes.js"></script>
 </head>
@@ -440,39 +441,38 @@
             <div class="admin-pick">
               <span class="admin-pick__label">관리 메뉴</span>
               <div class="admin-pick__box">
-                <button type="button" class="admin-pick__btn" id="admin-pick" aria-haspopup="listbox" aria-expanded="false"><span id="admin-pick-now">전체 회원</span><svg class="admin-pick__chev" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <button type="button" class="admin-pick__btn" id="admin-pick" aria-haspopup="listbox" aria-expanded="false"><span id="admin-pick-now">암기</span><svg class="admin-pick__chev" viewBox="0 0 12 8" width="12" height="8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
                 <ul class="admin-pick__list" id="admin-pick-list" role="listbox" aria-label="관리 메뉴" hidden>
-                  <li role="option" data-pick="members" aria-selected="true">전체 회원</li>
-                  <li role="option" data-pick="design">책 디자인</li>
-                  <li role="option" data-pick="content">필사</li>
-                  <li role="option" data-pick="memoplan">암기</li>
+                  <li role="option" data-pick="memoplan" aria-selected="true">암기</li>
                   <li role="option" data-pick="mistakes">오답노트</li>
+                  <li role="option" data-pick="design">책 디자인</li>
                   <li role="option" data-pick="gacha">뽑기</li>
                   <li role="option" data-pick="stickers">이모티콘</li>
+                  <li role="option" data-pick="content">필사</li>
+                  <li role="option" data-pick="members" aria-selected="false">전체 회원</li>
                 </ul>
               </div>
             </div>
             <div class="tabs admin-tabs">
-              <button class="tabs__btn is-active" data-admin-tab="members">전체 회원</button>
-              <button class="tabs__btn" data-admin-tab="design">책 디자인</button>
-              <button class="tabs__btn" data-admin-tab="content">필사</button>
-              <button class="tabs__btn" data-admin-tab="memoplan">암기</button>
+              <button class="tabs__btn is-active" data-admin-tab="memoplan">암기</button>
               <button class="tabs__btn" data-admin-tab="mistakes">오답노트</button>
+              <button class="tabs__btn" data-admin-tab="design">책 디자인</button>
               <button class="tabs__btn" data-admin-tab="gacha">뽑기</button>
               <button class="tabs__btn" data-admin-tab="stickers">이모티콘</button>
+              <button class="tabs__btn" data-admin-tab="content">필사</button>
+              <button class="tabs__btn" data-admin-tab="members">전체 회원</button>
             </div>
       
             <!-- 전체 회원 (승인 대기 중인 새 가입자는 목록 맨 아래에서 바로 승인/거절) -->
-            <div class="admin-panel" id="admin-members"></div>
+            <div class="admin-panel adm" id="admin-members" hidden></div>
             <!-- 오답노트: 단원마다 실수를 적는다 (mistake.js) -->
             <div class="admin-panel" id="admin-mistakes" hidden></div>
             <!-- 홈: 어록 -->
             <!-- 이모티콘: 관리자가 그림을 올리면 회원이 나눔에서 글·댓글로 보내거나 반응으로 단다 (서버: netlify/functions/stickers.js) -->
-            <div class="admin-panel sticker-admin" id="admin-stickers" hidden>
+            <div class="admin-panel adm sticker-admin" id="admin-stickers" hidden>
               <section>
                 <h4>새 이모티콘 올리기</h4>
-                <p class="form-note">PNG · GIF(움직이는 그림) · WEBP · JPG를 넣어 주세요. 정사각형 그림이 가장 예쁘게 보여요. 배경이 투명한 PNG를 추천해요.
-                  여러 장을 한꺼번에 고르면 파일 이름이 이모티콘 이름이 돼요.</p>
+                <p class="form-note">PNG · GIF · WEBP · JPG 그림을 올려 주세요. 배경이 투명한 정사각형 PNG가 가장 예뻐요. 여러 장을 고르면 파일 이름이 이모티콘 이름이 돼요.</p>
                 <form class="sticker-admin__form" id="sticker-form" autocomplete="off">
                   <label class="sticker-admin__pick">
                     <input type="file" id="sticker-file" accept="image/png,image/gif,image/webp,image/jpeg" multiple>
@@ -490,7 +490,7 @@
             </div>
 
             <!-- 책 디자인: 관리자가 그림 2장으로 디자인을 만들고, 달마다 모든 회원이 볼 디자인을 정한다 (서버: netlify/functions/themes.js) -->
-            <div class="admin-panel design-admin" id="admin-design" hidden>
+            <div class="admin-panel adm design-admin" id="admin-design" hidden>
               <section>
                 <h4>달마다 디자인</h4>
                 <p class="form-note">달을 고르고 그 달 디자인을 넣으면 그 달에 모든 회원에게 바로 입혀져요. 넣지 않은 달은 <b>기본(흰색)</b>이에요.</p>
@@ -506,7 +506,7 @@
                     <details class="month-set__new" id="month-set-new">
                       <summary id="month-set-new-label">이 달 디자인 넣기</summary>
                       <p class="form-note">AI로 만든 그림 2장 — <b>① 바탕 그림</b>(세로 1024×1536, 테두리·모서리 장식 없이)과 <b>② 모서리 문양</b>(왼쪽 위 장식 하나, 투명 배경)을 넣으면 이 달 디자인이 돼요.
-                        그림은 <a href="/themes/_도안/그림-프롬프트.md" download>그림-프롬프트.md</a>로 만들어요.</p>
+                        그림은 <b>그림 프롬프트</b>를 복사해 AI에게 부탁해요.</p>
                       <form class="design-admin__form" id="design-img-form" autocomplete="off">
                         <label class="design-admin__field">
                           <span class="design-admin__cap">디자인 이름 <small>(비우면 "○월 디자인")</small></span>
@@ -539,9 +539,29 @@
                   <div class="month-set__list" id="month-set-list"></div>
                 </div>
               </section>
+              <!-- 글은 themes/_도안/그림-프롬프트.md 하나에만 둔다 — design-image.js가 읽어 와 채운다 -->
+              <section id="design-prompts">
+                <h4>그림 프롬프트</h4>
+                <div class="design-prompt">
+                  <p class="form-note">AI와의 <b>같은 대화창</b>에서 두 번 나눠 보내요. ①로 그림을 받은 다음 ②를 보내 주세요.</p>
+                  <label class="design-prompt__mood">
+                    <b>원하는 분위기</b>
+                    <input type="text" id="design-prompt-mood" autocomplete="off" placeholder="예: 눈 내린 새해 아침 마을, 가운데에 작은 교회">
+                  </label>
+                  <p class="form-note" id="design-prompt-status" role="status"></p>
+                  <div class="design-prompt__item">
+                    <div class="design-prompt__head"><b id="design-prompt-t1">① 바탕 그림</b><button type="button" class="btn btn--primary" data-prompt-copy="0" disabled>복사</button></div>
+                    <textarea readonly rows="9" aria-labelledby="design-prompt-t1"></textarea>
+                  </div>
+                  <div class="design-prompt__item">
+                    <div class="design-prompt__head"><b id="design-prompt-t2">② 모서리 문양</b><button type="button" class="btn btn--primary" data-prompt-copy="1" disabled>복사</button></div>
+                    <textarea readonly rows="9" aria-labelledby="design-prompt-t2"></textarea>
+                  </div>
+                </div>
+              </section>
             </div>
 
-            <div class="admin-panel" id="admin-content" hidden>
+            <div class="admin-panel adm" id="admin-content" hidden>
               <section>
                 <h4>장별 본문</h4>
                 <div class="content-picker">
@@ -564,7 +584,7 @@
               <!-- 필사 배정: 달력에서 날짜를 눌러 그 날 배정을 빼거나 장 수를 늘린다 -->
               <section class="assign-cal" id="pilsa-assign">
                 <h4 class="assign-cal__title">필사 배정</h4>
-                <p class="form-note">날짜를 누르면 그 날을 배정에서 빼거나, 하루에 장을 더 넣을 수 있어요. 빼면 다음 장부터 다음 날로 밀리고, 더 넣으면 다음 날 배정이 그만큼 당겨져요.</p>
+                <p class="form-note">날짜를 누르면 그날을 빼거나 장을 더 넣을 수 있어요. 뒤의 배정은 저절로 맞춰져요.</p>
                 <div class="assign-cal__nav">
                   <button type="button" class="btn btn--ghost" data-cal-move="-1" aria-label="이전 달">‹</button>
                   <span class="assign-cal__month"></span>
@@ -574,34 +594,49 @@
                 <p class="form-note assign-cal__status"></p>
               </section>
             </div>
-            <div class="admin-panel" id="admin-memoplan" hidden>
-              <!-- 암기 결과: 시험/테스트 고르기 → 이름 → 그 사람의 기록 목록(지우기) → 채점된 결과 보기 -->
-              <section id="memo-results">
-                <h4>암기 결과</h4>
-              <div class="memo-admin__head">
-                <button type="button" class="btn btn--ghost btn-back" id="btn-memo-admin-back" hidden>‹ 이름</button>
-                <h5 id="memo-admin-title">암기 결과</h5>
-              </div>
-              <div class="memo-admin__bar">
-                <div class="memo-kind-toggle" id="memo-admin-kind" role="tablist">
-                  <button type="button" role="tab" data-kind="exam">암기 시험</button>
-                  <button type="button" role="tab" data-kind="practice">암기 테스트</button>
+            <div class="admin-panel adm" id="admin-memoplan">
+              <!-- 암기 시험·암기 테스트 결과 (따로): 이름 → 그 사람의 기록 목록(지우기) → 채점된 결과 보기. 시험 칸은 암기를 열 때마다 펼쳐 둔다 -->
+              <section class="memo-results" id="memo-results-exam">
+                <h4>암기 시험<span class="memo-admin-day"></span><button type="button" class="memo-review-refresh" aria-label="새로고침" title="새로고침">↻</button></h4>
+                <div>
+                  <div class="memo-admin__head">
+                    <button type="button" class="btn btn--ghost btn-back" id="btn-memo-admin-back-exam" hidden>‹ 이름</button>
+                    <h5 class="memo-admin__title"></h5>
+                  </div>
+                  <div class="memo-admin-names" data-step="names"></div>
+                  <div data-step="list" hidden></div>
+                  <div data-step="detail" hidden>
+                    <div class="memo-range__head">
+                      <h3 class="memo-admin__range"></h3>
+                      <span class="memo-range__legend">
+                        <span class="memo-range__legend-red">빨강</span> = 틀린 단어, <span class="memo-range__legend-orange">주황</span> = 띄어쓰기
+                      </span>
+                    </div>
+                    <div class="verse-input-list"></div>
+                    <p class="memo-range__summary"></p>
+                  </div>
                 </div>
-                <!-- 새로 들어온 기록을 다시 불러온다 (이름·목록에서 보임) -->
-                <button type="button" class="memo-review-refresh" id="btn-memo-admin-refresh" aria-label="새로고침" title="새로고침">↻</button>
-              </div>
-              <div class="memo-admin-names" id="memo-admin-names"></div>
-              <div id="memo-admin-list" hidden></div>
-              <div id="memo-admin-detail" hidden>
-                <div class="memo-range__head">
-                  <h3 id="memo-admin-detail-title"></h3>
-                  <span class="memo-range__legend">
-                    <span class="memo-range__legend-red">빨강</span> = 틀린 단어, <span class="memo-range__legend-orange">주황</span> = 띄어쓰기
-                  </span>
+              </section>
+              <section class="memo-results" id="memo-results-practice">
+                <h4>암기 테스트<button type="button" class="memo-review-refresh" aria-label="새로고침" title="새로고침">↻</button></h4>
+                <div>
+                  <div class="memo-admin__head">
+                    <button type="button" class="btn btn--ghost btn-back" id="btn-memo-admin-back-practice" hidden>‹ 이름</button>
+                    <h5 class="memo-admin__title"></h5>
+                  </div>
+                  <div class="memo-admin-names" data-step="names"></div>
+                  <div data-step="list" hidden></div>
+                  <div data-step="detail" hidden>
+                    <div class="memo-range__head">
+                      <h3 class="memo-admin__range"></h3>
+                      <span class="memo-range__legend">
+                        <span class="memo-range__legend-red">빨강</span> = 틀린 단어, <span class="memo-range__legend-orange">주황</span> = 띄어쓰기
+                      </span>
+                    </div>
+                    <div class="verse-input-list"></div>
+                    <p class="memo-range__summary"></p>
+                  </div>
                 </div>
-                <div class="verse-input-list" id="memo-admin-rows"></div>
-                <p class="memo-range__summary" id="memo-admin-summary"></p>
-              </div>
               </section>
               <section>
                 <h4>테스트 보호 · 시험 모드</h4>
@@ -614,7 +649,7 @@
                     <span class="memo-keep-test__switch" aria-hidden="true"></span>
                     <span>암기 테스트 보호</span>
                   </label>
-                  <p class="form-note">켜 두면 범위 암기 테스트를 전체화면에서만 볼 수 있고, 다른 화면(앱·창)에 다녀오거나 분할 화면으로 바꾸면 채점 전에 쓴 답이 지워져요.</p>
+                  <p class="form-note">켜면 전체화면에서만 볼 수 있고, 다른 앱·창에 다녀오면 채점 전에 쓴 답이 지워져요.</p>
                   <p class="form-note" id="memo-strict-status"></p>
                 </div>
       
@@ -625,7 +660,7 @@
                     <span class="memo-keep-test__switch" aria-hidden="true"></span>
                     <span>시험 모드</span>
                   </label>
-                  <p class="form-note">켜 두면 "암기 테스트"가 "암기 시험"으로 바뀌고, 제출하면 바로 자기 채점 결과를 보면서 그 결과가 "시험 결과"에 기록돼요. 끄면 "암기 테스트"로 채점하고, 그 결과는 "테스트 결과"에 따로 기록돼요. 회원의 결과 목록에는 지금 모드의 기록만 보이고, 관리자는 "암기 결과"에서 시험·테스트를 나눠 모두 볼 수 있어요.</p>
+                  <p class="form-note">켜면 "암기 테스트"가 "암기 시험"으로 바뀌고 결과가 시험 기록에 따로 남아요. 회원에게는 지금 모드의 기록만 보여요.</p>
                   <p class="form-note" id="memo-review-status"></p>
                 </div>
       
@@ -633,7 +668,7 @@
               <!-- 암기 배정: 달력에서 날짜를 눌러 그 날 배정을 빼거나 절 수를 늘린다 -->
               <section class="assign-cal" id="memo-assign">
                 <h4 class="assign-cal__title">암기 배정</h4>
-                <p class="form-note">날짜를 누르면 그 날을 배정에서 빼거나, 하루에 절을 더 넣을 수 있어요. 빼면 다음 절부터 다음 날로 밀리고, 더 넣으면 다음 날 배정이 그만큼 당겨져요.</p>
+                <p class="form-note">날짜를 누르면 그날을 빼거나 절을 더 넣을 수 있어요. 뒤의 배정은 저절로 맞춰져요.</p>
                 <div class="assign-cal__nav">
                   <button type="button" class="btn btn--ghost" data-cal-move="-1" aria-label="이전 달">‹</button>
                   <span class="assign-cal__month"></span>
@@ -645,7 +680,7 @@
               <!-- 장 제목: 제목의 절 범위를 모두 테스트하면 그 첫 절 위에 제목 칸이 나온다 -->
               <section id="memo-titles">
                 <h4>장 제목</h4>
-                <p class="form-note">제목을 넣어 둔 장은, 그 장 전체를 테스트할 때 1절 위에 제목 쓰는 칸이 나오고 함께 채점돼요. 1장은 1~8절과 9~20절 제목이 따로 있어서, 고른 범위에 맞는 제목 칸만 나와요. 비워 두면 제목 칸이 나오지 않아요.</p>
+                <p class="form-note">제목을 넣으면 그 장 전체를 테스트할 때 제목도 함께 쓰고 채점해요. 비워 두면 나오지 않아요.</p>
                 <div class="memo-titles__list" id="memo-titles-list"></div>
                 <div class="memo-titles__foot">
                   <button type="button" class="btn btn--primary" id="btn-memo-titles-save">저장</button>
@@ -655,8 +690,7 @@
               <!-- 암기 퍼즐 그림: 장마다 그림 2장(제목 없는 것 = 퍼즐, 제목 있는 것 = 다 맞추면 크게) + 어록 (서버: netlify/functions/themes.js) -->
               <section class="memo-art-admin" id="memo-art-admin">
                 <h4>암기 퍼즐 그림</h4>
-                <p class="form-note">장마다 그림 2장을 넣어요. <b>① 제목 없는 그림</b>은 암기 왼쪽 쪽에 퍼즐로 깔리고(조각 수 = 그 장 절 수), 미션으로 배정된 절을 외울 때마다 한 조각씩 드러나요.
-                  퍼즐을 다 맞추면 <b>② 제목 있는 그림</b>이 크게 뜨고, 그 위 가운데에 <b>어록</b>, 오른쪽 아래에 이름과 "암기 완료!"가 들어가요. 그림을 안 넣은 장은 그 달 책 디자인 그림을 써요.</p>
+                <p class="form-note"><b>① 제목 없는 그림</b>은 절을 외울 때마다 한 조각씩 드러나는 퍼즐이 되고, 다 맞추면 <b>② 제목 있는 그림</b>이 크게 떠요. 그림이 없는 장은 그 달 책 디자인 그림을 써요.</p>
                 <div class="month-set__nav memo-art-admin__nav">
                   <button type="button" class="month-set__arrow" data-art-nav="-1" aria-label="이전 장">‹</button>
                   <span class="month-set__ym" id="memo-art-ch"></span>
@@ -684,7 +718,7 @@
             </div>
       
             <!-- 뽑기: 기계에 넣을 항목 + 회원별 뽑기 기회 + 뽑기 현황 -->
-            <div class="admin-panel gacha-admin" id="admin-gacha" hidden>
+            <div class="admin-panel adm gacha-admin" id="admin-gacha" hidden>
               <section>
                 <h4>뽑기 설정</h4>
                 <!-- 뽑기 고르는 탭 — 고른 탭을 한 번 더 누르면 그 자리에서 이름을 고친다. 아래 상자는 그 뽑기의 항목 -->
@@ -709,7 +743,7 @@
                 </div>
                 <!-- 고른 뽑기의 기회 — 뽑기 설정과 한 칸에 -->
                 <h5 class="gacha-admin__sub"><span class="gacha-cur-set"></span> 기회</h5>
-                <p class="form-note">＋를 누르면 그 사람에게 이 뽑기의 기회가 하나 생기고, 이름 옆에 뽑기 아이콘이 떠요. 한 번 뽑을 때마다 하나씩 줄어요.</p>
+                <p class="form-note">＋를 누르면 그 사람의 기회가 하나 늘고, 한 번 뽑을 때마다 하나씩 줄어요.</p>
                 <div class="gacha-tokens" id="gacha-tokens"></div>
               </section>
               <section>

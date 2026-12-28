@@ -170,7 +170,7 @@ function showView(id){
     if (id === "view-bible") renderBible();
     if (id === "view-memo") renderMemo();
   } finally { viewSwitching = false; }
-  if (id === "view-admin") renderAdmin();
+  if (id === "view-admin"){ renderAdmin(); openFirstAdminTab(); }
   if (id === "view-mistake") Mistake.open(); else Mistake.refresh(); // mistake.js — 오답 책갈피와 숫자
   if (inBook) updateReader();
   // 들어갈 때는 앞으로, 책(장 목록)으로 돌아갈 때는 뒤로 넘긴다
@@ -219,6 +219,8 @@ function alignGachaHead(){
 { const v = document.getElementById("view-gacha");
   if (v) new ResizeObserver(() => requestAnimationFrame(alignGachaHead)).observe(v);
   window.addEventListener("resize", () => requestAnimationFrame(alignGachaHead)); }
+// 책이 다 펼쳐지기 전에 자리를 잡았으면 옆으로 치우친 채 굳는다 — 책 폭이 바뀌는 대로 다시 맞춘다
+if (window.ResizeObserver) new ResizeObserver(() => { const bk = elOf("bk"); if (bk.classList.contains("is-reading") && !isPhoneBook()) placeReader(bk.classList.contains("is-wide")); }).observe(elOf("bk-body"));
 function updateReader(){ if (elOf("bk").classList.contains("is-reading")) placeReader(readerWide()); requestAnimationFrame(alignGachaHead); }
 
 /* 책장 넘기기 — 실제 책처럼 한 장이 책등을 축으로 넘어간다.
@@ -313,8 +315,9 @@ function pagePart(el, shift){
     if (s.scrollTop && dst[i]) scrolls.push([dst[i], s.scrollTop]);
   });
   box._applyScroll = () => scrolls.forEach(([d, t]) => { d.scrollTop = t; });
-  // 숨긴 화면(다른 view 등)은 어차피 안 보이므로 본뜬 조각에서 뺀다 — 넘기는 동안 꾸밈 계산할 양이 크게 준다
-  c.querySelectorAll("[hidden]").forEach(e => e.remove());
+  // 숨긴 화면(다른 view 등)은 어차피 안 보이므로 속을 비운다 — 넘기는 동안 꾸밈 계산할 양이 크게 준다.
+  // 껍데기는 남긴다 — 숨긴 단추가 있느냐로 여백을 정하는 곳이 있어, 통째로 빼면 본뜬 쪽만 자리가 밀려 반쪽이 어긋나 보였다
+  c.querySelectorAll("[hidden], .admin-fold:not(.is-open)").forEach(e => e.replaceChildren());
   box.appendChild(c);
   // 책 안 화면은 금빛 테두리가 따로 있으니 본뜬 조각에도 같은 자리에 그려 준다
   if (el.id === "bk-reader-page"){
@@ -345,9 +348,11 @@ function visibleMutation(r){
   const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
   if (!el || !el.isConnected) return false;
   const from = r.attributeName === "hidden" ? el.parentElement : el; // 막 숨겨진 것도 보이던 것이 바뀐 것
-  return !(from && from.closest("[hidden]"));
+  return !(from && from.closest("[hidden], .admin-fold:not(.is-open)"));
 }
 let turnObserver = null;
+// 책장이 다 넘어갈 때까지 기다린다 — 넘기는 도중에 내용이 바뀌지 않게
+async function turnSettled(){ while (elOf("bk").querySelector(".bk__leaf")) await new Promise(r => setTimeout(r, 30)); }
 function stopTurn(){
   turnToken++;
   if (turnObserver){ turnObserver.disconnect(); turnObserver = null; }
@@ -2675,56 +2680,10 @@ document.getElementById("btn-memo-titles-save").addEventListener("click", async 
   btn.disabled = false;
 });
 
-/* ---------- 관리자: 암기 결과 ---------- */
-// 암기 시험 / 암기 테스트 고르기 → 이름 목록 → 그 사람의 기록들(관리자는 지울 수 있음) → 채점된 결과
-let memoAdminAll = [], memoAdminTests = [], memoAdminName = null, memoAdminKind = null, memoAdminData = null, memoAdminDate = ""; // memoAdminDate: 암기 시험에서 고른 날짜
-function memoAdminShow(step){ // names | list | detail
-  ["names", "list", "detail"].forEach(s => document.getElementById(`memo-admin-${s}`).hidden = s !== step);
-  const back = document.getElementById("btn-memo-admin-back");
-  back.hidden = step === "names";
-  back.textContent = step === "detail" ? "‹ 목록" : "‹ 이름";
-  document.getElementById("memo-admin-kind").hidden = step === "detail";
-  document.getElementById("btn-memo-admin-refresh").hidden = step === "detail";
-}
+/* ---------- 관리자: 암기 시험 · 암기 테스트 결과 ---------- */
+// 두 칸이 따로 움직인다. 이름 목록 → 그 사람의 기록들(관리자는 지울 수 있음) → 채점된 결과
+let memoAdminAll = [], memoAdminUsers = [];
 const memoKindName = kind => kind === "practice" ? "암기 테스트" : "암기 시험";
-// 고른 종류의 기록만 memoAdminTests에 — 단추에는 종류별 개수
-function applyMemoAdminKind(){
-  memoAdminTests = memoAdminAll.filter(t => t.kind === memoAdminKind);
-  document.querySelectorAll("#memo-admin-kind [data-kind]").forEach(b => {
-    const on = b.dataset.kind === memoAdminKind;
-    b.classList.toggle("is-active", on);
-    b.setAttribute("aria-selected", on);
-    b.innerHTML = `${memoKindName(b.dataset.kind)}<small>${memoAdminAll.filter(t => t.kind === b.dataset.kind).length}</small>`;
-  });
-}
-async function loadAdminMemoTests(){
-  memoAdminShow("names");
-  document.getElementById("memo-admin-title").textContent = "암기 결과";
-  const el = document.getElementById("memo-admin-names");
-  el.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
-  let d;
-  try { d = await api("/memorize?all=1"); }
-  catch (err){ el.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
-  memoAdminAll = d.tests;
-  memoAdminData = d;
-  if (!memoAdminKind) memoAdminKind = d.reviewOn ? "exam" : "practice"; // 처음에는 지금 모드 쪽
-  renderAdminMemoNames();
-}
-function renderAdminMemoNames(){
-  memoAdminShow("names");
-  document.getElementById("memo-admin-title").textContent = "암기 결과";
-  applyMemoAdminKind();
-  const el = document.getElementById("memo-admin-names");
-  if (memoAdminKind === "exam" && memoAdminTests.length){ renderAdminExamDay(el); return; }
-  const counts = {};
-  memoAdminTests.forEach(t => counts[t.name] = (counts[t.name] || 0) + 1);
-  // 회원 순서대로, 기록이 있는 사람만 (회원 목록에 없는 이름은 맨 뒤에)
-  const members = ((memoAdminData && memoAdminData.users) || []).map(u => u.name);
-  const names = [...members.filter(n => counts[n]), ...Object.keys(counts).filter(n => !members.includes(n))];
-  el.innerHTML = names.length
-    ? names.map(n => `<button type="button" class="memo-admin-name" data-name="${escapeHtml(n)}">${escapeHtml(n)} <small>${counts[n]}</small></button>`).join("")
-    : `<p class="form-note">아직 ${memoKindName(memoAdminKind)} 기록이 없어요.</p>`;
-}
 // 암기 시험 — 시험 친 날짜를 고르면 그날 시험 친 사람만, 이름 옆에 그날 가장 최근 시험의 오답 개수. 오답 3개까지 합격(초록), 넘으면 불합격(빨강)
 const MEMO_PASS_MAX = 3;
 const memoTestDay = t => { const d = new Date(t.at); return isNaN(d) ? "" : toISODate(d); };
@@ -2732,110 +2691,127 @@ function memoDayText(day){
   const d = new Date(day + "T00:00"), year = d.getFullYear() === new Date().getFullYear() ? "" : `${d.getFullYear()}년 `;
   return `${year}${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]})`;
 }
-async function renderAdminExamDay(el){
-  const days = [...new Set(memoAdminTests.map(memoTestDay).filter(Boolean))].sort().reverse();
-  if (!days.includes(memoAdminDate)) memoAdminDate = days[0]; // 처음에는 가장 최근 시험 날짜
-  const last = {};
-  memoAdminTests.filter(t => memoTestDay(t) === memoAdminDate).forEach(t => { if (!last[t.name] || t.at > last[t.name].at) last[t.name] = t; });
-  const members = ((memoAdminData && memoAdminData.users) || []).map(u => u.name);
-  const names = [...members.filter(n => last[n]), ...Object.keys(last).filter(n => !members.includes(n))];
-  const draw = wordsOf => {
-    el.innerHTML = `<select class="memo-admin-date" aria-label="시험 날짜">${days.map(d => `<option value="${d}"${d === memoAdminDate ? " selected" : ""}>${memoDayText(d)}</option>`).join("")}</select>`
-      + names.map(n => {
-        const words = wordsOf(last[n]), graded = typeof words === "number", pass = words <= MEMO_PASS_MAX; // 숫자가 아니면 아직 채점 전이거나 못 한 것
-        return `<button type="button" class="memo-admin-name${graded ? pass ? " is-pass" : " is-fail" : ""}" data-name="${escapeHtml(n)}"${graded ? ` aria-label="${escapeHtml(n)} ${pass ? "합격" : "불합격"}, 오답 ${words}개"` : ""}>${escapeHtml(n)} <small>${graded ? `❌ ${words}개` : words}</small></button>`;
-      }).join("");
-  };
-  draw(() => "…");
-  // 채점하려면 그 장의 본문이 있어야 한다. 못 불러온 장은 오답 개수를 적지 않는다
-  const select = el.querySelector("select"), failed = new Set();
-  await Promise.all(memoChaptersOf(names.map(n => last[n])).map(c => getRevelationChapterText(c).then(v => { if (!v.length) failed.add(c); }, () => failed.add(c))));
-  if (!select.isConnected) return; // 그사이 다른 날짜·화면으로 넘어갔다
-  const focused = document.activeElement === select;
-  draw(t => memoChaptersOf([t]).some(c => failed.has(c)) ? "채점 못 함" : scoreMemoTest(t).words);
-  if (focused) el.querySelector("select").focus({ preventScroll: true });
-}
-document.getElementById("memo-admin-names").addEventListener("change", e => {
-  if (!e.target.matches(".memo-admin-date")) return;
-  memoAdminDate = e.target.value; renderAdminMemoNames();
-  document.querySelector(".memo-admin-date").focus({ preventScroll: true });
-});
-document.getElementById("memo-admin-kind").addEventListener("click", e => {
-  const b = e.target.closest("[data-kind]");
-  if (!b || b.dataset.kind === memoAdminKind) return;
-  memoAdminKind = b.dataset.kind;
-  // 이름 목록이면 그대로, 한 사람의 목록을 보던 중이면 그 사람의 다른 종류 기록으로
-  if (!document.getElementById("memo-admin-list").hidden && memoAdminName){ applyMemoAdminKind(); openAdminMemoPerson(memoAdminName); }
-  else renderAdminMemoNames();
-});
-// 새로고침 — 다시 불러와서 보던 화면(이름 목록 / 한 사람의 목록) 그대로
-document.getElementById("btn-memo-admin-refresh").addEventListener("click", async () => {
-  const person = !document.getElementById("memo-admin-list").hidden ? memoAdminName : null;
-  await loadAdminMemoTests();
-  if (person){ applyMemoAdminKind(); openAdminMemoPerson(person); }
-});
-document.getElementById("memo-admin-names").addEventListener("click", e => {
-  const b = e.target.closest(".memo-admin-name");
-  if (b) openAdminMemoPerson(b.dataset.name);
-});
-// 펼친 사람의 이름을 누르면 닫고 이름 목록으로
-document.getElementById("memo-admin-title").addEventListener("click", e => {
-  if (e.target.closest(".memo-admin__who")) renderAdminMemoNames();
-});
 function memoTimeText(iso){
   const d = new Date(iso);
   return isNaN(d) ? "" : `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
-async function openAdminMemoPerson(name){
-  memoAdminName = name;
-  memoAdminShow("list");
-  document.getElementById("memo-admin-title").innerHTML = `<button type="button" class="memo-admin__who" title="닫기">${escapeHtml(name)}</button>`;
-  const el = document.getElementById("memo-admin-list");
-  const mine = memoAdminTests.filter(t => t.name === name);
-  if (!mine.length){ el.innerHTML = `<p class="form-note">${memoKindName(memoAdminKind)} 기록이 없어요.</p>`; return; }
-  el.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
-  await Promise.all(memoChaptersOf(mine).map(c => getRevelationChapterText(c).catch(() => [])));
-  el.innerHTML = mine.map(t => {
-    const { words } = scoreMemoTest(t);
-    return `
-      <div class="memo-admin-row" data-at="${escapeHtml(t.at)}">
-        <button type="button" class="memo-review-item memo-review-item--mine">
-          <span class="memo-review-item__name">${memoRangeLabel(memoPartsOf(t))}<span class="memo-review-item__date">${memoTimeText(t.at)}</span></span>
-          <span class="memo-review-item__score">오답 ${words}개</span>
-        </button>
-        <button type="button" class="memo-admin-del" aria-label="이 기록 지우기">×</button>
-      </div>`;
-  }).join("");
+// 회원 순서대로, 기록이 있는 사람만 (회원 목록에 없는 이름은 맨 뒤에)
+const memoAdminOrder = has => [...memoAdminUsers.filter(n => has[n]), ...Object.keys(has).filter(n => !memoAdminUsers.includes(n))];
+
+function memoAdminBox(kind){
+  const root = document.getElementById(`memo-results-${kind}`), $ = sel => root.querySelector(sel);
+  const back = document.getElementById(`btn-memo-admin-back-${kind}`), title = $(".memo-admin__title"), refresh = $(".memo-review-refresh"), day = $(".memo-admin-day"); // day: 암기 시험 제목 옆 날짜 (암기 테스트에는 없다)
+  const panes = { names: $('[data-step="names"]'), list: $('[data-step="list"]'), detail: $('[data-step="detail"]') };
+  let step = "names", person = null, date = ""; // date: 암기 시험에서 고른 날짜
+  const tests = () => memoAdminAll.filter(t => t.kind === kind);
+  let drawing = 0; // 가장 나중에 시작한 그리기만 화면에 쓴다
+  const WAIT = `<p class="form-note is-loading">불러오는 중…</p>`;
+  function show(next){
+    step = next; drawing++;
+    Object.entries(panes).forEach(([k, el]) => el.hidden = k !== step);
+    back.hidden = step === "names";
+    back.textContent = step === "detail" ? "‹ 목록" : "‹ 이름";
+    refresh.hidden = step === "detail";
+    if (day) day.innerHTML = ""; // 날짜는 이름 목록에서만 — drawDay가 채운다
+    if (step !== "names") title.innerHTML = `<button type="button" class="memo-admin__who">${escapeHtml(person)}<span>${step === "detail" ? "‹ 목록" : "닫기"}</span></button>`;
+  }
+  function openNames(){
+    show("names");
+    const all = tests(), el = panes.names;
+    if (!all.length){ el.innerHTML = `<p class="form-note">아직 ${memoKindName(kind)} 기록이 없어요.</p>`; return; }
+    if (kind === "exam"){ drawDay(all, el); return; }
+    const counts = {};
+    all.forEach(t => counts[t.name] = (counts[t.name] || 0) + 1);
+    el.innerHTML = memoAdminOrder(counts).map(n => `<button type="button" class="memo-admin-name" data-name="${escapeHtml(n)}">${escapeHtml(n)} <small>${counts[n]}</small></button>`).join("");
+  }
+  // 채점까지 끝난 뒤 날짜와 이름을 한 번에 보여 준다. 그 전에는 "불러오는 중"
+  async function drawDay(all, el){
+    const mine = ++drawing;
+    const days = [...new Set(all.map(memoTestDay).filter(Boolean))].sort().reverse();
+    if (!days.includes(date)) date = days[0]; // 처음에는 가장 최근 시험 날짜
+    const last = {};
+    all.filter(t => memoTestDay(t) === date).forEach(t => { if (!last[t.name] || t.at > last[t.name].at) last[t.name] = t; });
+    const names = memoAdminOrder(last);
+    const waiting = setTimeout(() => { if (mine === drawing) el.innerHTML = WAIT; }, el.firstChild ? 120 : 0); // 바로 끝나면 깜빡이지 않게
+    // 채점하려면 그 장의 본문이 있어야 한다. 못 불러온 장은 오답 개수를 적지 않는다
+    const failed = new Set();
+    await Promise.all(memoChaptersOf(names.map(n => last[n])).map(c => getRevelationChapterText(c).then(v => { if (!v.length) failed.add(c); }, () => failed.add(c))));
+    clearTimeout(waiting);
+    if (mine !== drawing) return; // 그사이 다른 날짜·화면으로 넘어갔다
+    day.innerHTML = `<select class="memo-admin-date" aria-label="시험 날짜">${days.map(d => `<option value="${d}"${d === date ? " selected" : ""}>${memoDayText(d)}</option>`).join("")}</select>`;
+    el.innerHTML = names.map(n => {
+          const t = last[n], words = memoChaptersOf([t]).some(c => failed.has(c)) ? "채점 못 함" : scoreMemoTest(t).words, graded = typeof words === "number", pass = words <= MEMO_PASS_MAX;
+          return `<button type="button" class="memo-admin-name${graded ? pass ? " is-pass" : " is-fail" : ""}" data-name="${escapeHtml(n)}"${graded ? ` aria-label="${escapeHtml(n)} ${pass ? "합격" : "불합격"}, 오답 ${words}개"` : ""}>${escapeHtml(n)} <small>${graded ? `❌ ${words}개` : words}</small></button>`;
+        }).join("");
+  }
+  async function openPerson(name){
+    person = name;
+    show("list");
+    const el = panes.list, mine = tests().filter(t => t.name === name);
+    if (!mine.length){ el.innerHTML = `<p class="form-note">${memoKindName(kind)} 기록이 없어요.</p>`; return; }
+    el.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
+    await Promise.all(memoChaptersOf(mine).map(c => getRevelationChapterText(c).catch(() => [])));
+    if (person !== name) return; // 그사이 다른 사람을 열었다
+    el.innerHTML = mine.map(t => {
+      const { words } = scoreMemoTest(t);
+      return `
+        <div class="memo-admin-row" data-at="${escapeHtml(t.at)}">
+          <button type="button" class="memo-review-item memo-review-item--mine">
+            <span class="memo-review-item__name">${memoRangeLabel(memoPartsOf(t))}<span class="memo-review-item__date">${memoTimeText(t.at)}</span></span>
+            <span class="memo-review-item__score">오답 ${words}개</span>
+          </button>
+          <button type="button" class="memo-admin-del" aria-label="이 기록 지우기">×</button>
+        </div>`;
+    }).join("");
+  }
+  function openDetail(t){
+    show("detail");
+    $(".memo-admin__range").textContent = `${REVELATION.book} ${memoRangeLabel(memoPartsOf(t))}`;
+    const { rowsHTML, ok, wrong, skipped, words, titles } = renderGradedMemoTest(t);
+    $(".verse-input-list").innerHTML = rowsHTML;
+    $(".memo-range__summary").innerHTML = gradedMemoSummaryHTML(ok, wrong, skipped, words, titles);
+  }
+  if (day) day.addEventListener("change", e => {
+    if (!e.target.matches(".memo-admin-date")) return;
+    date = e.target.value;
+    drawDay(tests(), panes.names).then(() => { const s = $(".memo-admin-date"); if (s && document.activeElement === document.body) s.focus({ preventScroll: true }); });
+  });
+  panes.names.addEventListener("click", e => { const b = e.target.closest(".memo-admin-name"); if (b) openPerson(b.dataset.name); });
+  title.addEventListener("click", e => { if (e.target.closest(".memo-admin__who")) back.click(); }); // 이름 줄의 닫기 → 이름 목록, ‹ 목록 → 그 사람의 기록 목록
+  back.addEventListener("click", () => step === "detail" ? openPerson(person) : openNames());
+  panes.list.addEventListener("click", async e => {
+    const row = e.target.closest(".memo-admin-row"), t = row && tests().find(x => x.name === person && x.at === row.dataset.at);
+    if (!t) return;
+    if (!e.target.closest(".memo-admin-del")){ openDetail(t); return; }
+    if (!(await showConfirmModal(`${t.name}님의 ${memoRangeLabel(memoPartsOf(t))} 기록을 지울까요?`, "지우기"))) return;
+    try {
+      await api("/memorize", { method: "POST", body: { action: "deleteTest", name: t.name, at: t.at, kind: t.kind } });
+      memoAdminAll = memoAdminAll.filter(x => x !== t);
+      openPerson(person);
+    } catch (err){ showAlertModal(err.message); }
+  });
+  refresh.addEventListener("click", () => loadAdminMemoTests(true));
+  return {
+    wait(){ show("names"); panes.names.innerHTML = WAIT; },
+    fail(msg){ show("names"); panes.names.innerHTML = `<p class="form-error">${escapeHtml(msg)}</p>`; },
+    redraw(){ if (step === "list") openPerson(person); else if (step === "names") openNames(); }, // 보던 화면 그대로 새 기록으로
+  };
 }
-document.getElementById("memo-admin-list").addEventListener("click", async e => {
-  const row = e.target.closest(".memo-admin-row");
-  if (!row) return;
-  const t = memoAdminTests.find(x => x.name === memoAdminName && x.at === row.dataset.at);
-  if (!t) return;
-  if (!e.target.closest(".memo-admin-del")){ openAdminMemoDetail(t); return; }
-  if (!(await showConfirmModal(`${t.name}님의 ${memoRangeLabel(memoPartsOf(t))} 기록을 지울까요?`, "지우기"))) return;
-  try {
-    await api("/memorize", { method: "POST", body: { action: "deleteTest", name: t.name, at: t.at, kind: t.kind } });
-    memoAdminAll = memoAdminAll.filter(x => x !== t);
-    applyMemoAdminKind();
-    openAdminMemoPerson(memoAdminName);
-  } catch (err){ showAlertModal(err.message); }
-});
-function openAdminMemoDetail(t){
-  memoAdminShow("detail");
-  document.getElementById("memo-admin-detail-title").textContent = `${REVELATION.book} ${memoRangeLabel(memoPartsOf(t))}`;
-  const { rowsHTML, ok, wrong, skipped, words, titles } = renderGradedMemoTest(t);
-  document.getElementById("memo-admin-rows").innerHTML = rowsHTML;
-  document.getElementById("memo-admin-summary").innerHTML = gradedMemoSummaryHTML(ok, wrong, skipped, words, titles);
+const memoAdminBoxes = ["exam", "practice"].map(memoAdminBox);
+// keep: 새로고침 — 보던 사람의 목록을 그대로 둔다
+async function loadAdminMemoTests(keep){
+  if (!keep) memoAdminBoxes.forEach(b => b.wait());
+  let d;
+  try { d = await api("/memorize?all=1"); await turnSettled(); }
+  catch (err){ if (keep) showAlertModal(err.message); else memoAdminBoxes.forEach(b => b.fail(err.message)); return; }
+  memoAdminAll = d.tests;
+  memoAdminUsers = (d.users || []).map(u => u.name);
+  memoAdminBoxes.forEach(b => b.redraw());
 }
 // 관리자 화면에서 ‹ 뒤로 — 들어온 곳(설정 책갈피)으로
 document.getElementById("btn-admin-back-settings").addEventListener("click", () => {
   // 관리자 화면에서는 설정 책갈피가 "지금 펼친 책갈피"라 눌러도 아무 일이 없다 — 직접 설정 쪽으로 돌아간다
   homeSec = "settings"; homeStep = "ch"; showView("view-home");
-});
-document.getElementById("btn-memo-admin-back").addEventListener("click", () => {
-  if (!document.getElementById("memo-admin-detail").hidden) openAdminMemoPerson(memoAdminName);
-  else renderAdminMemoNames();
 });
 
 /* ===========================================================
@@ -3556,7 +3532,7 @@ document.getElementById("btn-bk-close").addEventListener("click", closeHomeBook)
 // ✕ 책갈피 — 화면마다 있던 ‹ 목차 · ‹ 장 목록 · ‹ 닫기 · ‹ 홈 · ✕ 를 모두 숨기고 이것 하나로
 // 앞 단계가 있는 화면 — 이 (숨겨 둔) 돌아가기 단추가 보이는 화면에서는 ✕ 대신 ‹ 뒤로가기
 const GOBACK_IDS = ["btn-memo-back-chapter", "btn-memo-back-home", "btn-memo-review-back", "btn-memo-range-back",
-  "btn-bible-back-book", "btn-memo-admin-back", "btn-admin-back-settings"]; // 관리자 화면 → 설정 (관리자 화면은 설정에서 들어온다)
+  "btn-bible-back-book", "btn-memo-admin-back-exam", "btn-memo-admin-back-practice", "btn-admin-back-settings"]; // 관리자 화면 → 설정 (관리자 화면은 설정에서 들어온다)
 function shownInBook(el){
   if (!el || el.hidden) return false;
   for (let p = el.parentElement; p && p.id !== "bk"; p = p.parentElement)
@@ -3579,8 +3555,11 @@ function updateGoback(){
   btn.setAttribute("aria-label", label); btn.title = label;
 }
 // 화면이 바뀔 때마다(숨김·보임) 책갈피 모양을 다시 정한다
-new MutationObserver(() => queueMicrotask(updateGoback)).observe(elOf("bk-reader-page"), { subtree: true, attributes: true, attributeFilter: ["hidden"] });
-new MutationObserver(() => queueMicrotask(updateGoback)).observe(elOf("bk"), { attributes: true, attributeFilter: ["class"] });
+// 한 화면 그릴 때 한 번만 — 바뀔 때마다 바로 확인하면 그때마다 전체 배치를 다시 계산해 끊긴다
+let gobackQueued = false;
+function queueGoback(){ if (gobackQueued) return; gobackQueued = true; requestAnimationFrame(() => { gobackQueued = false; updateGoback(); }); }
+new MutationObserver(queueGoback).observe(elOf("bk-reader-page"), { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+new MutationObserver(queueGoback).observe(elOf("bk"), { attributes: true, attributeFilter: ["class"] });
 document.getElementById("bk-goback").addEventListener("click", () => {
   const inNote = Mistake.back(); if (inNote){ inNote(); return; }
   const prev = backTarget();
@@ -4600,13 +4579,17 @@ document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
     ["members","content","memoplan","mistakes","gacha","design","stickers"].forEach(t =>
       document.getElementById(`admin-${t}`).hidden = t !== btn.dataset.adminTab);
     if (btn.dataset.adminTab === "content"){ jumpToFirstEmptyChapter(); loadAssignCal("pilsa"); }
-    if (btn.dataset.adminTab === "memoplan"){ loadAssignCal("memo"); loadMemoTitlesAdmin(); loadAdminMemoTests(); renderMemoArtAdmin(); refreshBookThemes().then(d => { if (d) renderMemoArtAdmin(); }); } // 암기 결과도 암기 안에
+    if (btn.dataset.adminTab === "memoplan"){ showAdminSec(document.getElementById("admin-memoplan"), 0); loadAssignCal("memo"); loadMemoTitlesAdmin(); loadAdminMemoTests(); renderMemoArtAdmin(); refreshBookThemes().then(d => { if (d) renderMemoArtAdmin(); }); } // 암기 결과도 암기 안에
     if (btn.dataset.adminTab === "mistakes") Mistake.openAdmin(); // mistake.js
     if (btn.dataset.adminTab === "gacha") loadAdminGacha(); // gacha.js
     if (btn.dataset.adminTab === "design") loadAdminDesign();
     if (btn.dataset.adminTab === "stickers") loadAdminStickers();
   });
 });
+
+// 처음 들어오면 맨 앞 메뉴(암기)의 내용을 불러온다. 다시 들어올 때는 보던 메뉴 그대로
+let adminOpened = false;
+function openFirstAdminTab(){ if (!adminOpened){ adminOpened = true; document.querySelector(".tabs__btn[data-admin-tab]").click(); } }
 
 // 좁은 화면 목록에서 고르면 — 그 탭 단추를 누른 것과 같다
 const adminPickBtn = document.getElementById("admin-pick"), adminPickList = document.getElementById("admin-pick-list");
@@ -4723,7 +4706,8 @@ function renderAdminMembers(users){
     <div class="admin-row admin-row--draggable${active ? "" : " is-inactive"}" data-name="${name}">
       <span class="drag-handle" title="드래그해서 순서 변경">⠿</span>
       <span class="admin-row__name">${name}${active ? "" : ` <small class="admin-row__state">비활성</small>`}</span>
-      <input type="text" value="${escapeHtml(u.nickname)}" data-editnick="${name}">
+      <input type="text" value="${escapeHtml(u.nickname)}" placeholder="별명" aria-label="${name} 별명" data-editnick="${name}">
+      ${active ? `<button class="btn btn--ghost admin-row__mistake" data-mistake-hide="${name}" data-hidden="${!u.mistakeHidden}">${u.mistakeHidden ? "오답노트에 넣기" : "오답노트에서 빼기"}</button>` : ""}
       <button class="btn btn--ghost" data-set-active="${name}" data-active="${!active}">${active ? "비활성화" : "활성화"}</button>
     </div>`;
   }).join("") || `<p class="form-note">회원이 없어요.</p>`;
@@ -4743,6 +4727,13 @@ function renderAdminMembers(users){
     try {
       await api("/admin", { method: "POST", body: { action: "setNickname", name: inp.dataset.editnick, nickname: inp.value } });
     } catch (err) { showAlertModal(err.message); }
+  }));
+  el.querySelectorAll("[data-mistake-hide]").forEach(btn => btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      await api("/admin", { method: "POST", body: { action: "setMistakeHidden", name: btn.dataset.mistakeHide, hidden: btn.dataset.hidden === "true" } });
+      renderAdmin();
+    } catch (err) { showAlertModal(err.message); btn.disabled = false; }
   }));
   el.querySelectorAll("[data-set-active]").forEach(btn => btn.addEventListener("click", async () => {
     btn.disabled = true;
@@ -5012,13 +5003,20 @@ showView(AUTH.token && AUTH.user ? "view-home" : "view-auth");
 // 아이폰·아이패드는 화면에 터치 처리기가 하나라도 있어야 단추의 눌림 모양(:active)을 보여 준다
 document.addEventListener("touchstart", () => {}, { passive: true });
 
-/* 관리자 화면 — 칸(section)마다 제목을 눌러 펼치고 접는다. 처음엔 모두 접혀 있다 */
-document.querySelectorAll(".admin-panel > section").forEach(sec => {
-  const h = sec.querySelector(":scope > h4"); if (!h) return;
-  sec.classList.add("admin-fold");
-  h.classList.add("admin-fold__head");
-  h.setAttribute("role", "button"); h.tabIndex = 0; h.setAttribute("aria-expanded", "false");
-  const toggle = () => { const open = sec.classList.toggle("is-open"); h.setAttribute("aria-expanded", String(open)); };
-  h.addEventListener("click", e => { if (!e.target.closest("button, a, input, select")) toggle(); });
-  h.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target === h){ e.preventDefault(); toggle(); } });
+/* 관리자 화면 — 왼쪽 메뉴에서 고른 칸(section) 하나만 보여 준다. 탭을 열면 늘 첫 칸부터 */
+function showAdminSec(panel, i){
+  panel.querySelectorAll(":scope > .admin-fold").forEach((s, k) => s.classList.toggle("is-open", k === i));
+  panel.querySelectorAll(":scope > .adm-menu > button").forEach((b, k) => { b.classList.toggle("is-on", k === i); b.setAttribute("aria-current", String(k === i)); });
+}
+document.querySelectorAll(".admin-panel").forEach(panel => {
+  const secs = [...panel.querySelectorAll(":scope > section")].filter(s => s.querySelector(":scope > h4")); if (!secs.length) return;
+  const menu = document.createElement("nav"); menu.className = "adm-menu"; menu.setAttribute("aria-label", "칸 고르기");
+  secs.forEach((s, i) => {
+    const h = s.querySelector(":scope > h4"), b = document.createElement("button");
+    s.classList.add("admin-fold"); h.classList.add("admin-fold__head");
+    b.type = "button"; b.textContent = h.childNodes[0].textContent.trim();
+    b.addEventListener("click", () => showAdminSec(panel, i));
+    menu.append(b);
+  });
+  panel.prepend(menu); showAdminSec(panel, 0);
 });

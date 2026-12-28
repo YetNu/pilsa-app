@@ -248,6 +248,17 @@ test("오답노트: 본인과 관리자가 적고, 기록은 본인만 보고, �
   // 전체 현황 — 모든 단원의 통과·불통과만 (부족한 점은 빼고)
   assert.deepEqual([all.관리자, all.나래], [[], [{ date: "2026-12-19", items: { "기본제식|우향우": { st: "pass" } } }]]);
   assert.deepEqual(all.가람[1].items["기본제식|좌향좌"], { st: "pass" });
+  // 평가를 보지 않는 사람은 전체 현황에서만 뺀다 — 기록은 남고 다시 넣을 수 있다
+  const hide = (who, name, hidden) => req("POST", "/api/admin", { token: who, body: { action: "setMistakeHidden", name, hidden } });
+  assert.equal((await hide(token, "나래", true)).status, 403);
+  assert.equal((await hide(admin, "없는사람", true)).status, 404);
+  await hide(admin, "나래", true); await hide(admin, "관리자", true);
+  const shown = await req("GET", "/api/mistakes?admin=1", { token: admin });
+  assert.deepEqual([shown.users, Object.keys(shown.all)], [["가람"], ["가람"]]);
+  assert.equal((await req("GET", "/api/mistakes", { token: other })).days.length, 1);
+  assert.deepEqual((await req("GET", "/api/admin", { token: admin })).users.filter(u => u.mistakeHidden).map(u => u.name), ["관리자", "나래"]);
+  await hide(admin, "나래", false); await hide(admin, "관리자", false);
+  assert.deepEqual((await req("GET", "/api/mistakes?admin=1", { token: admin })).users, ["관리자", "가람", "나래"]);
   // 잘못된 기록은 받지 않는다 — 없는 항목·값·날짜
   for (const bad of [save({ "기본제식|좌향좌": item("") }), save({ "기본제식|좌향좌": item("need") }), save({ "기본제식|없음": item() }), save({ "constructor|name": item() }),
     save({}), save({ "기본제식|좌향좌": item() }, "2026-02-30")]) assert.equal((await bad).status, 400);

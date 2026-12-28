@@ -108,7 +108,7 @@ const Mistake = (() => {
     const mine = turn;
     try { const r = await api("/mistakes?admin=1"); if (mine !== turn) return; ({ users, songs, all } = r); error = ""; }
     catch (err){ if (mine !== turn) return; error = err.message; }
-    draw();
+    draw(true);
   }
   async function loadPerson(name){
     const mine = turn;
@@ -256,7 +256,7 @@ const Mistake = (() => {
       ${parts.map(p => `<tbody class="${cls(p)}"><tr class="is-line" aria-hidden="true"><td colspan="${users.length + 2}"></td></tr>${keysOf(p).map(row).join("")}</tbody>`).join("")}</table></div>
       <section class="mn-sec"><div class="mn-sec__top"><b>통과율</b></div>
       <div class="mn-sheet is-rates"><table style="--n:${users.length + 1}"><thead><tr><th scope="col">구간</th><th scope="col">전체</th>${names}</tr></thead>
-      <tbody class="is-total">${rates("전체", "")}</tbody>${parts.map(p => `<tbody class="${cls(p)}">${rates(p, p + "|")}</tbody>`).join("")}</table></div></section>
+      ${parts.map(p => `<tbody class="${cls(p)}">${rates(p, p + "|")}</tbody>`).join("")}<tbody class="is-total">${rates("전체", "")}</tbody></table></div></section>
       <section class="mn-sec"><div class="mn-sec__top"><b>동작별 통과율</b></div>
       <div class="mn-moves">${parts.map(p => { const keys = keysOf(p), n = keys.length; // 구간마다 한 줄 — 상자는 그 줄을 똑같이 나눠 채운다 (폰은 여섯 개부터 두 줄)
         return `<div class="${cls(p)}" style="--w:${Math.min(n, 10)};--m:${n > 5 ? 4 : n}">${keys.map(k => `<div><span>${esc(nameOf(k))}</span><b>${pct(passRate(maps, k))}</b></div>`).join("")}</div>`; }).join("")}</div></section>`;
@@ -328,18 +328,21 @@ const Mistake = (() => {
   }
   const memberHTML = () => `<div class="mn-spread ${notes[myName()] ? layout() : ""}">${personPages(myName()).map(p => `<div class="mn-page">${p}</div>`).join("")}</div>`;
   const SCROLLS = ".mn-left, .mn-right, .mn-page, .mn-desk.is-all, .mn-sheet";
-  function paint(host, html, key){
-    const same = host.dataset.key === key, at = same ? [...host.querySelectorAll(SCROLLS)].map(e => [e.scrollTop, e.scrollLeft]) : [];
+  // quiet: 새로 불러온 뒤 — 내용이 그대로면 다시 그리지 않는다
+  function paint(host, html, key, quiet){
+    const same = host.dataset.key === key;
+    if (quiet && same && host._html === html) return;
+    const at = same ? [...host.querySelectorAll(SCROLLS)].map(e => [e.scrollTop, e.scrollLeft]) : [];
     const outer = $("bk-reader-scroll"), y = outer.scrollTop;
-    host.innerHTML = html; host.dataset.key = key;
-    host.querySelectorAll(SCROLLS).forEach((e, i) => { [e.scrollTop, e.scrollLeft] = at[i] || [0, 0]; });
-    outer.scrollTop = same ? y : 0;
+    host.innerHTML = html; host._html = html; host.dataset.key = key;
+    if (at.some(([t, l]) => t || l)) host.querySelectorAll(SCROLLS).forEach((e, i) => { [e.scrollTop, e.scrollLeft] = at[i] || [0, 0]; }); // 새로 그린 칸은 이미 맨 위다
+    if (y) outer.scrollTop = same ? y : 0;
   }
-  function draw(){
-    if (!$("admin-mistakes").hidden) paint($("admin-mistakes"), adminHTML(), `${pane === "write"}/${seen}`);
+  function draw(quiet){
+    if (!$("admin-mistakes").hidden) paint($("admin-mistakes"), adminHTML(), `${pane === "write"}/${seen}`, quiet === true);
     $("view-mistake").classList.toggle("is-one", only()); // 넓은 책도 두 쪽이 아니라 한 쪽으로 (style.css)
     if (!$("view-mistake").hidden) paint($("view-mistake"), memberHTML(), `${pane === "write"}`);
-    queueMicrotask(updateGoback); // app.js — ✕ 책갈피를 뒤로가기로
+    queueGoback(); // app.js — ✕ 책갈피를 뒤로가기로
   }
   // 오답 책갈피의 숫자 (책갈피는 기록이 없어도 늘 보인다). 숫자 = 지금 불통과인 항목
   function renderTab(){

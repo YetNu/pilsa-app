@@ -146,6 +146,7 @@ async function getConfig(){
     pilsaOverrides: obj("pilsa_overrides"),
     memoOverrides: obj("memo_overrides"),
     memoTitles: normalizeMemoTitles(obj("memo_titles")),
+    mistakeHidden: [].concat(obj("mistake_hidden")).filter(n => typeof n === "string"), // 오답노트 전체 표에서 뺀 사람
   };
 }
 async function setConfig(key, value){
@@ -160,6 +161,12 @@ async function setScheduleOverride(kind, date, count){
   if (count === null) delete overrides[date]; else overrides[date] = count;
   await setConfig(`${kind}_overrides`, overrides);
   return overrides;
+}
+// 오답노트 전체 표에서 빼거나 다시 넣는다 (기록은 그대로)
+async function setMistakeHidden(name, hidden){
+  await tables.fresh();
+  const others = (await getConfig()).mistakeHidden.filter(n => n !== name);
+  await setConfig("mistake_hidden", hidden ? [...others, name] : others);
 }
 // 보낸 장만 바꾼다 (빈 목록이면 지운다)
 async function setMemoTitles(titles){
@@ -392,7 +399,7 @@ const setReaction = ({ postId, name, emoji, on }) => append("reactions", [postId
 module.exports = {
   refresh: tables.fresh,
   getUsers, addUser, updateUser, removeUser, reorderUsers,
-  getConfig, setConfig, setScheduleOverride, setMemoTitles,
+  getConfig, setConfig, setScheduleOverride, setMemoTitles, setMistakeHidden,
   getSubmissions, addSubmission, getChapterVerses, getChapterCounts, setChapterVerses,
   getMemoChecks, setMemoCheck, getMemoTests, addMemoTest, deleteMemoTest,
   getGachaSets, saveGachaSets, deleteGachaSet, getGachaItems, setGachaItems, getGachaTokens, setGachaTokens,

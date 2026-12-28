@@ -9,7 +9,8 @@ const found = ok => { if (!ok) fail(404, "회원을 찾을 수 없어요."); };
 exports.handler = endpoint({
   async GET(event){
     await requireAdmin(event);
-    return { users: (await store.getUsers()).map(({ passwordHash, ...user }) => user) };
+    const { mistakeHidden } = await store.getConfig();
+    return { users: (await store.getUsers()).map(({ passwordHash, ...user }) => ({ ...user, mistakeHidden: mistakeHidden.includes(user.name) })) };
   },
   POST: actions(requireAdmin, {
     async approve(_, { name, nickname }){ found(await store.updateUser(name, { status: "approved", nickname: nickname || "" })); },
@@ -24,6 +25,11 @@ exports.handler = endpoint({
       found(await store.updateUser(name, { status: active ? "approved" : "inactive" }));
     },
     async setNickname(_, { name, nickname }){ found(await store.updateUser(name, { nickname: nickname || "" })); },
+    // 오답노트 전체 표에 넣을지 — 평가를 보지 않는 사람은 뺀다
+    async setMistakeHidden(_, { name, hidden }){
+      found((await store.getUsers()).some(u => u.name === name));
+      await store.setMistakeHidden(name, !!hidden);
+    },
     async reorder(_, { names }){
       if (!Array.isArray(names) || !names.length) fail(400, "순서 정보가 없어요.");
       await store.reorderUsers(names);
