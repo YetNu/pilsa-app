@@ -1,10 +1,12 @@
 // 오답노트 — 단원이 "오답" 책갈피에서 세부 항목마다 통과·불통과와 부족한 점을 직접 적는다.
-// 관리자는 관리자 화면 "오답노트"에서 모든 단원의 기록을 보고 통과·불통과를 적을 수 있다 (부족한 점은 보기만).
-// 화면(pane): home 전체 현황 → item 그 동작의 이전 기록 · fails 불통과 항목(좁은 화면) · days 날짜 목록 → day 그날 기록 모두 → edit 그날 기록 고치기 · write 작성
+// 관리자는 관리자 화면 "오답노트"에서 모든 단원의 기록을 단원과 똑같이 보고 적고 지울 수 있다.
+// 관리자 화면은 단원을 고르기 전(seen 없음)에 전체 단원의 퍼센트를 보여 준다 (allView)
+// 화면(pane): home 현황 → item 그 동작 하나만 적기 · days 날짜 목록 → day 그날 기록 모두 → edit 그날 기록 고치기 · write 작성
 // 서버: netlify/functions/mistakes.js, 구간·항목 목록: data.js MISTAKE, 모양: css/mistake.css
 // 화면은 통째로 다시 그린다 (draw). app.js의 api / showView / showAlertModal 등을 쓴다
 const Mistake = (() => {
-  const { DETAIL, SONG, ST } = MISTAKE, PART = Object.keys(DETAIL), LABEL = Object.fromEntries(ST);
+  // 화면에는 "불통"으로 줄여 쓴다 (시트에는 MISTAKE.ST 그대로 "불통과")
+  const { DETAIL, SONG } = MISTAKE, ST = [["pass", "통과"], ["fail", "불통"]], PART = Object.keys(DETAIL), LABEL = Object.fromEntries(ST);
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const flip = (list, x) => list.includes(x) ? list.filter(y => y !== x) : [...list, x];
@@ -13,23 +15,26 @@ const Mistake = (() => {
   /* ---------- 상태 ---------- */
   let users = [], songs = [];  // 승인된 회원 이름, 공연곡 [{ id, name }]
   let notes = {};              // 이름 → [{ date, items: { "구간|세부 항목": { st, memo } } }] (최근 날짜부터)
-  let pane, seen, date, picked, drafts; // 보는 화면(맨 위 설명), 관리자가 고른 단원, 적는 연습 일자, 작성에서 고른 연습 일자, 쓰던 내용
-  let setting, renaming, songErr, asking; // 공연곡 설정
+  let all = {};                // 관리자 전체 현황: 이름 → 기록 (부족한 점은 빠져 있다)
+  let allY = [0, 0];           // 전체 현황에서 보던 자리 (단원을 열었다가 돌아올 때)
+  let pane, seen, date, picked, drafts; // 보는 화면(맨 위 설명), 관리자가 고른 단원, 적는 평가 일자, 작성에서 고른 평가 일자, 쓰던 내용
+  let renaming, songErr, asking; // 공연곡 설정
   let peekKey, peekDay, trail;          // 보고 있는 동작·날짜, 지나온 화면(뒤로가기)
   let busy = false, error = "", loadedAt = 0, turn = 0;
   function clear(){
-    users = []; songs = []; notes = {};
+    users = []; songs = []; notes = {}; all = {}; allY = [0, 0];
     pane = "home"; seen = ""; date = picked = toISODate(new Date()); drafts = {};
-    setting = false; renaming = ""; songErr = ""; asking = "";
+    renaming = ""; songErr = ""; asking = "";
     peekKey = peekDay = ""; trail = [];
     busy = false; error = ""; loadedAt = 0; turn++;
   }
   clear();
   const myName = () => (getCurrentUser() || {}).name || "";
   const adminOpen = () => !$("view-admin").hidden && !$("admin-mistakes").hidden, mineOpen = () => !$("view-mistake").hidden;
+  const solo = () => pane === "edit" || pane === "item"; // 고른 것만 적는 화면 — 나가면 쓰던 내용을 비운다
   // 지금 적고 있는 화면·사람 — 단원 화면에서는 늘 본인
   const host = () => $(mineOpen() ? "view-mistake" : "admin-mistakes"), who = () => mineOpen() ? myName() : seen;
-  const writing = () => (pane === "write" || pane === "edit") && (mineOpen() || (adminOpen() && !!seen));
+  const writing = () => (pane === "write" || solo()) && (mineOpen() || (adminOpen() && !!seen));
 
   /* ---------- 기록 읽기 ---------- */
   const detailsOf = part => part === SONG ? songs.map(s => s.id) : DETAIL[part];
@@ -90,41 +95,60 @@ const Mistake = (() => {
     renderTab();
     if (!$("view-mistake").hidden) draw();
   }
-  const reset = () => { if (pane === "edit") delete drafts[`${who()}/${date}`]; pane = "home"; peekKey = peekDay = ""; trail = []; };
+  const reset = () => { if (solo()) delete drafts[`${who()}/${date}`]; pane = "home"; peekKey = peekDay = ""; trail = []; };
   const goHome = () => { if (!dirty()) reset(); };
   // 관리자 화면은 들어올 때마다 단원 선택부터 (저장하지 않은 것이 남아 있으면 그대로 둔다)
   async function openAdmin(){
-    if (!dirty()){ reset(); seen = ""; date = picked = toISODate(new Date()); setting = false; renaming = songErr = asking = ""; }
+    if (!dirty()){ reset(); seen = ""; date = picked = toISODate(new Date()); renaming = songErr = asking = ""; }
     draw();
+    await loadAll();
+    if (seen) loadPerson(seen); // 그사이 단원이 적은 글까지
+  }
+  async function loadAll(){
     const mine = turn;
-    try { const r = await api("/mistakes?admin=1"); if (mine !== turn) return; users = r.users; songs = r.songs; error = ""; }
+    try { const r = await api("/mistakes?admin=1"); if (mine !== turn) return; ({ users, songs, all } = r); error = ""; }
     catch (err){ if (mine !== turn) return; error = err.message; }
     draw();
-    if (seen) loadPerson(seen); // 그사이 단원이 적은 글까지
   }
   async function loadPerson(name){
     const mine = turn;
-    try { const r = await api(`/mistakes?name=${encodeURIComponent(name)}`); if (mine !== turn) return; setNotes(name, r.days); error = ""; }
+    try { const r = await api(`/mistakes?name=${encodeURIComponent(name)}`); if (mine !== turn) return; setNotes(name, r.days); all[name] = r.days; error = ""; }
     catch (err){ if (mine !== turn) return; error = err.message; }
     if (seen === name) draw();
   }
   // 고른 항목을 그날 기록으로 저장한다 — 그날 기록이 이미 있으면 고른 항목만 바뀐다. 되면 true
   async function save(){
     if (busy) return false;
-    const mine = turn, name = who(), dt = date, d = draft(), own = mineOpen();
+    const mine = turn, name = who(), dt = date, d = draft();
     const keys = Object.keys(d.items).filter(touched), none = keys.find(k => !d.items[k].st);
-    if (none){ showAlertModal(`${nameOf(none)}의 통과·불통과를 골라 주세요.`); toCard(none); return false; }
+    if (none){ showAlertModal(`${nameOf(none)}의 통과·불통을 골라 주세요.`); toCard(none); return false; }
     if (!keys.length) return false;
     busy = true; markBusy();
     try {
-      const r = await post({ action: "save", name, date: dt, items: Object.fromEntries(keys.map(k => [k, own ? { st: d.items[k].st, memo: d.items[k].memo } : { st: d.items[k].st }])) });
+      const r = await post({ action: "save", name, date: dt, items: Object.fromEntries(keys.map(k => { const { st, memo } = d.items[k]; return [k, memo.trim() === base(k).memo.trim() ? { st } : { st, memo }]; })) }); // 글은 고쳤을 때만 보낸다 (그사이 다른 사람이 적은 글을 덮지 않게)
       if (mine !== turn) return false;
-      notes[name] = r.days; if (name === myName()) renderTab();
+      notes[name] = all[name] = r.days; if (name === myName()) renderTab();
       Object.keys(drafts).forEach(k => { if (k.startsWith(name + "/")) delete drafts[k]; });
-      toast(`${own ? "" : name + " "}${day(dt)} 기록을 ${r.updated ? "수정" : "저장"}했어요.`);
+      toast(`${whose()}${day(dt)} 기록을 ${r.updated ? "수정" : "저장"}했어요.`);
       return true;
     } catch (err){ if (mine === turn) showAlertModal(err.message); return false; }
     finally { if (mine === turn){ busy = false; markBusy(); } }
+  }
+  const whose = () => mineOpen() ? "" : `${seen} `;
+  // 그날 기록을 모두 지우고 그날 화면에서 나온다
+  async function wipe(dt){
+    const mine = turn, name = who(), what = `${whose()}${day(dt)} 기록`;
+    if (!(await showConfirmModal(`${what}을 지울까요?\n지우면 되돌릴 수 없어요.`, "지우기", "취소")) || busy || mine !== turn || name !== who()) return;
+    busy = true;
+    try {
+      const r = await post({ action: "remove", name, date: dt });
+      if (mine !== turn) return;
+      Object.keys(drafts).forEach(k => { if (k.startsWith(name + "/")) delete drafts[k]; });
+      notes[name] = all[name] = r.days; if (name === myName()) renderTab();
+      if (pane === "day") pop();
+      toast(`${what}을 지웠어요.`);
+    } catch (err){ if (mine === turn) showAlertModal(err.message); }
+    finally { if (mine === turn){ busy = false; draw(); } }
   }
   const markBusy = () => host().querySelectorAll("[data-a=save]").forEach(b => { b.disabled = busy; });
   async function songPost(body){
@@ -180,63 +204,70 @@ const Mistake = (() => {
   const badge = (st, text = LABEL[st]) => `<span class="mn-st is-${st}">${text}</span>`;
   const empty = text => `<p class="mn-empty">${esc(text)}</p>`;
   const svg = (path, size = 22) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
-  const ICON = {
-    gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-2.9-1.08l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.09 14H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.18-2.8l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 10 3.09V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.18l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 20.91 10H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
-    pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>', bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
-    plus: '<path d="M12 5v14M5 12h14"/>', ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  };
-  const iconBtn = (icon, label, at = 'type="submit"') => `<button ${at} class="mn-icon" aria-label="${esc(label)}" title="${esc(label)}">${svg(ICON[icon])}</button>`;
-  // 구간 단추 — 칸마다 세부 항목 하나의 상태 색
-  function partBtn(a, part, stateOf, on){
-    const sts = keysOf(part).map(k => stateOf(k) || ""), done = sts.filter(s => s === "pass").length;
-    return `<button ${attrs(a, part)} class="mn-chip mn-part${sts.length && done === sts.length ? " is-full" : ""}" ${pressed(on)}><i class="mn-bat" role="img" aria-label="${sts.length}개 중 ${done}개 통과">${(sts.length ? sts : [""]).map(s => `<u class="${s && "is-" + s}"></u>`).join("")}</i><span>${part}</span></button>`;
-  }
-  const stateChip = (a, key, st, on, off = false) => chip(a, key, nameOf(key), on, { cls: st ? `is-mark is-${st}` : "", off });
-  // 제목 줄 (뒤로가기는 책 옆 ✕ 책갈피가 바뀌어 맡는다). 단원 화면은 책 제목 글씨(h2), 관리자 화면은 작은 제목(h3)
-  const head = (title, side = "") => { const tag = mineOpen() ? "h2" : "h3"; return `<div class="mn-head"><${tag}>${title}</${tag}>${side}</div>`; };
+  // 제목 줄 (뒤로가기는 책 옆 ✕ 책갈피가 바뀌어 맡는다).
+  const head = (title, side = "") => `<div class="mn-head"><h2>${title}</h2>${side}</div>`, titled = text => (mineOpen() ? "" : `${esc(seen)} `) + text; // 관리자 화면은 누구 것인지 이름을 붙인다
 
   /* ---------- 작성 (단원 화면과 관리자 화면이 함께 쓴다) ---------- */
-  // 부족한 점은 본인만 적고, 관리자는 보기만 한다
   function card(key, i){
-    const o = draft().items[key], past = prevDay(who(), date, key.split("|")[0]), old = past && ((past.items[key] || {}).memo || "").trim(), own = mineOpen(), now = today(key);
-    const memo = (label, dt, text) => `<div class="mn-g"><span class="mn-lb">${label} <small>${day(dt)}</small></span><p class="mn-old${text ? "" : " is-none"}">${esc(text || "적은 내용이 없어요.")}</p></div>`;
+    const o = draft().items[key];
     return `<section class="mn-card" data-card="${esc(key)}">
       <div class="mn-card__top"><b class="mn-card__name">${esc(nameOf(key))}</b>
       <div class="mn-two" role="group" aria-label="개선 상태">${ST.map(([v, t]) => chip("st", v, t, o.st === v, { key, cls: `is-dot is-${v}` })).join("")}</div></div>
-      ${old ? memo("지난 부족한 점", past.date, old) : ""}${own ? `<div class="mn-g"><textarea id="mn-memo-${i}" aria-label="${esc(nameOf(key))} 부족한 점" placeholder="부족한 점" data-memo="${esc(key)}" maxlength="500">${esc(o.memo)}</textarea></div>` : memo("부족한 점", date, now && now.memo.trim())}
+      <div class="mn-g"><textarea id="mn-memo-${i}" aria-label="${esc(nameOf(key))} 부족한 점" placeholder="부족한 점" data-memo="${esc(key)}" maxlength="500">${esc(o.memo)}</textarea></div>
     </section>`;
   }
-  const songPanel = () => `<div class="mn-songs">${songs.map(({ id, name }) => { const n = esc(name); return renaming === id
-    ? `<form class="mn-song" data-song="rename"><input name="song" maxlength="60" aria-label="새 이름" value="${n}">${iconBtn("ok", "저장")}${iconBtn("x", "취소", attrs("song-cancel", ""))}</form>`
-    : `<div class="mn-song"><input class="is-locked" readonly tabindex="-1" aria-label="공연곡" value="${n}">${iconBtn("pen", `${name} 이름 변경`, attrs("song-rename", id))}${asking === id ? `<button ${attrs("song-delete", id)} class="mn-sure">삭제</button>` : iconBtn("bin", `${name} 삭제`, attrs("song-delete", id))}</div>`; }).join("")}
-    <form class="mn-song" data-song="add"><input name="song" maxlength="60" aria-label="공연곡 추가" placeholder="공연곡 추가">${iconBtn("plus", "추가")}</form></div>
+  // 공연곡 타일 — 곡을 누르면 그 자리에서 이름을 바꾸거나 지우고, 마지막 타일로 새 곡을 넣는다 (renaming: 곡 id 또는 "add")
+  const songForm = (kind, name, id) => `<form class="mn-songform" data-song="${kind}"><input name="song" maxlength="60" autocomplete="off" aria-label="공연곡 이름" placeholder="공연곡 이름" value="${esc(name)}">
+    <div>${id ? `<button type="button" ${attrs("song-delete", id)} class="mn-del${asking === id ? " is-sure" : ""}">${asking === id ? "정말 삭제" : "삭제"}</button>` : ""}<button type="button" ${attrs("song-cancel", "")}>취소</button><button type="submit" class="mn-save">${id ? "저장" : "추가"}</button></div></form>`;
+  const songPanel = () => `<div class="mn-songs">${songs.map(({ id, name }) => renaming === id ? songForm("rename", name, id)
+    : `<button type="button" ${attrs("song-rename", id)} class="mn-songtile" aria-label="${esc(name)} 고치기">${esc(name)}</button>`).join("")}
+    ${renaming === "add" ? songForm("add", "") : `<button type="button" ${attrs("song-rename", "add")} class="mn-songtile is-add">+ 곡 추가</button>`}</div>
     <p class="mn-err" role="alert">${esc(songErr)}</p>`;
   function writeView(){
-    const d = draft(), part = d.part, isSong = part === SONG, stateOf = k => (d.items[k] || base(k)).st;
-    const here = part ? keysOf(part).filter(k => k in d.items) : [], showing = here.length && !(isSong && setting), canSave = showing;
+    const d = draft(), part = d.part, isSong = part === SONG;
+    const here = part ? keysOf(part).filter(k => k in d.items) : [], showing = here.length;
     const saveBtn = cls => `<button ${attrs("save", "")} class="mn-save ${cls}" aria-label="${esc(who())} ${day(date)} 기록 저장"${busy ? " disabled" : ""}${dirty() ? "" : " hidden"}>저장</button>`;
-    const details = !part ? "" : `<div class="mn-details${isSong && !mineOpen() ? " has-gear" : ""}">
-      ${canSave ? saveBtn("is-top") : ""}${isSong && !mineOpen() ? iconBtn(setting ? "x" : "gear", setting ? "설정 닫기" : "공연곡 설정", attrs("song-set", "")) : ""}
-      ${isSong && setting ? group(`${part} 세부 항목`, songPanel(), "")
-        : group(`${part} ${isSong ? "세부 항목" : "세부항목 바로가기"}`, keysOf(part).map(k => stateChip("detail", k, stateOf(k), isSong && k in d.items && !d.shut.includes(k))).join(""), isSong ? "mn-grid" : "mn-grid is-jump")}</div>`;
-    return [group("실수 발생 구간", PART.map(p => partBtn("part", p, stateOf, part === p)).join(""), "mn-grid") + details,
-      showing ? here.filter(k => !d.shut.includes(k)).map(card).join("") + (canSave ? `<div class="mn-savebar">${saveBtn("")}</div>` : "") : ""];
+    // 공연동작만 한 곡씩 고른다. 다른 구간은 누르면 바로 세부 항목을 모두 적는다
+    const details = !isSong ? "" : group(`${part} 세부 항목`, keysOf(part).map(k => chip("detail", k, nameOf(k), k in d.items && !d.shut.includes(k))).join(""), "mn-grid");
+    return [group("평가 구간", PART.map(p => chip("part", p, p, part === p)).join(""), "mn-grid") + details,
+      showing ? here.filter(k => !d.shut.includes(k)).map(card).join("") + `<div class="mn-savebar">${saveBtn("")}</div>` : "",
+      head(titled("오답노트 작성"), showing ? saveBtn("mn-write is-head") : "")];
   }
 
-  /* ---------- 전체 현황과 이전 기록 (단원 화면과 관리자 화면이 함께 쓴다) ---------- */
+  /* ---------- 전체 현황과 날짜별 기록 (단원 화면과 관리자 화면이 함께 쓴다) ---------- */
   const tally = list => ST.map(([v, t]) => `<span class="mn-st is-${v}">${t} ${count(list, v)}</span>`).join("");
   const END = "9999-12-31";
   const writeBtn = `<button ${attrs("write", "")} class="mn-save mn-write">작성</button>`;
-  // 좁은 화면은 불통과 항목이 옆에 안 보이므로 단추로 연다 (넓은 화면은 CSS가 숨긴다)
-  const failBtn = name => count(itemsAt(name, END, allKeys()), "fail") ? `<button ${attrs("fails", "")} class="mn-failbtn">불통과 항목</button>` : "";
-  // 날짜별·작성 — 단원 화면은 제목 줄 오른쪽(수정 단추와 같은 줄), 제목이 없는 관리자 화면은 개수 줄 오른쪽
-  const acts = name => (daysOf(name).length ? `<button ${attrs("days", "")} class="mn-days" ${pressed(pane !== "home" && pane !== "fails" && !peekKey)}>날짜별</button>` : "") + writeBtn;
-  // 구간마다 통과 개수와, 세부 항목을 마지막 기록의 색으로
-  function board(name, side = ""){
-    const now = itemsAt(name, END, allKeys()), stateOf = k => (lastOf(name, END, k, true) || { o: {} }).o.st;
-    return `<div class="mn-sum">${tally(now)}${failBtn(name)}${side}</div>` + PART.map(p => {
+  // 날짜별·작성 — 제목 줄 오른쪽. 넓은 화면은 날짜별 기록이 옆에 늘 보여 날짜별 단추를 CSS가 숨긴다
+  const acts = name => (daysOf(name).length ? `<button ${attrs("days", "")} class="mn-days" ${pressed(pane !== "home" && !peekKey)}>날짜별</button>` : "") + writeBtn;
+  /* 퍼센트 (관리자 화면) — 통과율은 세부 항목마다 마지막 기록에서 통과 ÷ 적은 항목 */
+  const latest = days => { const m = {}; days.forEach(d => { itemsOf(d).forEach(k => { m[k] = m[k] || d.items[k].st; }); }); return m; };
+  const ratio = (a, b) => b ? Math.round(a / b * 100) : null, pct = r => r === null ? "–" : r + "%";
+  const stsOf = (maps, pre = "") => maps.flatMap(m => Object.keys(m).filter(k => k.startsWith(pre)).map(k => m[k]));
+  const passRate = (maps, pre) => { const list = stsOf(maps, pre); return ratio(list.filter(s => s === "pass").length, list.length); };
+  const allMaps = () => users.map(u => latest(all[u] || []));
+  // 단원을 고르기 전 — 전체 단원 표 (맨 윗줄: 단원 이름, 왼쪽: 세로로 쓴 구간 이름과 동작). 퍼센트는 그 아래에 따로 모은다
+  function allView(){
+    const maps = allMaps(), parts = PART.filter(p => keysOf(p).length), cls = p => `is-p${PART.indexOf(p)}`;
+    const names = users.map(u => `<th scope="col"><button ${attrs("who", u)}>${esc(u)}</button></th>`).join("");
+    const row = (k, i, keys) => `<tr>${i ? "" : `<th class="is-part${keys.length < 3 ? " is-short" : ""}" rowspan="${keys.length}" scope="rowgroup"><span>${k.split("|")[0]}</span></th>`}<th class="is-move" scope="row">${esc(nameOf(k))}</th>${maps.map(m => m[k] ? `<td class="is-${m[k]}">${m[k] === "pass" ? "O" : "X"}</td>` : "<td></td>").join("")}</tr>`;
+    const rates = (label, pre) => `<tr><th scope="row">${label}</th><td class="is-sum">${pct(passRate(maps, pre))}</td>${maps.map(m => `<td>${pct(passRate([m], pre))}</td>`).join("")}</tr>`;
+    return `<div class="mn-sheet is-moves"><table style="--n:${users.length}"><colgroup><col class="is-part"><col class="is-move"></colgroup><thead><tr><th colspan="2"></th>${names}</tr></thead>
+      ${parts.map(p => `<tbody class="${cls(p)}"><tr class="is-line" aria-hidden="true"><td colspan="${users.length + 2}"></td></tr>${keysOf(p).map(row).join("")}</tbody>`).join("")}</table></div>
+      <section class="mn-sec"><div class="mn-sec__top"><b>통과율</b></div>
+      <div class="mn-sheet is-rates"><table style="--n:${users.length + 1}"><thead><tr><th scope="col">구간</th><th scope="col">전체</th>${names}</tr></thead>
+      <tbody class="is-total">${rates("전체", "")}</tbody>${parts.map(p => `<tbody class="${cls(p)}">${rates(p, p + "|")}</tbody>`).join("")}</table></div></section>
+      <section class="mn-sec"><div class="mn-sec__top"><b>동작별 통과율</b></div>
+      <div class="mn-moves">${parts.map(p => { const keys = keysOf(p), n = keys.length; // 구간마다 한 줄 — 상자는 그 줄을 똑같이 나눠 채운다 (폰은 여섯 개부터 두 줄)
+        return `<div class="${cls(p)}" style="--w:${Math.min(n, 10)};--m:${n > 5 ? 4 : n}">${keys.map(k => `<div><span>${esc(nameOf(k))}</span><b>${pct(passRate(maps, k))}</b></div>`).join("")}</div>`; }).join("")}</div></section>`;
+  }
+
+  // 구간마다 통과·불통 개수와, 세부 항목을 마지막 기록의 색으로.
+  function board(name){
+    const stateOf = k => (lastOf(name, END, k, true) || { o: {} }).o.st;
+    return PART.map(p => {
       const keys = keysOf(p); if (!keys.length) return "";
-      return `<section class="mn-sec"><div class="mn-sec__top"><b>${p}</b><small>${count(itemsAt(name, END, keys), "pass")} / ${keys.length}</small></div>
+      return `<section class="mn-sec"><div class="mn-sec__top"><b>${p}</b>${tally(itemsAt(name, END, keys))}</div>
         <div class="mn-tags">${keys.map(k => { const st = stateOf(k); return `<button ${attrs("item", k)} class="mn-tag ${st ? "is-" + st : ""}" ${pressed(peekKey === k)} title="${st ? LABEL[st] : "기록 없음"}">${esc(nameOf(k))}</button>`; }).join("")}</div></section>`;
     }).join("");
   }
@@ -248,68 +279,65 @@ const Mistake = (() => {
     return `<span class="mn-tally"><span>${p}</span>${tally(list)}</span>`;
   }).join("");
   // 기록한 날짜 — 최근 날짜부터
-  const daysView = name => head("날짜별 기록") + `<div class="mn-log is-days">${daysOf(name).map(d => `<button ${attrs("day", d.date)} class="mn-past"><b>${day(d.date)}</b>${go}<span class="mn-parts">${partTally(d)}</span></button>`).join("")}</div>`;
+  const daysView = name => head("날짜별 기록") + (!daysOf(name).length ? empty(NONE) : `<div class="mn-log is-days">${daysOf(name).map(d => `<button ${attrs("day", d.date)} class="mn-past"><b>${day(d.date)}</b>${go}<span class="mn-parts">${partTally(d)}</span></button>`).join("")}</div>`);
   // 그날 적은 것 모두 — 왼쪽 지난번(같은 구간을 바로 전에 적은 날), 오른쪽 이날. 지난번에 안 적었으면 안 적은 그대로 보인다. 고치기는 "수정"을 눌러서
   function dayView(name){
     const d = savedOf(name, peekDay) || { items: {} }, keys = itemsOf(d);
     const was = Object.fromEntries(PART.map(p => [p, prevDay(name, peekDay, p)])), parts = PART.filter(p => keys.some(k => k.startsWith(p + "|"))), same = parts.every(p => was[p] === was[parts[0]]);
     const dates = p => `<div class="mn-vs is-dates"><span>${was[p] ? day(was[p].date) : "지난 기록 없음"}</span><span>${day(peekDay)}</span></div>`; // 구간마다 지난번이 다르면 구간 위마다, 같으면 맨 위에 한 번
-    const cell = (o, cls) => `<div class="mn-cell ${cls}">${o ? badge(o.st) + (o.memo.trim() ? `<p>${esc(o.memo.trim())}</p>` : "") : "<small>기록 없음</small>"}</div>`;
-    return head(day(peekDay), keys.length ? `<button ${attrs("edit", "")} class="mn-save mn-write">수정</button>` : "") + (keys.length
-      ? (same ? dates(parts[0]) : "")
-        + byPart(keys, k => k, k => `<div class="mn-pair"><b>${esc(nameOf(k))}</b><div class="mn-vs">${cell((was[k.split("|")[0]] || { items: {} }).items[k], "is-was")}${cell(d.items[k], "is-now")}</div></div>`, "mn-log", same ? undefined : dates)
+    const cell = (o, cls) => `<div class="mn-cell ${cls}">${o && o.memo.trim() ? `<p>${esc(o.memo.trim())}</p>` : ""}</div>`;
+    // 이름 왼쪽에 지난번, 오른쪽에 이날의 통과·불통. 아래 칸에는 적은 글만
+    const pair = k => { const old = (was[k.split("|")[0]] || { items: {} }).items[k], now = d.items[k];
+      return `<div class="mn-pair"><div class="mn-pair__top"><span>${old ? badge(old.st) : ""}</span><b>${esc(nameOf(k))}</b><span>${badge(now.st)}</span></div><div class="mn-vs">${cell(old, "is-was")}${cell(now, "is-now")}</div></div>`; };
+    return head(ownerDay(peekDay), keys.length ? `<button ${attrs("wipe", "")} class="mn-wipe">삭제</button><button ${attrs("edit", "")} class="mn-save mn-write">수정</button>` : "") + (keys.length
+      ? (same ? dates(parts[0]) : "") + byPart(keys, pair, same ? undefined : dates)
       : empty(NONE));
   }
+  // 날짜를 연 화면(그날 기록·수정)의 제목 — 현황이 없으니 관리자에게는 누구 것인지 붙인다 (좁으면 CSS가 숨긴다)
+  const ownerDay = dt => (mineOpen() ? "" : `<span class="mn-owner">${esc(seen)} </span>`) + day(dt);
   // 구간 제목 아래에 그 구간의 것만 (없는 구간은 빠진다)
-  const byPart = (list, keyOf, html, cls, top = () => "") => PART.map(p => { const mine = list.filter(x => keyOf(x).startsWith(p + "|"));
-    return mine.length ? `<section class="mn-sec">${top(p)}<div class="mn-sec__top"><b>${p}</b></div><div class="${cls}">${mine.map(html).join("")}</div></section>` : ""; }).join("");
+  const byPart = (keys, html, top = () => "") => PART.map(p => { const own = keys.filter(k => k.startsWith(p + "|"));
+    return own.length ? `<section class="mn-sec">${top(p)}<div class="mn-sec__top"><b>${p}</b></div><div class="mn-log">${own.map(html).join("")}</div></section>` : ""; }).join("");
+  const saveOnly = cls => `<button ${attrs("save", "")} class="mn-save ${cls}"${busy ? " disabled" : ""}${dirty() ? "" : " hidden"}>저장</button>`, saveBar = () => `<div class="mn-savebar">${saveOnly("")}</div>`;
   function editView(){
     const keys = allKeys().filter(k => k in draft().items);
-    const save = cls => `<button ${attrs("save", "")} class="mn-save ${cls}"${busy ? " disabled" : ""}${dirty() ? "" : " hidden"}>저장</button>`;
-    return head(`${day(date)} 수정`, save("mn-write is-head")) + byPart(keys, k => k, k => card(k, keys.indexOf(k)), "mn-log") + `<div class="mn-savebar">${save("")}</div>`;
+    return head(`${ownerDay(date)} 수정`, saveOnly("mn-write is-head")) + byPart(keys, k => card(k, keys.indexOf(k))) + saveBar();
   }
-  const sideView = name => pane === "days" ? daysView(name) : pane === "day" ? dayView(name) : pane === "edit" ? editView() : itemView(name);
-  // 고른 동작의 이전 기록. 고른 것이 없으면 (넓은 화면의 첫 화면, 좁은 화면의 fails) 불통과 항목과 거기 적은 부족한 점
-  function itemView(name){
-    if (!peekKey){
-      const fails = allKeys().map(k => [k, (lastOf(name, END, k, true) || {}).o]).filter(([, o]) => o && o.st === "fail");
-      return head("불통과 항목") + (fails.length ? byPart(fails, x => x[0], ([k, o]) => `<button ${attrs("item", k)} class="mn-fail"><b>${esc(nameOf(k))}</b>${o.memo.trim() ? `<span>${esc(o.memo.trim())}</span>` : ""}</button>`, "mn-fails") : empty("불통과 항목이 없어요."));
-    }
-    const days = daysOf(name).filter(d => peekKey in d.items); // 최근 날짜부터
-    return head(esc(nameOf(peekKey))) + (days.length
-      ? `<div class="mn-log">${days.map(d => { const o = d.items[peekKey], memo = o.memo.trim(); return `<button ${attrs("day", d.date)} class="mn-past"><span class="mn-when">${badge(o.st)}<b>${day(d.date)}</b></span>${go}${memo ? `<p>${esc(memo)}</p>` : ""}</button>`; }).join("")}</div>`
-      : empty(NONE));
-  }
+  const sideView = name => pane === "days" ? daysView(name) : itemView(name);
+  // 고른 동작 하나만 적는다. 고른 것이 없으면 (넓은 화면의 첫 화면) 날짜별 기록
+  const itemView = name => !peekKey ? daysView(name) : head(titled("오답노트 작성"), saveOnly("mn-write is-head")) + dateRow() + card(peekKey, 0) + saveBar();
+  const startItem = key => { drafts[`${who()}/${date}`] = { items: { [key]: base(key) }, shut: [], part: "" }; };
 
   /* ---------- 화면 ---------- */
   const NONE = "아직 기록이 없어요.", WAIT = "불러오는 중…";
-  const field = (label, html) => `<label class="mn-g"><span class="mn-lb">${label}</span>${html}</label>`, dateInput = () => `<input type="date" data-f="date" aria-label="연습 일자" value="${date}">`;
-  const layout = () => pane === "home" || pane === "write" ? "is-" + pane : "is-side"; // is-side: 현황 옆(폰은 새 쪽)에 여는 화면
+  const dateInput = () => `<input type="date" data-f="date" aria-label="평가 일자" value="${date}">`, dateRow = () => `<div class="mn-row is-date"><span class="mn-lb">평가 일자</span>${dateInput()}</div>`;
+  const only = (p = pane) => p === "day" || p === "edit";
+  const layout = () => pane === "home" || pane === "write" ? "is-" + pane : only() ? "is-only" : "is-side"; // is-side: 현황 옆(폰은 새 쪽)에 여는 화면, is-only: 현황 없이 그날 기록만 한 칸으로 넓게
+  // 한 사람의 화면 — 단원이 보는 것과 관리자가 표에서 이름을 눌러 보는 것이 같다.
+  function personPages(name){
+    if (!notes[name]) return [head(titled("오답노트")) + empty(error || WAIT), ""];
+    if (pane === "write"){ const [left, right, top] = writeView(); return [top + dateRow() + left, right]; }
+    if (only()) return [pane === "day" ? dayView(name) : editView(), ""];
+    return [head(titled("오답노트"), acts(name)) + board(name), sideView(name)];
+  }
   function adminHTML(){
-    const ready = !error && seen && notes[seen], write = ready && pane === "write";
-    const pick = `<div class="mn-pick${write ? "" : " is-one"}">${field("단원 선택", `<select data-f="who"><option value="">선택하세요</option>${users.map(u => `<option${u === seen ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>`)}
-      ${write ? field("연습 일자", dateInput()) : ""}</div>`;
-    const [left, right] = write ? writeView() : ready ? [board(seen, acts(seen)), sideView(seen)] : [seen || error || !users.length ? "" : group(`${SONG} 이름`, songPanel(), ""), error ? empty(error) : seen ? empty(WAIT) : ""]; // 단원을 고르기 전에는 공연 이름 추가·변경·삭제
-    return `<div class="mn-desk ${ready ? layout() : ""}"><div class="mn-left">${write ? head("오답노트 작성") : ""}${pick}${left}</div><div class="mn-right">${right}</div></div>`;
+    if (seen){ const [left, right] = personPages(seen); return `<div class="mn-desk ${notes[seen] ? layout() : ""}"><div class="mn-left">${left}</div><div class="mn-right">${right}</div></div>`; }
+    if (error || !users.length) return empty(error || WAIT);
+    // 단원을 고르기 전에는 전체 현황과 공연 이름 추가·변경·삭제
+    return `<div class="mn-desk is-all">${allView()}<div class="mn-allsongs">${group(`${SONG} 이름`, songPanel(), "")}</div></div>`;
   }
-  function memberHTML(){
-    const name = myName();
-    let pages;
-    if (!notes[name]) pages = [head("오답노트") + empty(error || WAIT)];
-    else if (pane === "write"){ const [left, right] = writeView(); pages = [`${head("오답노트 작성")}<div class="mn-row is-date"><span class="mn-lb">연습 일자</span>${dateInput()}</div>${left}`, right]; }
-    else pages = [head("오답노트", `<div class="mn-sum">${tally(itemsAt(name, END, allKeys()))}</div>${failBtn(name)}${acts(name)}`) + board(name), sideView(name)];
-    return `<div class="mn-spread ${notes[name] ? layout() : ""}">${pages.map(p => `<div class="mn-page">${p}</div>`).join("")}</div>`;
-  }
-  const SCROLLS = ".mn-left, .mn-right, .mn-page";
+  const memberHTML = () => `<div class="mn-spread ${notes[myName()] ? layout() : ""}">${personPages(myName()).map(p => `<div class="mn-page">${p}</div>`).join("")}</div>`;
+  const SCROLLS = ".mn-left, .mn-right, .mn-page, .mn-desk.is-all, .mn-sheet";
   function paint(host, html, key){
-    const same = host.dataset.key === key, at = same ? [...host.querySelectorAll(SCROLLS)].map(e => e.scrollTop) : [];
+    const same = host.dataset.key === key, at = same ? [...host.querySelectorAll(SCROLLS)].map(e => [e.scrollTop, e.scrollLeft]) : [];
     const outer = $("bk-reader-scroll"), y = outer.scrollTop;
     host.innerHTML = html; host.dataset.key = key;
-    host.querySelectorAll(SCROLLS).forEach((e, i) => { e.scrollTop = at[i] || 0; });
+    host.querySelectorAll(SCROLLS).forEach((e, i) => { [e.scrollTop, e.scrollLeft] = at[i] || [0, 0]; });
     outer.scrollTop = same ? y : 0;
   }
   function draw(){
     if (!$("admin-mistakes").hidden) paint($("admin-mistakes"), adminHTML(), `${pane === "write"}/${seen}`);
+    $("view-mistake").classList.toggle("is-one", only()); // 넓은 책도 두 쪽이 아니라 한 쪽으로 (style.css)
     if (!$("view-mistake").hidden) paint($("view-mistake"), memberHTML(), `${pane === "write"}`);
     queueMicrotask(updateGoback); // app.js — ✕ 책갈피를 뒤로가기로
   }
@@ -320,47 +348,57 @@ const Mistake = (() => {
   }
 
   /* ---------- 누르기 ---------- */
-  const sideBox = () => host().querySelector(".mn-right, .mn-page + .mn-page");
+  const sideBox = () => host().querySelector(".mn-right, .mn-page + .mn-page, .mn-desk.is-all"), leftBox = () => host().querySelector(".mn-left, .mn-page") || {};
   // 화면을 열고 닫을 때는 책장을 넘긴다 (app.js) — 화면을 바꾸기 바로 앞에 부르면 다 그린 뒤 넘어간다. back: 오른쪽으로
   function turnLeaf(back){
     const pre = canTurn() && !turnPending ? captureView() : null;
     if (pre) queueMicrotask(() => scheduleTurn(pre, back));
   }
-  // 좁은 화면은 쪽 전체가 바뀌므로 늘, 넓은 화면은 날짜별·작성만 (동작을 고르면 옆 칸만 바뀌어 넘기지 않는다)
-  const turns = next => innerWidth < (mineOpen() ? 800 : 1000) || [next, pane, ...trail.map(t => t.pane)].some(p => p === "days" || p === "write");
+  // 좁은 화면은 쪽 전체가 바뀌므로 늘, 넓은 화면은 날짜별 기록·작성만 (동작을 고르면 옆 칸만 바뀌어 넘기지 않는다)
+  const turns = next => innerWidth < (mineOpen() ? 800 : 1000) || [next, pane, ...trail.map(t => t.pane)].some(p => p === "days" || p === "day" || p === "write");
   // 다른 화면으로. from: 지나온 화면 (현황에서 고르면 늘 현황으로 돌아간다)
   function open(next, { key = "", dt = "", fromHome = false } = {}){
     leave(() => {
       if (turns(next)) turnLeaf(false);
-      const here = { pane, peekKey, peekDay, y: $("bk-reader-scroll").scrollTop, side: (sideBox() || {}).scrollTop || 0 }, home = pane === "home" ? here : trail[0];
-      if (pane === "edit") delete drafts[`${who()}/${date}`];
+      const here = { pane, peekKey, peekDay, y: $("bk-reader-scroll").scrollTop, side: (sideBox() || {}).scrollTop || 0, left: leftBox().scrollTop || 0 }, home = pane === "home" ? here : trail[0];
+      if (solo()) delete drafts[`${who()}/${date}`];
       trail = fromHome ? [home] : [...trail, here];
       pane = next; peekKey = key; peekDay = dt;
       if (next === "write"){ date = picked; if (key){ openPart(key.split("|")[0]); if (draft().part === SONG && !(key in draft().items)) addItem(key); } }
+      if (next === "item"){ date = picked; startItem(key); }
       if (next === "edit"){ date = dt; const d = drafts[`${who()}/${date}`] = { items: {}, shut: [], part: "" }; itemsOf(savedOf(who(), dt)).forEach(k => { d.items[k] = base(k); }); }
-      queueMicrotask(() => { $("bk-reader-scroll").scrollTop = 0; if (sideBox()) sideBox().scrollTop = 0; if (next === "write" && key) toCard(key); });
+      queueMicrotask(() => { $("bk-reader-scroll").scrollTop = 0; if (sideBox()) sideBox().scrollTop = 0; if (only(next)) leftBox().scrollTop = 0; if (next === "write" && key) toCard(key); });
     });
   }
   function pop(){
     if (turns()) turnLeaf(true);
-    const to = trail.pop() || { pane: "home", peekKey: "", peekDay: "", y: 0, side: 0 };
-    if (pane === "edit") delete drafts[`${who()}/${date}`];
+    const to = trail.pop() || { pane: "home", peekKey: "", peekDay: "", y: 0, side: 0, left: 0 }, wasOnly = only();
+    if (solo()) delete drafts[`${who()}/${date}`];
     ({ pane, peekKey, peekDay } = to);
-    queueMicrotask(() => { $("bk-reader-scroll").scrollTop = to.y; if (sideBox()) sideBox().scrollTop = to.side; });
+    queueMicrotask(() => { $("bk-reader-scroll").scrollTop = to.y; if (sideBox()) sideBox().scrollTop = to.side; if (wasOnly) leftBox().scrollTop = to.left; });
   }
   const goBack = () => leave(pop);
+  // 전체 현황에서 단원을 누르면 그 단원으로, 뒤로가기는 보던 자리로
+  function toPerson(name){
+    turnLeaf(false); allY = [$("bk-reader-scroll").scrollTop, (sideBox() || {}).scrollTop || 0];
+    reset(); seen = name; renaming = songErr = asking = ""; draw(); loadPerson(name);
+  }
+  function toAll(){
+    turnLeaf(true); reset(); seen = ""; draw(); loadAll();
+    $("bk-reader-scroll").scrollTop = allY[0]; if (sideBox()) sideBox().scrollTop = allY[1];
+  }
   // 그 항목의 카드로 — 넓은 화면은 오른쪽 칸만, 좁은 화면은 책 안쪽 전체가 움직인다
   function toCard(key){
     const c = [...host().querySelectorAll("[data-card]")].find(b => b.dataset.card === key), box = c && [c.parentElement, $("bk-reader-scroll")].find(b => b.scrollHeight > b.clientHeight && /auto|scroll/.test(getComputedStyle(b).overflowY));
     if (box) box.scrollTop += c.getBoundingClientRect().top - box.getBoundingClientRect().top - (box === c.parentElement ? 0 : 16);
   }
   const actions = {
+    who: toPerson,
     // 현황에서 — 같은 것을 한 번 더 누르면 닫힌다
-    item(key){ if (pane !== "home" && peekKey === key) leave(reset); else open("item", { key, fromHome: pane !== "fails" }); },
-    fails(){ open("fails", { fromHome: true }); },
-    days(){ if (pane !== "home" && pane !== "fails" && !peekKey) leave(() => { turnLeaf(true); reset(); }); else open("days", { fromHome: true }); },
-    day(dt){ open("day", { key: peekKey, dt }); },
-    edit(){ open("edit", { key: peekKey, dt: peekDay }); },
+    item(key){ if (pane !== "home" && peekKey === key) leave(reset); else open("item", { key, fromHome: true }); },
+    days(){ if (pane !== "home" && !peekKey) leave(() => { turnLeaf(true); reset(); }); else open("days", { fromHome: true }); },
+    day(dt){ open("day", { dt }); },
+    edit(){ open("edit", { dt: peekDay }); },
     write(key){ open("write", { key }); },
     // 구간을 접거나 옮길 때 — 바꾼 내용이 있을 때만 묻고, 보기만 했으면 선택을 풀고 넘어간다
     part(x){
@@ -368,11 +406,10 @@ const Mistake = (() => {
       leave(() => {
         const d = draft();
         Object.keys(d.items).forEach(k => { if (now && k.startsWith(now + "|")) delete d.items[k]; });
-        tidy(); openPart(x === now ? "" : x); setting = false; renaming = songErr = asking = "";
+        tidy(); openPart(x === now ? "" : x); renaming = songErr = asking = "";
       }, !!now && dirty(now + "|"), () => {});
     },
     detail(key){
-      if (!key.startsWith(SONG + "|")) return toCard(key);
       const d = draft();
       if (key in d.items){
         if (d.shut.includes(key)) d.shut = flip(d.shut, key);
@@ -385,18 +422,19 @@ const Mistake = (() => {
     },
     st(x, key){ Object.assign(draft().items[key], { st: x, set: true }); draw(); },
     async save(){ if (await save()){ pop(); draw(); } },
-    "song-set"(){ setting = !setting; renaming = songErr = asking = ""; draw(); },
-    "song-cancel"(){ renaming = songErr = ""; draw(); },
-    "song-rename"(id){ renaming = id; songErr = asking = ""; draw(); $("admin-mistakes").querySelector("[data-song=rename] input").focus({ preventScroll: true }); },
+    wipe(){ wipe(peekDay); },
+    "song-cancel"(){ const id = renaming; renaming = songErr = asking = ""; draw(); toTile(id); },
+    "song-rename"(id){ renaming = id; songErr = asking = ""; draw(); const el = $("admin-mistakes").querySelector("[data-song] input"); el.focus({ preventScroll: true }); el.select(); },
     async "song-delete"(id){
       if (asking !== id){ asking = id; draw(); return; } // 한 번 더 누르면 지운다
       if (await songPost({ action: "deleteSong", id })){
         Object.values(drafts).forEach(d => { delete d.items[`${SONG}|${id}`]; });
-        renderTab();
+        renaming = ""; renderTab();
       }
       asking = ""; draw();
     },
   };
+  const toTile = id => { const el = [...$("admin-mistakes").querySelectorAll("[data-a=song-rename]")].find(b => b.dataset.x === id); if (el) el.focus({ preventScroll: true }); };
   function onClick(e){
     const b = e.target.closest("[data-a]"); if (!b || busy) return;
     const host = e.currentTarget, { a, x, key, t } = b.dataset;
@@ -407,10 +445,9 @@ const Mistake = (() => {
   }
   function onChange(e){
     const f = e.target.dataset.f, v = e.target.value;
-    if (f === "who") leave(() => { const stay = pane === "write"; reset(); if (stay) pane = "write"; seen = v; setting = false; renaming = songErr = asking = ""; if (v) loadPerson(v); });
-    else if (f === "date" && v) { const part = draft().part; leave(() => { date = picked = v; openPart(part); }); }
+    if (f === "date" && v) { const part = draft().part; leave(() => { if (solo()) delete drafts[`${who()}/${date}`]; date = picked = v; if (pane === "item") startItem(peekKey); else openPart(part); }); }
     else return;
-    if (!$("mn-ask").hidden) e.target.value = f === "who" ? seen : date; // 묻는 동안에는 원래 고른 것 그대로
+    if (!$("mn-ask").hidden) e.target.value = date; // 묻는 동안에는 원래 고른 것 그대로
     else { const el = e.currentTarget.querySelector(`[data-f=${f}]`); if (el) el.focus({ preventScroll: true }); }
   }
   async function onSubmit(e){
@@ -420,20 +457,18 @@ const Mistake = (() => {
     const same = kind === "rename" && (songs.find(s => s.id === id) || {}).name === name;
     const ok = same || await songPost(kind === "add" ? { action: "addSong", name } : { action: "renameSong", id, name });
     if (ok) renaming = "";
-    if (ok && kind === "add") setting = false; // 추가하면 설정을 닫아 새 공연 단추가 바로 보이게
     draw();
-    const host = $("admin-mistakes"), input = host.querySelector(`[data-song=${kind}] input`);
-    // 이름을 고치고 나면 추가 칸이 아니라 고친 곡의 연필로 돌아간다
-    if (kind === "rename" && ok){ const pen = [...host.querySelectorAll("[data-a=song-rename]")].find(b => b.dataset.x === id); if (pen) pen.focus({ preventScroll: true }); return; }
-    if (input){ if (!ok) input.value = name; input.focus({ preventScroll: true }); }
+    if (ok) return toTile(id); // 고친 곡(또는 곡 추가) 타일로 돌아간다
+    const input = $("admin-mistakes").querySelector("[data-song] input");
+    if (input){ input.value = name; input.focus({ preventScroll: true }); }
   }
   ["admin-mistakes", "view-mistake"].forEach(id => { $(id).addEventListener("click", onClick); $(id).addEventListener("change", onChange); });
   $("admin-mistakes").addEventListener("submit", onSubmit);
-  $("view-mistake").addEventListener("input", e => { const k = e.target.dataset.memo; if (k === undefined) return; draft().items[k].memo = e.target.value; host().querySelectorAll("[data-a=save]").forEach(b => { b.hidden = !dirty(); }); });
+  ["admin-mistakes", "view-mistake"].forEach(id => $(id).addEventListener("input", e => { const k = e.target.dataset.memo; if (k === undefined) return; draft().items[k].memo = e.target.value; host().querySelectorAll("[data-a=save]").forEach(b => { b.hidden = !dirty(); }); }));
 
   return {
     // 뒤로 갈 화면이 있으면 뒤로 가는 일을 돌려준다 (없으면 null → ✕ 책 덮기)
-    back: () => pane !== "home" && (mineOpen() || adminOpen()) ? goBack : null,
+    back: () => pane !== "home" && (mineOpen() || adminOpen()) ? goBack : adminOpen() && !mineOpen() && seen ? toAll : null,
     openAdmin,
     open(){ goHome(); draw(); refresh(true); },  // 오답 책갈피를 열 때
     refresh,

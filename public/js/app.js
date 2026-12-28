@@ -2677,7 +2677,7 @@ document.getElementById("btn-memo-titles-save").addEventListener("click", async 
 
 /* ---------- 관리자: 암기 결과 ---------- */
 // 암기 시험 / 암기 테스트 고르기 → 이름 목록 → 그 사람의 기록들(관리자는 지울 수 있음) → 채점된 결과
-let memoAdminAll = [], memoAdminTests = [], memoAdminName = null, memoAdminKind = null, memoAdminData = null;
+let memoAdminAll = [], memoAdminTests = [], memoAdminName = null, memoAdminKind = null, memoAdminData = null, memoAdminDate = ""; // memoAdminDate: 암기 시험에서 고른 날짜
 function memoAdminShow(step){ // names | list | detail
   ["names", "list", "detail"].forEach(s => document.getElementById(`memo-admin-${s}`).hidden = s !== step);
   const back = document.getElementById("btn-memo-admin-back");
@@ -2715,6 +2715,7 @@ function renderAdminMemoNames(){
   document.getElementById("memo-admin-title").textContent = "암기 결과";
   applyMemoAdminKind();
   const el = document.getElementById("memo-admin-names");
+  if (memoAdminKind === "exam" && memoAdminTests.length){ renderAdminExamDay(el); return; }
   const counts = {};
   memoAdminTests.forEach(t => counts[t.name] = (counts[t.name] || 0) + 1);
   // 회원 순서대로, 기록이 있는 사람만 (회원 목록에 없는 이름은 맨 뒤에)
@@ -2724,6 +2725,41 @@ function renderAdminMemoNames(){
     ? names.map(n => `<button type="button" class="memo-admin-name" data-name="${escapeHtml(n)}">${escapeHtml(n)} <small>${counts[n]}</small></button>`).join("")
     : `<p class="form-note">아직 ${memoKindName(memoAdminKind)} 기록이 없어요.</p>`;
 }
+// 암기 시험 — 시험 친 날짜를 고르면 그날 시험 친 사람만, 이름 옆에 그날 가장 최근 시험의 오답 개수. 오답 3개까지 합격(초록), 넘으면 불합격(빨강)
+const MEMO_PASS_MAX = 3;
+const memoTestDay = t => { const d = new Date(t.at); return isNaN(d) ? "" : toISODate(d); };
+function memoDayText(day){
+  const d = new Date(day + "T00:00"), year = d.getFullYear() === new Date().getFullYear() ? "" : `${d.getFullYear()}년 `;
+  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]})`;
+}
+async function renderAdminExamDay(el){
+  const days = [...new Set(memoAdminTests.map(memoTestDay).filter(Boolean))].sort().reverse();
+  if (!days.includes(memoAdminDate)) memoAdminDate = days[0]; // 처음에는 가장 최근 시험 날짜
+  const last = {};
+  memoAdminTests.filter(t => memoTestDay(t) === memoAdminDate).forEach(t => { if (!last[t.name] || t.at > last[t.name].at) last[t.name] = t; });
+  const members = ((memoAdminData && memoAdminData.users) || []).map(u => u.name);
+  const names = [...members.filter(n => last[n]), ...Object.keys(last).filter(n => !members.includes(n))];
+  const draw = wordsOf => {
+    el.innerHTML = `<select class="memo-admin-date" aria-label="시험 날짜">${days.map(d => `<option value="${d}"${d === memoAdminDate ? " selected" : ""}>${memoDayText(d)}</option>`).join("")}</select>`
+      + names.map(n => {
+        const words = wordsOf(last[n]), graded = typeof words === "number", pass = words <= MEMO_PASS_MAX; // 숫자가 아니면 아직 채점 전이거나 못 한 것
+        return `<button type="button" class="memo-admin-name${graded ? pass ? " is-pass" : " is-fail" : ""}" data-name="${escapeHtml(n)}"${graded ? ` aria-label="${escapeHtml(n)} ${pass ? "합격" : "불합격"}, 오답 ${words}개"` : ""}>${escapeHtml(n)} <small>${graded ? `❌ ${words}개` : words}</small></button>`;
+      }).join("");
+  };
+  draw(() => "…");
+  // 채점하려면 그 장의 본문이 있어야 한다. 못 불러온 장은 오답 개수를 적지 않는다
+  const select = el.querySelector("select"), failed = new Set();
+  await Promise.all(memoChaptersOf(names.map(n => last[n])).map(c => getRevelationChapterText(c).then(v => { if (!v.length) failed.add(c); }, () => failed.add(c))));
+  if (!select.isConnected) return; // 그사이 다른 날짜·화면으로 넘어갔다
+  const focused = document.activeElement === select;
+  draw(t => memoChaptersOf([t]).some(c => failed.has(c)) ? "채점 못 함" : scoreMemoTest(t).words);
+  if (focused) el.querySelector("select").focus({ preventScroll: true });
+}
+document.getElementById("memo-admin-names").addEventListener("change", e => {
+  if (!e.target.matches(".memo-admin-date")) return;
+  memoAdminDate = e.target.value; renderAdminMemoNames();
+  document.querySelector(".memo-admin-date").focus({ preventScroll: true });
+});
 document.getElementById("memo-admin-kind").addEventListener("click", e => {
   const b = e.target.closest("[data-kind]");
   if (!b || b.dataset.kind === memoAdminKind) return;

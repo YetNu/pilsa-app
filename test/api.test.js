@@ -38,7 +38,7 @@ test("비활성으로 바꾸면 이미 로그인한 사람도 바로 막힌다",
 test("회원은 관리자 일을 할 수 없다", async () => {
   const t = await tokenOf("가람");
   assert.equal((await req("GET", "/api/admin", { token: t })).status, 403);
-  for (const [p, action] of [["admin", "setActive"], ["memorize", "setReview"], ["gacha", "setTokens"], ["themes", "delete"], ["stickers", "delete"], ["mistakes", "save"], ["mistakes", "addSong"], ["mistakes", "deleteSong"]])
+  for (const [p, action] of [["admin", "setActive"], ["memorize", "setReview"], ["gacha", "setTokens"], ["themes", "delete"], ["stickers", "delete"], ["mistakes", "save"], ["mistakes", "remove"], ["mistakes", "addSong"], ["mistakes", "deleteSong"]])
     assert.equal((await req("POST", `/api/${p}`, { token: t, body: { action } })).status, 403, `${p} ${action}`);
 });
 
@@ -203,7 +203,7 @@ test("형광펜 폴더: 한 절을 여러 폴더에 담고, 폴더를 지우거�
   assert.equal((await post({ action: "setFolders", ...at, verse: 8, folders: [] })).status, 404);
 });
 
-test("오답노트: 본인과 관리자가 적고, 부족한 점은 본인만 적고, 기록은 본인만 보고, 같은 날 다시 저장하면 고른 항목만 바뀐다", async () => {
+test("오답노트: 본인과 관리자가 적고, 기록은 본인만 보고, 같은 날 다시 저장하면 고른 항목만 바뀐다", async () => {
   const admin = await tokenOf("관리자"), token = await tokenOf("가람"), other = await tokenOf("나래");
   const item = (st = "fail") => ({ st });
   const own = (items, date = "2026-12-20", name = "가람", who = token) => req("POST", "/api/mistakes", { token: who, body: { action: "save", name, date, items } });
@@ -214,8 +214,10 @@ test("오답노트: 본인과 관리자가 적고, 부족한 점은 본인만 �
   assert.equal((await save({ "기본제식|좌향좌": item(), "해군동작|아홉": item() })).updated, false);
   await save({ "기본제식|좌향좌": item() }, "2026-12-26");
   assert.equal((await own({ "기본제식|좌향좌": { st: "fail", memo: " 늦어요 " } })).days[1].items["기본제식|좌향좌"].memo, "늦어요");
-  // 관리자가 다시 저장해도 단원이 적은 글은 남는다
-  const again = await save({ "해군동작|아홉": item("pass"), "기본제식|좌향좌": { st: "fail", memo: "관리자 글" } });
+  // 관리자도 부족한 점을 적을 수 있고, 글을 보내지 않으면 적혀 있던 글이 남는다
+  assert.equal((await save({ "기본제식|좌향좌": { st: "fail", memo: "관리자 글" } })).days[1].items["기본제식|좌향좌"].memo, "관리자 글");
+  await own({ "기본제식|좌향좌": { st: "fail", memo: "늦어요" } });
+  const again = await save({ "해군동작|아홉": item("pass"), "기본제식|좌향좌": item() });
   assert.equal(again.updated, true);
   // 단원은 관리자가 적지 않은 항목도 스스로 적을 수 있고, 남의 기록에는 못 적는다
   assert.deepEqual((await own({ "기본제식|우향우": { st: "pass", memo: "" } }, "2026-12-19", "나래", other)).days.map(d => d.date), ["2026-12-19"]);
@@ -241,12 +243,23 @@ test("오답노트: 본인과 관리자가 적고, 부족한 점은 본인만 �
   assert.deepEqual((await req("GET", "/api/mistakes", { token: other })).days.map(d => d.date), ["2026-12-19"]);
   for (const q of ["name=가람", "admin=1"]) assert.equal((await req("GET", `/api/mistakes?${q}`, { token: other })).status, 403, q);
   assert.equal((await req("GET", "/api/mistakes?name=가람", { token: admin })).days.length, 2);
-  assert.deepEqual((await req("GET", "/api/mistakes?admin=1", { token: admin })).users, ["관리자", "가람", "나래"]);
+  const { users, all } = await req("GET", "/api/mistakes?admin=1", { token: admin });
+  assert.deepEqual(users, ["관리자", "가람", "나래"]);
+  // 전체 현황 — 모든 단원의 통과·불통과만 (부족한 점은 빼고)
+  assert.deepEqual([all.관리자, all.나래], [[], [{ date: "2026-12-19", items: { "기본제식|우향우": { st: "pass" } } }]]);
+  assert.deepEqual(all.가람[1].items["기본제식|좌향좌"], { st: "pass" });
   // 잘못된 기록은 받지 않는다 — 없는 항목·값·날짜
   for (const bad of [save({ "기본제식|좌향좌": item("") }), save({ "기본제식|좌향좌": item("need") }), save({ "기본제식|없음": item() }), save({ "constructor|name": item() }),
     save({}), save({ "기본제식|좌향좌": item() }, "2026-02-30")]) assert.equal((await bad).status, 400);
   assert.equal((await save({ "기본제식|좌향좌": item() }, "2026-12-20", "대기")).status, 404);
   assert.equal((await req("GET", "/api/mistakes", { token })).days.length, 2);
+  // 지우기 — 본인과 관리자만, 그날 것 모두. 다른 날·다른 사람 기록은 그대로
+  const remove = (who, date, name = "가람") => req("POST", "/api/mistakes", { token: who, body: { action: "remove", name, date } });
+  assert.equal((await remove(other, "2026-12-20")).status, 403);
+  assert.equal((await remove(token, "2026-02-30")).status, 400);
+  assert.deepEqual((await remove(token, "2026-12-20")).days.map(d => d.date), ["2026-12-26"]);
+  assert.deepEqual((await remove(admin, "2026-12-20")).days.length, 1); // 이미 지웠어도 탈이 없다
+  assert.deepEqual(tabs.get("오답기록").rows.slice(1).map(r => r.slice(0, 2)), [["가람", "2026-12-26"], ["나래", "2026-12-19"]]);
 });
 
 test("오답노트 공연곡: 이름을 바꿔도 기록이 이어지고, 지우면 목록에서 빠진다", async () => {

@@ -330,7 +330,7 @@ async function saveMistakes(name, date, items){
   Object.entries(items).forEach(([key, o]) => {
     const [part, detail] = key.split("|"), song = part === MISTAKE.SONG && songs.find(s => s.id === detail);
     const i = data.rows.findLastIndex(r => r[0] === name && r[1] === date && mistakeKey(r) === key), old = data.rows[i] || [];
-    // memo가 없으면(관리자가 저장할 때) 단원이 적은 부족한 점은 그대로 둔다. 옛 실수 유형·강도도
+    // memo가 없으면(통과·불통만 바꿀 때) 적혀 있던 부족한 점은 그대로 둔다. 옛 실수 유형·강도도
     const row = [name, date, part, song ? song.name : detail, old[4] || "", old[5] || "", MISTAKE.ST.find(([v]) => v === o.st)[1], o.memo ?? (old[7] || ""), time, song ? detail : ""];
     if (i < 0) added.push(row); else changed.push([i, row]);
   });
@@ -340,6 +340,15 @@ async function saveMistakes(name, date, items){
     await request(sheets, requests);
   });
   return data.rows.some(r => r[0] === name && r[1] === date);
+}
+// 그날 기록을 줄째로 지운다. 줄 번호가 밀리지 않게 아래부터
+async function deleteMistakes(name, date){
+  const rows = (await mistakes.get()).rows.flatMap((r, i) => r[0] === name && r[1] === date ? [i] : []).reverse();
+  if (!rows.length) return;
+  await writing(mistakes, async sheets => {
+    const sheetId = await sheetIdOf(sheets, MISTAKES);
+    await request(sheets, rows.map(i => ({ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: i + 1, endIndex: i + 2 } } })));
+  });
 }
 const addMistakeSong = (id, name) => writing(mistakes, async sheets =>
   request(sheets, [{ appendCells: { sheetId: await sheetIdOf(sheets, SONGS), rows: toRows([[id, name]]), fields: "userEnteredValue" } }]));
@@ -388,6 +397,6 @@ module.exports = {
   getMemoChecks, setMemoCheck, getMemoTests, addMemoTest, deleteMemoTest,
   getGachaSets, saveGachaSets, deleteGachaSet, getGachaItems, setGachaItems, getGachaTokens, setGachaTokens,
   getGachaLog, addGachaLog, setGachaLogUsed, deleteGachaLog,
-  getMistakes, getMistakeSongs, saveMistakes, freshMistakes, addMistakeSong, renameMistakeSong, deleteMistakeSong,
+  getMistakes, getMistakeSongs, saveMistakes, deleteMistakes, freshMistakes, addMistakeSong, renameMistakeSong, deleteMistakeSong,
   getBoard, addPost, deletePost, addComment, deleteComment, setReaction,
 };

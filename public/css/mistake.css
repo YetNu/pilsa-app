@@ -10,7 +10,7 @@
 /* 어두운 종이 디자인이면 칸도 종이보다 조금 밝은 어두운 색 */
 @supports (color: light-dark(#fff, #000)){ #admin-mistakes, #view-mistake{ --mn-box: light-dark(#fff, color-mix(in srgb, var(--bk-paper) 88%, #fff)); } }
 /* 초록·빨강 바탕 위 글씨는 책 글자색과 상관없이 늘 진하게 */
-:is(#admin-mistakes, #view-mistake) :is(.mn-part, .mn-tag, .mn-chip.is-mark, .mn-chip.is-dot[aria-pressed=true]){ color:#141414 !important; }
+:is(#admin-mistakes, #view-mistake) :is(.mn-tag, .mn-chip.is-dot[aria-pressed=true]){ color:#141414 !important; }
 #admin-mistakes{ background:none; border:0; border-radius:0; padding:0; }
 /* 개선 상태 색 — 불통과 빨강, 통과 초록 */
 #admin-mistakes .is-fail, #view-mistake .is-fail{ --bg:#FDDDD8; --bd:#D92D20; --fg:#97180E; --cell:#F6AFA7; }
@@ -25,16 +25,13 @@
 .mn-g{ display:grid; gap:4px; min-width:0; margin:0; padding:0; border:0; }
 .mn-g > legend, .mn-lb{ padding:0; font-weight:600; line-height:24px; }
 .mn-g > legend{ margin-bottom:4px; }
-.mn-pick{ display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:8px; }
-.mn-pick :is(select, input), .mn-row :is(select, input){ width:100%; min-width:0; min-height:44px; padding:4px 12px; border:1px solid var(--mn-line); border-radius:12px; background: var(--mn-box); }
-.mn-pick select, .mn-row select{ cursor:pointer; }
+.mn-row input{ width:100%; min-width:0; min-height:44px; padding:4px 12px; border:1px solid var(--mn-line); border-radius:12px; background: var(--mn-box); }
 .mn-row.is-date{ justify-content:flex-start; gap:12px; }
 .mn-row{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
-.mn-row :is(select, input){ width:auto; min-height:40px; padding:4px 8px 4px 12px; }
+.mn-row input{ width:auto; min-height:40px; padding:4px 8px 4px 12px; }
 .mn-head{ display:flex; align-items:center; gap:8px; min-height:44px; padding-bottom:8px; border-bottom:1px solid var(--mn-line); }
-.mn-head :is(h2, h3){ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.mn-head h2{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .mn-head h2{ font: 700 1.375rem/1.3 var(--serif); letter-spacing:.06em; white-space:nowrap; }
-.mn-head h3{ font: 600 1rem/1.4 var(--sans); }
 .mn-empty{ padding:48px 0; text-align:center; color: var(--mn-soft); }
 .mn-err{ color:#97180E; } .mn-err:empty{ display:none; }
 
@@ -45,17 +42,9 @@
 .mn-chip[aria-pressed=true]{ background: var(--mn-tint); border-color: var(--mn-accent); color:#9A3412; font-weight:600; }
 .mn-chip:disabled{ background:#EFE8D9; color:#8A8377; cursor:not-allowed; }
 /* 세부 항목 — 기록이 있으면 고르기 전부터 상태 색, 고르면 굵은 테두리 */
-.mn-chip.is-mark{ background: var(--bg); color: var(--fg); }
-.mn-chip:is(.is-mark, .is-dot)[aria-pressed=true]{ background: var(--bg); border-color: var(--bd); color: var(--fg); }
-.mn-chip.is-mark[aria-pressed=true]{ box-shadow: inset 0 0 0 1px var(--bd); }
+.mn-chip.is-dot[aria-pressed=true]{ background: var(--bg); border-color: var(--bd); color: var(--fg); }
 .mn-chip.is-dot::before{ content:""; display:inline-block; width:12px; height:12px; margin-right:8px; border-radius:50%; background: var(--bd); vertical-align:-1px; }
 /* 구간 = 둥근 직사각형. 안쪽 칸마다 세부 항목 하나의 상태 색, 글자는 칸 위에 */
-.mn-part{ --case:#8A7F6C; position:relative; border:2px solid var(--case); border-radius:12px; color:#141414; }
-.mn-part.is-full{ --case:#17803D; }
-.mn-part[aria-pressed=true]{ --case: var(--mn-accent); background:#FFFFFF; box-shadow:0 0 0 1px var(--case); }
-.mn-part span{ position:relative; }
-.mn-bat{ position:absolute; inset:3px; display:flex; gap:2px; border-radius:7px; overflow:hidden; }
-.mn-bat u{ flex:1; min-width:0; border-radius:2px; background: var(--cell, #F3EEE3); }
 
 /* 작성 — 항목마다 카드 하나 */
 .mn-card{ display:grid; gap:8px; padding:12px 16px; border:1px solid var(--mn-line); border-radius:14px; background: color-mix(in srgb, var(--mn-gold) 14%, transparent); }
@@ -64,44 +53,37 @@
 .mn-card__top .mn-two{ flex:none; grid-template-columns:auto auto; }
 .mn-card .mn-chip{ min-height:42px !important; padding:4px 14px !important; white-space:nowrap; }
 .mn-card__name{ min-width:0; line-height:1.3;  font-size:1.125rem; font-weight:700; }
-.mn-old{ padding:6px 12px; border:1px dashed var(--mn-line); border-radius:10px; background: var(--mn-pale); color: var(--ink); white-space:pre-wrap; overflow-wrap:anywhere; }
-.mn-old.is-none{ background:none; color: var(--mn-soft); }
 /* 단원이 적는 부족한 점 */
 .mn-card textarea{ width:100%; height:76px; margin:0; padding:8px 12px; border:1px solid var(--mn-line); border-radius:10px; background: var(--mn-box); line-height:1.5; resize:none; }
 /* 불통과 항목 */
-.mn-fails{ display:grid; gap:8px; }
-.mn-fail{ display:grid; gap:2px; min-height:44px; align-content:center; padding:8px 12px; border:1px solid var(--mn-line); border-left:4px solid #D92D20; border-radius:10px; background: var(--mn-box); text-align:left; }
-.mn-fail b{ font-weight:600; } .mn-fail span{ color: var(--mn-soft); white-space:pre-wrap; overflow-wrap:anywhere; }
 .mn-save{ min-height:44px; padding:0 20px; border:0; border-radius:12px; background: var(--mn-accent); color:#fff !important; font-weight:600 !important; }
 .mn-save:disabled{ opacity:.55; cursor:default; }
-.mn-save.is-top{ display:none; } .mn-save.is-head{ display:none; } .mn-save[hidden]{ display:none !important; }
+.mn-save.is-head{ display:none; } .mn-save[hidden]{ display:none !important; }
 .mn-savebar{ display:flex; justify-content:flex-end; }
-.mn-details{ position:relative; }
 
 /* 공연곡 설정 — 이름은 평소에도 입력칸을 잠가 써서, 고칠 때 글씨가 움직이지 않는다 */
-.mn-details > .mn-icon{ position:absolute; right:0; top:-10px; z-index:1; height:42px; }
-.mn-icon{ flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; border-radius:12px; background:none; color: var(--mn-soft) !important; }
-.mn-icon:hover{ background: var(--mn-head); color: var(--ink) !important; }
-.mn-g:has(> * > .mn-songs){ grid-template-columns:minmax(0,1fr); min-width:0; } .mn-g > div:has(> .mn-songs){ min-width:0; } .mn-songs{ border:1px solid var(--mn-line); border-radius:14px; background: var(--mn-box); overflow:hidden; }
-.mn-song{ display:flex; align-items:center; min-height:52px; padding:0 4px 0 8px; }
-.mn-song + .mn-song{ border-top:1px solid var(--mn-line); }
-.mn-song input{ flex:1; min-width:0; height:40px; padding:0 8px; border:0; border-radius:8px; background:none; text-overflow:ellipsis; }
-.mn-song input:focus{ outline:none !important; } .mn-song input.is-locked{ pointer-events:none; }
-.mn-song[data-song=rename] input{ box-shadow: inset 0 0 0 1px var(--mn-line); }
-.mn-sure{ flex:none; min-height:40px; padding:0 12px; border:0; border-radius:10px; background:#B3261E; color:#fff !important; font-weight:600 !important; }
+.mn-g:has(> * > .mn-songs){ grid-template-columns:minmax(0,1fr); min-width:0; } .mn-g > div:has(> .mn-songs){ min-width:0; }
+/* 공연곡 — 표의 공연동작 색과 같은 타일. 누르면 그 자리에서 고친다 */
+.mn-songs{ display:flex; flex-wrap:wrap; gap:8px; }
+.mn-songtile{ max-width:100%; min-height:48px; padding:6px 18px; border:0; border-radius:10px; background:#DFCDEE; color:#2B241C !important; font-weight:600 !important; line-height:1.3; overflow-wrap:anywhere; } .mn-songtile:hover{ background:#D0B8E4; }
+.mn-songtile.is-add{ border:1.5px dashed #7A4FA0; background:none; color:#6A4091 !important; } .mn-songtile.is-add:hover{ background:#EFE5F6; }
+.mn-songform{ flex:1 1 100%; display:flex; flex-wrap:wrap; gap:8px; max-width:560px; padding:10px; border-radius:12px; background:#EFE5F6; color:#2B241C; }
+.mn-songform input{ flex:1 1 200px; min-width:0; min-height:44px; padding:4px 12px; border:1px solid #B79AD0; border-radius:10px; background:#fff; color:#2B241C; }
+.mn-songform > div{ display:flex; gap:8px; margin-left:auto; } .mn-songform button:not(.mn-save){ min-height:44px; padding:0 12px; border:0; border-radius:10px; background:none; color:#2B241C !important; }
+.mn-songform button.mn-del{ color:#97180E !important; } .mn-songform button.mn-del.is-sure{ background:#B3261E; color:#fff !important; font-weight:600 !important; }
 
 /* 이전 기록 — 최근 날짜부터 한 줄에 하나 */
 .mn-st{ padding:0 8px; border-radius:8px; background: var(--bg); color: var(--fg); font-weight:600; font-size:.875rem; white-space:nowrap; }
 .mn-log{ display:grid; gap:8px; }
 .mn-past{ display:grid; grid-template-columns: minmax(0,1fr) auto; align-items:center; gap:4px 8px; width:100%; min-height:52px; padding:8px 12px 8px 14px; text-align:left; border:1px solid var(--mn-line); border-radius:12px; background: var(--mn-box); }
-.mn-past b{ font-size:1rem; font-weight:500; color: var(--mn-soft); } .mn-past .mn-st{ font-size:1rem; padding:2px 10px; }
+.mn-past b{ font-size:1rem; font-weight:500; color: var(--mn-soft); }
 /* 그날 기록 — 왼쪽 지난번, 오른쪽 이날 */
 .mn-vs{ display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
 .mn-sec:has(.mn-pair) > .mn-sec__top{ justify-content:center; } .mn-sec:has(.mn-pair) > .mn-sec__top b{ font-size:1.5rem; line-height:1.4; } .mn-sec:has(.mn-pair) + .mn-sec{ margin-top:12px; } .mn-vs.is-dates{ padding:0 1px; text-align:center; font-size:1rem; color: var(--mn-soft); } .mn-vs.is-dates > *{ padding:0 14px; } .mn-vs.is-dates > :last-child{ color: var(--ink); font-weight:600; }
 .mn-pair{ border:1px solid var(--mn-line); border-radius:12px; background: var(--mn-box); overflow:hidden; }
-.mn-pair > b{ display:block; padding:8px 14px; border-bottom:1px solid var(--mn-line); background: var(--mn-head); font-size:1.125rem; font-weight:700; text-align:center; }
+.mn-pair__top{ display:grid; grid-template-columns:minmax(max-content,1fr) auto minmax(max-content,1fr); align-items:center; gap:8px; padding:8px 14px; border-bottom:1px solid var(--mn-line); background: var(--mn-head); font-size:1.125rem; text-align:center; } .mn-pair__top b{ font-weight:700; overflow-wrap:anywhere; } .mn-pair__top > :first-child{ justify-self:start; } .mn-pair__top > :last-child{ justify-self:end; }
 .mn-cell{ display:grid; gap:6px; align-content:start; justify-items:start; min-height:48px; padding:10px 14px; }
-.mn-cell.is-was p{ color: var(--mn-soft); } .mn-cell .mn-st{ padding:2px 10px; font-size:1rem; }
+.mn-cell.is-was p{ color: var(--mn-soft); } .mn-pair__top .mn-st{ display:block; padding:2px 10px; font-size:1rem; }
 .mn-cell p{ font-size:1.125rem; line-height:1.5; text-align:left; white-space:pre-wrap; overflow-wrap:anywhere; } .mn-cell small{ line-height:28px; }
 /* 저번 → 이번. 저번 칸이 박스 높이만큼 큰 화살표가 되어 이번 칸을 가리킨다 (::before 테두리 선, ::after 칸 색) */
 .mn-pair .mn-vs{ --tip:14px; position:relative; isolation:isolate; }
@@ -121,22 +103,17 @@
   .mn-parts{ grid-area:1 / 2; margin:0; padding:0 0 0 16px; border-top:0; border-left:1px solid var(--mn-line); }
 }
 .mn-go{ display:grid; color: var(--mn-soft); }
-.mn-past p{ grid-column:1 / -1; font-size:1.25rem; line-height:1.5; white-space:pre-wrap; overflow-wrap:anywhere; }
-.mn-when{ display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; }
 
 /* 전체 현황 — 구간마다 세부 항목을 색으로 */
-/* 개수(왼쪽)와 날짜별·작성(오른쪽)이 한 줄 — 높이와 글씨가 모두 같다 */
-.mn-sum{ --fs:1rem; --px:14px; display:flex; align-items:center; gap:8px; }
-.mn-sum > *{ display:grid; place-items:center; min-height:40px; padding:0 var(--px) !important; border:0; border-radius:12px; font-size:var(--fs) !important; font-weight:600 !important; white-space:nowrap; }
-.mn-days{ margin-left:auto; padding:0 16px; border:0; border-radius:12px; background:#96602F; color:#fff !important; font-weight:600 !important; white-space:nowrap; } .mn-st + .mn-write{ margin-left:auto; }
+.mn-days{ margin-left:auto; padding:0 16px; border:0; border-radius:12px; background:#96602F; color:#fff !important; font-weight:600 !important; white-space:nowrap; }
+.mn-wipe{ padding:0 16px; border:1px solid #B3261E; border-radius:12px; background:none; color:#97180E !important; font-weight:600 !important; white-space:nowrap; } .mn-wipe:hover{ background:#FCE4E1; }
 .mn-days[aria-pressed=true]{ box-shadow: inset 0 0 0 2px var(--mn-accent); }
 .mn-sec{ display:grid; gap:6px; }
-.mn-sec__top{ display:flex; align-items:baseline; gap:8px; } .mn-sec__top b{ font-size:1.0625rem; font-weight:700; } .mn-sec__top small{ font-size:1rem !important; }
+.mn-sec__top{ display:flex; align-items:baseline; gap:8px; } .mn-sec__top b{ font-size:1.0625rem; font-weight:700; } .mn-sec__top .mn-st{ align-self:center; padding:2px 10px; font-size:.9375rem; } .mn-sec__top .mn-st + .mn-st{ margin-left:-2px; }
 .mn-tags{ display:grid; grid-template-columns: repeat(auto-fill, minmax(max(70px, 17%), 1fr)); gap:6px; } /* 폰 세 칸, 넓으면 다섯 칸 */
 .mn-tag{ font-size:1rem !important; min-height:46px; padding:4px; border:1px solid transparent; border-radius:10px; background: var(--bg, #F0EADD); color: var(--fg, #6B6358); line-height:1.3; text-align:center; overflow-wrap:anywhere; }
 .mn-tag[aria-pressed=true]{ border-color: var(--bd, #8A7F6C); box-shadow: inset 0 0 0 1px var(--bd, #8A7F6C); font-weight:600; }
-.mn-write{ min-height:40px; padding:0 16px; white-space:nowrap; } .mn-head :is(.mn-write, .mn-days, .mn-failbtn){ flex:none; min-height:38px; font-size:1rem !important; }
-.mn-pick.is-one{ grid-template-columns: minmax(0,1fr); }
+.mn-write{ min-height:40px; padding:0 16px; white-space:nowrap; } .mn-head :is(.mn-write, .mn-days, .mn-wipe){ flex:none; min-height:38px; font-size:1rem !important; }
 
 /* 배치 — 좁은 화면은 위에서 아래로 한 줄 */
 .mn-left, .mn-right, .mn-page{ display:grid; grid-template-columns: minmax(0,1fr); gap:12px; align-content:start; }
@@ -160,33 +137,29 @@
   .mn-tags, .mn-grid{ gap:8px; }
   .mn-tag{ min-height:58px; font-size:1.1875rem !important; }
   .mn-chip{ font-size:1.125rem !important; } .mn-page .mn-chip, .mn-left .mn-chip{ min-height:46px; }
-  .mn-grid.is-jump{ grid-template-columns: repeat(5, minmax(0,1fr)); }
   .mn-card .mn-chip{ min-height:46px !important; padding:4px 20px !important; } .mn-card textarea{ height:84px; }
-  .mn-sum{ --fs:1.125rem; --px:18px; } .mn-sum > *{ min-height:46px; }
-  .mn-sec__top b, .mn-card__name{ font-size:1.25rem; } .mn-sec__top small{ font-size:1.125rem !important; }
-  .mn-past b, .mn-past .mn-st{ font-size:1.125rem; } .mn-past p{ font-size:1.5rem; } .mn-pair > b{ font-size:1.25rem; } .mn-cell p{ font-size:1.375rem; } .mn-cell .mn-st, .mn-vs.is-dates{ font-size:1.125rem; }
+  .mn-sec__top b, .mn-card__name{ font-size:1.25rem; } .mn-sec__top .mn-st{ font-size:1rem; }
+  .mn-past b{ font-size:1.125rem; } .mn-pair__top{ font-size:1.25rem; } .mn-cell p{ font-size:1.375rem; } .mn-pair__top .mn-st, .mn-vs.is-dates{ font-size:1.125rem; }
 }
 /* 한 줄 배치에서는 현황과 이전 기록을 한 번에 하나만 */
 @media (max-width: 999.98px){ .mn-desk.is-home > .mn-right, .mn-desk.is-side > .mn-left{ display:none; } .mn-desk.is-side > .mn-right{ margin-top:0 !important; } }
 @media (max-width: 799.98px){ .mn-spread.is-home > .mn-page + .mn-page, .mn-spread.is-side > .mn-page:first-child{ display:none; } .mn-spread.is-side > .mn-page{ margin-top:0 !important; } }
+@media (max-width: 999.98px){ .mn-owner{ display:none; } }
 /* 넓은 화면 — 책 높이를 꽉 채우고, 왼쪽은 고정·오른쪽 기록만 스크롤 */
 @media (min-width: 1000px){
   .bk__reader-scroll:has(> #view-admin:not([hidden]) > #admin-mistakes:not([hidden]) > .mn-desk){ overflow:hidden; padding-bottom:12px; }
   #view-admin:has(> #admin-mistakes:not([hidden]) > .mn-desk){ height:100%; display:flex; flex-direction:column; }
   #view-admin:has(> #admin-mistakes:not([hidden])) .admin-tabs{ margin-bottom:12px; }
   #admin-mistakes:has(> .mn-desk){ flex:1; min-height:0; container-type:size; }
-  .mn-desk{ height:100%; display:grid; grid-template-columns: minmax(300px,38%) minmax(0,1fr); grid-template-rows: minmax(0,1fr); gap:20px; }
+  .mn-desk{ height:100%; display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); grid-template-rows: minmax(0,1fr); gap:32px; }
   .mn-left, .mn-right{ min-height:0; overflow-x:hidden; overflow-y:auto; }
   .mn-left{ margin:-3px 0 -3px -4px; padding:3px 7px 3px 4px; scrollbar-gutter:stable; }
   .mn-right, .mn-right:not(:empty){ margin:0 -12px 0 0; padding-right:8px; gap:8px; scrollbar-gutter:stable; }
   /* 왼쪽 단추 높이 — 구간 두 줄 + 세부 항목 세 줄 기준. 어느 구간을 골라도 구간과 세부 항목의 크기가 같다 */
   .mn-left .mn-chip{ min-height: clamp(36px, calc((100cqh - 252px) / 5), 110px); font-size:1rem; }
   .bk__reader-scroll:has(> #view-admin:not([hidden]) > #admin-mistakes:not([hidden])){ scrollbar-gutter:stable; } /* 스크롤바가 있든 없든 세 탭의 폭이 같게 */
-  .mn-left .mn-tags{ grid-template-columns: repeat(4, minmax(0,1fr)); }
   /* 저장은 늘 보이는 왼쪽, 세부 항목 제목 줄 오른쪽 끝에 */
   .mn-savebar{ display:none; } .mn-save.is-head{ display:block; }
-  .mn-save.is-top{ display:block; position:absolute; right:0; top:-4px; z-index:1; min-height:30px; padding:0 16px; border-radius:10px; font-size:.875rem; }
-  .has-gear > .mn-save.is-top{ right:46px; }
 }
 /* 단원 화면 — 뽑기처럼 두 쪽, 쪽마다 따로 스크롤 */
 @media (min-width: 800px){
@@ -198,28 +171,18 @@
   .mn-page + .mn-page{ margin-top:0; }
 }
 
-/* 통과·불통과 개수 — 쪽이 넓으면 제목과 단추 사이 가운데, 좁으면 제목 아래 줄 */
 .mn-spread > .mn-page{ container-type:inline-size; }
-.mn-head > .mn-sum{ display:none; }
-@container (min-width: 440px){
-  .mn-head:has(> .mn-sum) h2{ flex:none; }
-  .mn-head > .mn-sum{ --fs:1rem; --px:12px; flex:1; min-width:0; display:flex; justify-content:center; } .mn-head > .mn-sum > *{ min-height:38px; }
-  .mn-head + .mn-sum{ display:none; }
-}
+/* 날짜를 연 화면 — 현황 없이 그날 기록만 한 칸으로 넓게 */
+:is(.mn-desk, .mn-spread).is-only > :last-child{ display:none; }
+@media (min-width: 800px){ .mn-spread.is-only{ grid-template-columns: minmax(0,1fr); margin:0; } }
+@media (min-width: 1000px){ .mn-desk.is-only{ grid-template-columns: minmax(0,1fr); } .mn-desk.is-only > .mn-left{ gap:8px; margin-right:-12px; } .mn-desk.is-only .mn-chip{ min-height:48px; } }
 
-@container (max-width: 310px){ #view-mistake .mn-page > .mn-head:first-child:has(button) h2{ letter-spacing:.04em; } .mn-head :is(.mn-write, .mn-days){ padding:0 10px; } }
+@container (max-width: 380px){ #view-mistake .mn-page > .mn-head:first-child:has(.mn-wipe) h2{ font-size:1.25rem; letter-spacing:0; } .mn-head:has(.mn-wipe) :is(.mn-write, .mn-wipe){ padding:0 12px; } }
+@container (max-width: 310px){ #view-mistake .mn-page > .mn-head:first-child:has(button) h2{ letter-spacing:.04em; } .mn-head :is(.mn-write, .mn-days, .mn-wipe){ padding:0 10px; } }
 
-/* 불통과 항목 단추 — 목록이 옆에 안 보이는 좁은 화면에만. 단원 화면은 제목 줄에 자리가 되면 제목 줄, 아니면 개수 줄 */
-.mn-failbtn{ padding:0 16px; border:0; border-radius:12px; background:#8E1F2F; color:#fff !important; font-weight:600 !important; white-space:nowrap; }
-.mn-sum > .mn-failbtn{ margin-left:auto; } @media (min-width: 500px){ .mn-sum > .mn-failbtn + .mn-days{ margin-left:0; } }
-.mn-head > .mn-failbtn{ display:none; }
-@container (min-width: 560px){ .mn-head > .mn-failbtn{ display:block; } }
-@media (min-width: 800px){ .mn-spread .mn-failbtn{ display:none !important; } }
-@media (min-width: 1000px){ .mn-desk .mn-failbtn{ display:none !important; } }
-@media (max-width: 799.98px){
-  @container (max-width: 559.98px){ .mn-head:has(> .mn-sum) h2{ flex:1; } .mn-head > .mn-sum{ display:none; } .mn-head + .mn-sum{ display:flex; } }
-}
-@media (max-width: 499.98px){ .mn-desk .mn-sum{ flex-wrap:wrap; } }
+/* 넓은 화면은 날짜별 기록이 옆에 늘 보이므로 날짜별 단추를 숨긴다 */
+@media (min-width: 800px){ .mn-spread .mn-days{ display:none !important; } }
+@media (min-width: 1000px){ .mn-desk .mn-days{ display:none !important; } .mn-days + .mn-write{ margin-left:auto; } }
 
 /* 저장 확인 창과 알림 */
 #mn-ask .modal-box__actions{ flex-wrap:wrap; }
@@ -227,14 +190,41 @@
 #mn-ask .btn--ghost{ flex:1; min-width:0; }
 .mn-toast{ position:fixed; right:24px; bottom:24px; z-index:21; max-width: calc(100vw - 32px); padding:14px 22px; border-radius:14px; background:#17803D; color:#fff; font-weight:600; box-shadow:0 8px 24px rgba(40,30,20,.25); visibility:hidden; }
 .mn-toast.is-on{ visibility:visible; }
-@media (max-width: 499.98px){ .mn-sum{ --fs:.9375rem; --px:9px; gap:6px; } }
-@media (max-width: 359.98px){ .mn-head{ gap:6px; } .mn-head :is(.mn-write, .mn-days){ padding:0 10px; font-size:.9375rem !important; } #view-mistake .mn-page > .mn-head:first-child h2{ letter-spacing:.04em; } .mn-vs.is-dates{ font-size:.875rem; } .mn-vs.is-dates > *{ padding:0; white-space:nowrap; } .mn-tally{ font-size:.875rem; gap:4px; } .mn-card .mn-chip.is-dot{ padding:4px 8px !important; font-size:.9375rem !important; color: var(--bd); } .mn-card .mn-chip.is-dot::before{ display:none; } .mn-card__top .mn-two{ gap:5px; } .mn-card__name{ font-size:1rem; } .mn-sum{ --fs:.8125rem; --px:6px; gap:4px; } }
+@media (max-width: 359.98px){ .mn-head{ gap:6px; } .mn-head :is(.mn-write, .mn-days, .mn-wipe){ padding:0 10px; font-size:.9375rem !important; } #view-mistake .mn-page > .mn-head:first-child h2{ letter-spacing:.04em; } .mn-vs.is-dates{ font-size:.875rem; } .mn-vs.is-dates > *{ padding:0; white-space:nowrap; } .mn-tally{ font-size:.875rem; gap:4px; } .mn-card .mn-chip.is-dot{ padding:4px 8px !important; font-size:.9375rem !important; color: var(--bd); } .mn-card .mn-chip.is-dot::before{ display:none; } .mn-card__top .mn-two{ gap:5px; } .mn-card__name{ font-size:1rem; } .mn-sum{ --fs:.8125rem; --px:6px; gap:4px; } }
 @media (max-width: 799.98px){ .mn-toast{ right:16px; bottom:16px; } }
 
-/* 단원 선택·연습 일자 — 공연동작 이름 칸(.mn-song)과 같은 글씨·높이·시작선. 폰에서는 둘을 위아래로 */
-.mn-pick :is(select, input){ min-height:52px; padding:4px 12px; border-radius:14px; }
-@media (max-width: 499.98px){ .mn-pick{ grid-template-columns:minmax(0,1fr); } }
 
 /* 세부 동작 이름 — 구약·신약 목록의 책 이름(.bk-toc__book)과 같은 글꼴 */
-:is(#admin-mistakes, #view-mistake) :is(.mn-tag, .mn-chip[data-a=detail], .mn-card__name, .mn-pair > b, .mn-fail b){ font-family: var(--serif) !important; }
+:is(#admin-mistakes, #view-mistake) :is(.mn-tag, .mn-chip[data-a=detail], .mn-card__name, .mn-pair__top b){ font-family: var(--serif) !important; }
 :is(#admin-mistakes, #view-mistake) :is(.mn-tag, .mn-chip[data-a=detail]):not([aria-pressed=true]){ font-weight:500 !important; }
+
+/* 관리자 전체 현황과 퍼센트 */
+/* 전체 단원 표 — 칸마다 떨어진 색 타일. 맨 윗줄 이름과 왼쪽 동작은 밀어도 붙어 있다 (타일 사이 틈은 그림자로 가린다) */
+.mn-desk.is-all{ display:grid; grid-template-columns: minmax(0,1fr); grid-template-rows:none; grid-auto-rows:max-content; align-content:start; gap:16px; }
+.mn-sheet{ --gap:3px; --move:8em; --col:4.2em; --row:34px; --paper:#FBF3E6; max-height:72vh; overflow:auto; container-type:inline-size; border-radius:10px; background: var(--paper); color:#2B241C; }
+.mn-sheet table{ width:100%; min-width: calc(var(--part, 0px) + var(--move) + var(--n) * var(--col) + (var(--n) + 2) * var(--gap)); border-collapse:separate; border-spacing:var(--gap); table-layout:fixed; font-size:1.0625rem; text-align:center; }
+.mn-sheet :is(th, td){ height:var(--row); padding:1px 4px; border-radius:6px; background:#F1E8DA; font-weight:500; line-height:1.25; }
+.mn-sheet tr > :first-child{ position:sticky; left:var(--gap); z-index:1; width:var(--move); overflow-wrap:anywhere; }
+.mn-sheet thead th{ --c:#E3CFAE; position:sticky; top:0; z-index:3; height:40px; font-weight:700; } .mn-sheet thead tr > :first-child{ z-index:4; }
+.mn-sheet :is(thead th, tr > :first-child, .is-move){ border-radius:0; background: var(--paper) !important; box-shadow:0 0 0 var(--gap) var(--paper); } /* 붙어 있는 칸은 바탕을 네모로 꽉 막고, 둥근 타일은 그 위에 그린다 */
+.mn-sheet :is(thead th, tr > :first-child, .is-move)::before{ content:""; position:absolute; z-index:-1; inset:0; border-radius:6px; background: var(--c); }
+.mn-sheet thead th:has(button){ padding:0; } .mn-sheet thead button{ width:100%; min-height:40px; padding:0 2px; border:0; border-radius:6px; background:none; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .mn-sheet thead button:hover{ background:#D3B98F; }
+:is(.mn-sheet, .mn-moves) .is-p0{ --c:#FFE3A3; } :is(.mn-sheet, .mn-moves) .is-p1{ --c:#C9E3BD; } :is(.mn-sheet, .mn-moves) .is-p2{ --c:#CFDCF5; } :is(.mn-sheet, .mn-moves) .is-p3{ --c:#B4C8EF; } :is(.mn-sheet, .mn-moves) .is-p4{ --c:#9CB6E8; } :is(.mn-sheet, .mn-moves) .is-p5{ --c:#DFCDEE; }
+.mn-sheet .is-total{ --c:#E8DCC8; }
+/* 구간이 바뀌는 곳 — 그 구간 색으로 얇은 줄 */
+.mn-sheet tr.is-line > td{ --c: var(--band); z-index:2; box-shadow:none; height:4px; padding:0; font-size:0; line-height:0; } .mn-sheet .is-line td::before{ border-radius:2px; }
+.mn-sheet.is-moves tr > .is-part::before{ top:calc(-4px - var(--gap)); border-radius:2px 0 6px 6px; } /* 얇은 줄과 세로 칸이 한 덩어리로 이어지게 */
+/* 구간 이름 — 맨 왼쪽에 세로로. 아래로 밀어도 글씨는 그 구간이 보이는 동안 따라온다 */
+.mn-sheet.is-moves{ --part:2.4em; } .mn-sheet col.is-part{ width:var(--part); } .mn-sheet col.is-move{ width:var(--move); }
+.mn-sheet .is-part{ --c: var(--band); padding:0; color:#fff; font-weight:700; } .mn-sheet tr > .is-move{ position:sticky; left:calc(var(--part) + var(--gap) * 2); z-index:1; overflow-wrap:anywhere; }
+.mn-sheet .is-part span{ position:sticky; top:48px; bottom:8px; display:inline-block; writing-mode:vertical-rl; text-orientation:upright; letter-spacing:.08em; white-space:nowrap; } .mn-sheet .is-part.is-short span{ width:2.1em; writing-mode:horizontal-tb; letter-spacing:0; white-space:normal; word-break:break-all; line-height:1.15; }
+.mn-sheet .is-p0{ --band:#A56F12; } .mn-sheet .is-p1{ --band:#3F7A3A; } .mn-sheet .is-p2{ --band:#5470B0; } .mn-sheet .is-p3{ --band:#3B5AA3; } .mn-sheet .is-p4{ --band:#27458C; } .mn-sheet .is-p5{ --band:#7A4FA0; }
+.mn-sheet.is-rates{ max-height:none; } .mn-sheet.is-rates tbody > tr > *{ font-weight:600; } .mn-sheet.is-rates .is-sum, .mn-sheet.is-rates .is-total td{ background:#E8DCC8; font-weight:700; }
+.mn-moves{ display:grid; gap:6px; color:#2B241C; } .mn-moves > div{ display:flex; flex-wrap:wrap; gap:4px; } .mn-moves > div > div{ flex:1 1 calc((100% - (var(--w) - 1) * 4px) / var(--w) - 1px); min-width:0; display:grid; grid-template-rows:1fr auto; padding:6px 2px; border-radius:6px; background: var(--c); text-align:center; line-height:1.3; overflow-wrap:anywhere; } .mn-moves span{ align-self:center; } .mn-moves b{ font-size:1.0625rem; }
+@media (max-width: 799.98px){ .mn-moves{ font-size:.875rem; } } @media (max-width: 499.98px){ .mn-moves > div > div{ flex-basis: calc((100% - (var(--m) - 1) * 4px) / var(--m) - 1px); } }
+.mn-sheet td.is-pass{ background:#2F8750; color:#fff; font-weight:700; } .mn-sheet td.is-fail{ background:#CC4632; color:#fff; font-weight:700; }
+@media (max-width: 799.98px){ .mn-sheet{ --gap:2px; --move:5.6em; --col:3.05em; font-size:.875rem; } .mn-sheet table{ font-size:1em; } .mn-sheet :is(th, td){ padding:1px; border-radius:5px; } .mn-sheet thead button{ padding:0; } }
+@media (min-width: 1000px){
+  .mn-desk.is-all{ overflow-x:hidden; overflow-y:auto; padding-right:8px; }
+  .mn-sheet{ max-height: calc(100cqh - 52px); }
+}

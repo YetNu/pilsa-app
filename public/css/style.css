@@ -135,7 +135,7 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 /* 큰 상자·사진은 같은 비율이면 너무 많이 움직여서 조금만 */
 .admin-pick__btn, .chat-photo, .memo-review-item, .bible-book, .memo-admin-name{ --press:.97; }
 /* 가로로 긴 줄은 작아지지 않는다 (양옆에 틈이 생겨 보였다) — 누르는 동안 줄 전체 색만 살짝 진하게 */
-.bk-toc__book, .bk-set__btn, .admin-fold__head, .memo-admin__who, .gacha-fold, .hl-item__go, .mn-fail{ --press:1; }
+.bk-toc__book, .bk-set__btn, .admin-fold__head, .memo-admin__who, .gacha-fold, .hl-item__go{ --press:1; }
 :is(.bk-toc__book, .bk-set__btn, .admin-fold__head, .memo-admin__who, .hl-item__go):active{ box-shadow: inset 0 0 0 100vmax rgba(var(--ink-rgb),.05); }
 /* 칸 안에 단추가 들어 있는 것(암기 장·절 칸)은 글자만 줄지 않고 칸 전체가 눌린다 */
 .memo-chapter-box:has(> .memo-chapter-box__main:active), .memo-verse-item:has(> .memo-verse-item__btn:active){ scale:.94; }
@@ -710,6 +710,9 @@ main{ position:relative; z-index:1; max-width: 760px; margin:0 auto; padding: 28
 .memo-admin-names{ display:flex; flex-wrap:wrap; gap:8px; }
 .memo-admin-name{ border:0; border-radius:999px; padding:9px 16px; background: var(--card); box-shadow: var(--btn-shadow); cursor:pointer; font: inherit; font-weight:600; color: var(--ink); }
 .memo-admin-name small{ margin-left:4px; font-weight:400; color: var(--ink-soft); }
+.memo-admin-name:is(.is-pass, .is-fail){ background:#2F8750 !important; color:#fff !important; } .memo-admin-name.is-fail{ background:#CC4632 !important; }
+.memo-admin-name:is(.is-pass, .is-fail) small{ margin-left:6px; padding:3px 8px; border-radius:999px; background:#fff; color:#2B241C; font-size:.9375rem; font-weight:700; white-space:nowrap; }
+.memo-admin-date{ flex:0 0 100%; width:100%; min-height:48px; padding:4px 12px; border:1px solid var(--rule); border-radius:12px; background: var(--card); color: var(--ink); font:inherit; cursor:pointer; } /* 시험 친 날짜 */
 .memo-admin-row{ display:flex; align-items:flex-start; gap:6px; }
 .memo-admin-row .memo-review-item{ flex:1; min-width:0; }
 .memo-admin-del{ flex:none; width:32px; height:32px; margin-top:8px; border:0; border-radius:50%; background:transparent; color: var(--ink-soft); cursor:pointer; font-size:1.1rem; line-height:1; }
@@ -2383,7 +2386,7 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
    두 쪽으로 나뉜 화면이니 펼친 책(목차·장)처럼 가운데 책등 쪽 종이에 그늘을 — 양쪽 쪽마다
    책등에서 쪽 폭의 5%까지 진하게, 14%까지 옅어진다 (한 장으로 합친 폭으로는 그 절반) */
 @media (min-width: 800px){
-  .bk.is-reading.is-wide #bk-reader-page:has(:is(#view-gacha, #view-mistake):not([hidden])){
+  .bk.is-reading.is-wide #bk-reader-page:has(:is(#view-gacha, #view-mistake:not(.is-one)):not([hidden])){
     background: linear-gradient(90deg, transparent 43%, rgba(var(--bk-shade),var(--bk-art-shade-b)) 47.5%, rgba(var(--bk-shade),var(--bk-art-shade-a)) 50%,
                                 rgba(var(--bk-shade),var(--bk-art-shade-b)) 52.5%, transparent 57%),
                 var(--bk-page-art) left bottom / 50% auto no-repeat, var(--bk-paper);
@@ -2393,11 +2396,11 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 /* 뽑기 — 두 쪽을 합친 화면이지만 테두리는 왼쪽 쪽·오른쪽 쪽에 따로 (다른 화면의 두 쪽처럼).
    틀 자체는 왼쪽 쪽 테두리, ::after가 같은 크기로 오른쪽 쪽 테두리 */
 @media (min-width: 800px){
-  .bk.is-wide .bk__reader:has(:is(#view-gacha, #view-mistake):not([hidden])) > .bk__reader-frame{
+  .bk.is-wide .bk__reader:has(:is(#view-gacha, #view-mistake:not(.is-one)):not([hidden])) > .bk__reader-frame{
     --fm: calc(var(--bk-w) * .032);
     right: calc(50% + var(--fm));
   }
-  .bk.is-wide .bk__reader:has(:is(#view-gacha, #view-mistake):not([hidden])) > .bk__reader-frame::after,
+  .bk.is-wide .bk__reader:has(:is(#view-gacha, #view-mistake:not(.is-one)):not([hidden])) > .bk__reader-frame::after,
   .bk__reader-frame.is-copy.is-split::after{
     content:""; position:absolute; top:0; bottom:0; width:100%;
     left: calc(100% + 2 * var(--bk-w) * .032);
@@ -2685,10 +2688,10 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 :root[class*="bk-theme--d"] .bk__reader-frame{ inset: 4px calc(var(--bk-w) * .016); }
 /* 뽑기(두 쪽에 테두리 따로) — 왼쪽 틀 오른쪽 끝·오른쪽 틀 자리도 같은 여백으로 (안 하면 틀이 두 쪽에 걸쳐 크기가 달라진다) */
 @media (min-width: 800px){
-  :root[class*="bk-theme--d"] .bk.is-wide .bk__reader:has(:is(#view-gacha, #view-mistake):not([hidden])) > .bk__reader-frame{
+  :root[class*="bk-theme--d"] .bk.is-wide .bk__reader:has(:is(#view-gacha, #view-mistake:not(.is-one)):not([hidden])) > .bk__reader-frame{
     --fm: calc(var(--bk-w) * .016); right: calc(50% + var(--fm));
   }
-  :root[class*="bk-theme--d"] .bk.is-wide .bk__reader:has(:is(#view-gacha, #view-mistake):not([hidden])) > .bk__reader-frame::after,
+  :root[class*="bk-theme--d"] .bk.is-wide .bk__reader:has(:is(#view-gacha, #view-mistake:not(.is-one)):not([hidden])) > .bk__reader-frame::after,
   :root[class*="bk-theme--d"] .bk__reader-frame.is-copy.is-split::after{ left: calc(100% + 2 * var(--bk-w) * .016); }
 }
 @media (max-width: 799.98px){
