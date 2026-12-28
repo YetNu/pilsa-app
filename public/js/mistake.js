@@ -321,16 +321,17 @@ const Mistake = (() => {
 
   /* ---------- 누르기 ---------- */
   const sideBox = () => host().querySelector(".mn-right, .mn-page + .mn-page");
-  // 불통과 항목을 열고 닫을 때는 책장을 넘긴다 (app.js) — 화면을 바꾸기 바로 앞에 부르면 다 그린 뒤 넘어간다. back: 오른쪽으로
+  // 화면을 열고 닫을 때는 책장을 넘긴다 (app.js) — 화면을 바꾸기 바로 앞에 부르면 다 그린 뒤 넘어간다. back: 오른쪽으로
   function turnLeaf(back){
     const pre = canTurn() && !turnPending ? captureView() : null;
     if (pre) queueMicrotask(() => scheduleTurn(pre, back));
   }
-  const viaFails = () => pane === "fails" || trail.some(t => t.pane === "fails");
+  // 좁은 화면은 쪽 전체가 바뀌므로 늘, 넓은 화면은 날짜별·작성만 (동작을 고르면 옆 칸만 바뀌어 넘기지 않는다)
+  const turns = next => innerWidth < (mineOpen() ? 800 : 1000) || [next, pane, ...trail.map(t => t.pane)].some(p => p === "days" || p === "write");
   // 다른 화면으로. from: 지나온 화면 (현황에서 고르면 늘 현황으로 돌아간다)
   function open(next, { key = "", dt = "", fromHome = false } = {}){
     leave(() => {
-      if (next === "fails" || viaFails()) turnLeaf(false);
+      if (turns(next)) turnLeaf(false);
       const here = { pane, peekKey, peekDay, y: $("bk-reader-scroll").scrollTop, side: (sideBox() || {}).scrollTop || 0 }, home = pane === "home" ? here : trail[0];
       if (pane === "edit") delete drafts[`${who()}/${date}`];
       trail = fromHome ? [home] : [...trail, here];
@@ -341,7 +342,7 @@ const Mistake = (() => {
     });
   }
   function pop(){
-    if (viaFails()) turnLeaf(true);
+    if (turns()) turnLeaf(true);
     const to = trail.pop() || { pane: "home", peekKey: "", peekDay: "", y: 0, side: 0 };
     if (pane === "edit") delete drafts[`${who()}/${date}`];
     ({ pane, peekKey, peekDay } = to);
@@ -357,7 +358,7 @@ const Mistake = (() => {
     // 현황에서 — 같은 것을 한 번 더 누르면 닫힌다
     item(key){ if (pane !== "home" && peekKey === key) leave(reset); else open("item", { key, fromHome: pane !== "fails" }); },
     fails(){ open("fails", { fromHome: true }); },
-    days(){ if (pane !== "home" && pane !== "fails" && !peekKey) leave(reset); else open("days", { fromHome: true }); },
+    days(){ if (pane !== "home" && pane !== "fails" && !peekKey) leave(() => { turnLeaf(true); reset(); }); else open("days", { fromHome: true }); },
     day(dt){ open("day", { key: peekKey, dt }); },
     edit(){ open("edit", { key: peekKey, dt: peekDay }); },
     write(key){ open("write", { key }); },
