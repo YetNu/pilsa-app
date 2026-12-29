@@ -235,3 +235,7 @@
   #view-admin .adm .gacha-kind span{ padding:8px 10px; }
   #view-admin .adm .gacha-log li{ flex-wrap:wrap; padding:8px 0; }
 }
+
+/* 다크 모드 — 칸은 밝은 종이 그대로, 책 종이 위에 바로 놓인 메뉴 글씨만 밝게 */
+:root[data-theme="dark"] #view-admin .adm-menu button:not(.is-on){ color:#ECE2D0; }
+:root[data-theme="dark"] #view-admin .adm-menu button:not(.is-on):hover{ background: rgba(236,226,208,.12); }

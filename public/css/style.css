@@ -56,18 +56,33 @@
   --focus:      #D2793A;
   --ink-rgb: 236,236,236; --accent-rgb: 210,121,58; --red-rgb: 219,107,99; --green-rgb: 78,158,110; --shadow-rgb: 0,0,0;
 }
-/* 다크 모드는 바탕만 어둡게 — 성경책(표지·종이·글자·책갈피·필사·암기) 안은 밝은 모드와 같은 색 */
-:root[data-theme="dark"] .bk{
-  color-scheme: light; color: #141414;
+/* 다크 모드의 성경책 — 종이와 창은 짙은 갈색 종이에 밝은 글자. 디자인마다 다른 종이색보다 이 색이 이긴다 */
+:root[data-theme="dark"] .bk,
+:root[data-theme="dark"] .modal-overlay .modal-box{
+  color-scheme: dark; color: #ECE2D0;
+  --paper:#26211C; --card:#3D352D; --ink:#ECE2D0; --ink-soft:#B3A692; --rule: rgba(217,180,110,.3); --rule-soft: rgba(217,180,110,.18);
+  --gold:#E08A45; --on-accent:#1E1B18; --red-ink:#EE8F83; --green-ink:#6FC08D;
+  --primary-bg:#3D352D; --primary-fg:#ECE2D0; --primary-hover:#484037;
+  --btn-shadow: 0 1px 2px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.35);
+  --btn-shadow-hover: 0 2px 4px rgba(0,0,0,.55), 0 6px 14px rgba(0,0,0,.4);
+  --btn-shadow-active: 0 1px 2px rgba(0,0,0,.6);
+  --head-bg:#332D27; --head-fg:#D8CCB8; --focus:#E08A45;
+  --ink-rgb: 236,226,208; --accent-rgb: 224,138,69; --red-rgb: 238,143,131; --green-rgb: 111,192,141;
+  --bk-paper:#332C26; --bk-paper-edge:#50453A; --bk-stack-end:#5A4C3C; --bk-shade: 0,0,0;
+  --bk-edge-paper:#3A322A; --bk-edge-line:#5A4C3C;
+  --bk-dim: linear-gradient(rgba(44,38,32,.8), rgba(44,38,32,.8)); /* 쪽 그림 위에 덮는 그늘 */
+}
+/* 표지는 그림을 그대로 두고 밝기만 낮춘다 — 표지 안의 글자·칸은 밝은 모드의 색 */
+:root[data-theme="dark"] .bk .bk__front{
+  color-scheme: light; color: #141414; filter: brightness(.72);
   --paper: #F5F5F5; --card: #FFFFFF; --ink: #141414; --ink-soft: #6B6B6B; --rule: #D6D6D6; --rule-soft: #E8E8E8;
   --gold: #EA580C; --on-accent: #FFFFFF; --red-ink: #D92D20; --green-ink: #17803D;
-  --primary-bg: #FFFFFF; --primary-fg: #141414; --primary-hover: #F2F2F2;
-  --btn-shadow: 0 1px 2px rgba(0,0,0,.08), 0 2px 6px rgba(0,0,0,.08);
-  --btn-shadow-hover: 0 2px 4px rgba(0,0,0,.10), 0 6px 14px rgba(0,0,0,.10);
-  --btn-shadow-active: 0 1px 2px rgba(0,0,0,.12);
-  --head-bg: #ECECEC; --head-fg: #333333; --focus: #EA580C;
-  --ink-rgb: 20,20,20; --accent-rgb: 249,115,22; --red-rgb: 217,45,32; --green-rgb: 23,128,61;
+  --primary-bg: #FFFFFF; --primary-fg: #141414; --primary-hover: #F2F2F2; --focus: #EA580C;
+  --ink-rgb: 20,20,20; --accent-rgb: 249,115,22; --red-rgb: 217,45,32; --green-rgb: 23,128,61; --bk-paper: #FCF7EE;
 }
+:root[data-theme="dark"] .bk .bk__tab{ filter: brightness(.75); }
+:root[data-theme="dark"] .bk .bk__case{ filter: brightness(.55); }
+:root[data-theme="dark"] .bk .bk__tab:is(:hover, :focus-visible){ filter: brightness(.88); }
 
 *{ box-sizing:border-box; }
 /* [hidden] 속성은 항상 최우선으로 적용 — 개별 컴포넌트의 display 규칙(.topbar, #view-auth 등)이
@@ -1356,7 +1371,7 @@ body.is-home #view-home{ padding-top:0; }
 /* 그림으로 만든 디자인 — 설정 글씨가 바탕 그림에 묻히지 않게 그림 위에 종이색을 덮고, 작은 글씨·줄·화살표를 진하게 */
 :root[class*="bk-theme--d"] .bk .bk__back[data-sec="settings"]{
   --set-veil: color-mix(in srgb, var(--bk-paper) 76%, transparent);
-  background: linear-gradient(var(--set-veil), var(--set-veil)), var(--bk-page-art) var(--bk-page-art-pos) / var(--bk-page-art-size) no-repeat, var(--bk-paper);
+  background: linear-gradient(var(--set-veil), var(--set-veil)), var(--bk-dim, none), var(--bk-page-art) var(--bk-page-art-pos) / var(--bk-page-art-size) no-repeat, var(--bk-paper);
 }
 :root[class*="bk-theme--d"] .bk__back[data-sec="settings"] :is(.bk-set__btn, .bk-set__me b){ font-weight:700; }
 :root[class*="bk-theme--d"] .bk__back[data-sec="settings"] :is(small, .bk-set__btn span){ color: color-mix(in srgb, var(--ink) 78%, transparent); }
@@ -1600,7 +1615,7 @@ body.is-home #view-home{ padding-top:0; }
 .bk__back{
   padding: 8% 8.5% 6% 8%; border-radius: 8px 0 0 8px;
   /* 그림 있는 쪽 — 디자인의 쪽 그림(--bk-page-art)을 종이 위에 */
-  background: var(--bk-page-art) var(--bk-page-art-pos) / var(--bk-page-art-size) no-repeat,
+  background: var(--bk-dim, none), var(--bk-page-art) var(--bk-page-art-pos) / var(--bk-page-art-size) no-repeat,
               linear-gradient(270deg, rgba(var(--bk-shade),var(--bk-art-shade-a)), rgba(var(--bk-shade),var(--bk-art-shade-b)) 5%, transparent 14%), var(--bk-paper);
   box-shadow: var(--bk-stack-l);
 }
@@ -2379,7 +2394,7 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
   .bk.is-reading.is-wide #bk-reader-page:has(:is(#view-gacha, #view-mistake:not(.is-one)):not([hidden])){
     background: linear-gradient(90deg, transparent 43%, rgba(var(--bk-shade),var(--bk-art-shade-b)) 47.5%, rgba(var(--bk-shade),var(--bk-art-shade-a)) 50%,
                                 rgba(var(--bk-shade),var(--bk-art-shade-b)) 52.5%, transparent 57%),
-                var(--bk-page-art) left bottom / 50% auto no-repeat, var(--bk-paper);
+                var(--bk-dim, none), var(--bk-page-art) left bottom / 50% auto no-repeat, var(--bk-paper);
   }
 }
 
@@ -2854,7 +2869,7 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
   background: rgba(20,14,8,.55); padding: 24px 16px; }
 .memo-puzzle-modal[hidden]{ display:none; }
 .memo-puzzle-modal__page{ position:relative; width: min(92vw, calc((100dvh - 80px) * .68)); aspect-ratio: .68; border-radius: 8px; overflow:hidden;
-  background: var(--bk-page-art) var(--bk-page-art-pos) / var(--bk-page-art-size) no-repeat, var(--bk-paper);
+  background: var(--bk-dim, none), var(--bk-page-art) var(--bk-page-art-pos) / var(--bk-page-art-size) no-repeat, var(--bk-paper);
   box-shadow: 0 18px 40px rgba(0,0,0,.35); }
 .memo-puzzle-modal__wrap{ position:relative; }
 .memo-puzzle-modal__close{ position:absolute; top: 8px; right: 8px; z-index:1; width:36px; height:36px; border-radius:50%; border:none;
@@ -2876,7 +2891,6 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 .bk__board{ position:relative; display:flex; flex-direction:column; overflow:hidden; padding: 0 8px 4px; }
 .bk__board > .board-list{ flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:10px; margin: 0 -8px; padding: 10px 10px 8px;
   background: rgba(178,199,218,.34); border-radius: 12px; scrollbar-width: thin; scrollbar-color: rgba(var(--ink-rgb),.18) transparent; }
-:root[data-theme="dark"] .bk__board > .board-list{ background: rgba(60,78,98,.35); }
 .bk__board .board-empty{ margin:auto; color: var(--ink-soft); font-size:.9rem; }
 /* 날짜 띠 */
 .chat-day{ display:flex; justify-content:center; margin: 6px 0 2px; }
@@ -2903,8 +2917,6 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 .chat-msg-bubble::before{ content:""; position:absolute; top:0; left:-6px; border: 0 solid transparent; border-width: 0 7px 9px 0; border-right-color:#fff; }
 .chat-msg.is-mine .chat-msg-bubble::before{ left:auto; right:-6px; border-width: 0 0 9px 7px; border-right-color:transparent; border-left-color:#FEE500; }
 .chat-msg-sticker + .chat-msg-bubble::before{ content:none; }
-:root[data-theme="dark"] .chat-msg:not(.is-mine) .chat-msg-bubble{ background: var(--card); color: var(--ink); }
-:root[data-theme="dark"] .chat-msg:not(.is-mine) .chat-msg-bubble::before{ border-right-color: var(--card); }
 /* 크게 보낸 이모티콘 */
 .chat-msg-sticker{ display:block; width: 120px; height:120px; object-fit:contain; }
 .chat-cmt-sticker{ display:block; width: 72px; height:72px; object-fit:contain; }
@@ -2920,10 +2932,8 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 .chat-msg__tools .board-react__n{ font-size:.74rem; color: rgba(25,25,25,.7); }
 .chat-tool{ padding: 2px 8px; border-radius:999px; border:none; background: rgba(255,255,255,.5); color: rgba(var(--ink-rgb),.65); font-size:.74rem; cursor:pointer; }
 .chat-tool:hover, .chat-tool.is-open{ background: rgba(255,255,255,.85); color: var(--ink); }
-:root[data-theme="dark"] .chat-tool, :root[data-theme="dark"] .chat-msg__tools .board-react{ background: rgba(255,255,255,.1); color: var(--ink); }
 /* 댓글 */
 .chat-cmts{ align-self:stretch; margin-top:6px; padding: 8px 10px; border-radius:12px; background: rgba(255,255,255,.55); min-width: 220px; }
-:root[data-theme="dark"] .chat-cmts{ background: rgba(255,255,255,.06); }
 .chat-cmt-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
 .chat-cmt{ display:grid; grid-template-columns: 1fr auto; gap: 1px 6px; font-size:.86rem; }
 .chat-cmt__who{ grid-column: 1 / -1; font-size:.72rem; color: var(--ink-soft); }
@@ -2982,7 +2992,7 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 .chat-emo{ display:inline-flex; align-items:center; justify-content:center; color: rgba(var(--ink-rgb),.45); }
 .chat-emo:hover{ color: rgba(var(--ink-rgb),.75); }
 /* 대화 바탕은 따로 칠하지 않고 책 쪽 바탕 그대로 — 흰 말풍선·단추는 옅은 테두리로 구분 */
-.bk__board > .board-list, :root[data-theme="dark"] .bk__board > .board-list{ background: transparent; border-radius:0; }
+.bk__board > .board-list{ background: transparent; border-radius:0; }
 .chat-msg:not(.is-mine) .chat-msg-bubble{ box-shadow: 0 0 0 1px rgba(var(--ink-rgb),.08), 0 1px 2px rgba(0,0,0,.05); }
 .chat-day span{ background: rgba(var(--ink-rgb),.28); }
 .chat-tool, .chat-msg__tools .board-react{ border:1px solid rgba(var(--ink-rgb),.1); background: rgba(255,255,255,.7); }
@@ -3018,25 +3028,22 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
   .bk.is-reading.is-wide #bk-reader-page:has(#view-board:not([hidden])){
     background: linear-gradient(90deg, transparent 43%, rgba(var(--bk-shade),var(--bk-art-shade-b)) 47.5%, rgba(var(--bk-shade),var(--bk-art-shade-a)) 50%,
                                 rgba(var(--bk-shade),var(--bk-art-shade-b)) 52.5%, transparent 57%),
-                var(--bk-page-art) center center / var(--bk-page-art-size) no-repeat, var(--bk-paper); /* 그림 가운데가 보이게 */
+                var(--bk-dim, none), var(--bk-page-art) center center / var(--bk-page-art-size) no-repeat, var(--bk-paper); /* 그림 가운데가 보이게 */
   }
 }
 /* 폰 — 오른쪽 쪽의 나눔도 같은 그림 */
-.bk.is-board .bk__page{ background: var(--bk-page-art) var(--bk-page-art-pos) / var(--bk-page-art-size) no-repeat, var(--bk-paper); }
+.bk.is-board .bk__page{ background: var(--bk-dim, none), var(--bk-page-art) var(--bk-page-art-pos) / var(--bk-page-art-size) no-repeat, var(--bk-paper); }
 .bk__back[data-sec="board"]{ --bk-page-art: none; } /* 나눔 왼쪽 쪽은 그림 없이 빈 종이 */
 /* 그림 위에서도 이름·시간·삭제가 잘 보이게 — 진한 글씨 + 흰 테두리 빛 */
 .chat-msg__name{ color: var(--ink); font-weight:700; font-size:.82rem; text-shadow: 0 0 2px #fff, 0 0 4px #fff, 0 0 8px rgba(255,255,255,.9); }
 .chat-msg__meta, .chat-msg__meta .board-del, .chat-cmt__meta, .chat-cmt__meta .board-del{ color: rgba(var(--ink-rgb),.8); text-shadow: 0 0 2px #fff, 0 0 4px #fff, 0 0 6px rgba(255,255,255,.9); }
 .chat-msg .board-avatar{ box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
-:root[data-theme="dark"] .chat-msg__name, :root[data-theme="dark"] .chat-msg__meta, :root[data-theme="dark"] .chat-msg__meta .board-del{ text-shadow: 0 0 2px #000, 0 0 4px #000, 0 0 8px rgba(0,0,0,.9); }
 /* 입력 칸 — 그림 위에서도 또렷하게: 불투명한 흰 바탕 + 테두리·그림자 */
 .bk__board > .board-compose{ background:#fff; border: 1px solid rgba(var(--ink-rgb),.14); box-shadow: 0 4px 14px rgba(0,0,0,.12); }
 .bk__board > .board-compose textarea{ color:#191919; }
 .bk__board > .board-compose textarea::placeholder{ color: rgba(25,25,25,.5); }
 .bk__board > .board-compose .board-anon{ color: rgba(25,25,25,.65); }
 .bk__board > .board-compose .chat-emo{ color: rgba(25,25,25,.55); }
-:root[data-theme="dark"] .bk__board > .board-compose{ background:#2a2520; }
-:root[data-theme="dark"] .bk__board > .board-compose textarea{ color: var(--ink); }
 
 /* 표지 맨 위 "HOLY / BIBLE" — 가죽 성경책 표지처럼: 로마식 대문자(Cinzel) 두 줄을 가운데에 촘촘히,
    장식 없이 금박만. 자리를 차지하지 않게 위에 띄워서 십자가·산 자리는 그대로 */
@@ -3090,8 +3097,6 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 .chat-reply__peek{ color: rgba(25,25,25,.55); margin-left:4px; }
 .chat-reply__x{ flex:none; width:24px; height:24px; border:none; border-radius:50%; background: rgba(0,0,0,.08); color:#555; cursor:pointer; font-size:.75rem; line-height:1; }
 .chat-reply__x:hover{ background: rgba(0,0,0,.14); }
-:root[data-theme="dark"] .chat-reply{ color: var(--ink-soft); }
-:root[data-theme="dark"] .chat-reply__who{ color: var(--ink); }
 /* 댓글을 다는 중인 글 — 말풍선에 노란 테두리 빛 */
 .chat-msg.is-replying .chat-msg-bubble, .chat-msg.is-replying .chat-photos, .chat-msg.is-replying .chat-msg-sticker{ box-shadow: 0 0 0 2px #f2d600, 0 2px 10px rgba(242,214,0,.35); }
 .chat-msg.is-replying .chat-photos{ box-shadow: 0 0 0 2px #f2d600, 0 2px 10px rgba(242,214,0,.35); }
@@ -3103,7 +3108,6 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
   transition: transform .12s, background .12s, scale .1s; }
 .chat-react-row__btn:hover{ transform: scale(1.25); background: rgba(0,0,0,.05); }
 @keyframes chatReactIn{ from{ opacity:0; transform: scale(.4); } }
-:root[data-theme="dark"] .chat-react-row{ background: #2a2520; }
 /* 반응 다섯 개는 "반응 달기" 단추와 같은 높이로 — 펼쳐도 아래 댓글이 밀려 내려가지 않게 */
 .chat-react-row{ height:20px; padding: 0 3px; gap:0; box-sizing:border-box; vertical-align:middle; box-shadow: 0 1px 4px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.05); }
 .chat-react-row__btn{ width:22px; height:20px; font-size:.82rem; border-radius:6px; }
@@ -3153,7 +3157,6 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 .react-who__name{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .react-who__name small{ color:#999; font-size:.72rem; }
 .react-who__e{ flex:none; font-size:1rem; }
-:root[data-theme="dark"] .react-who{ background:#2a2520; color: var(--ink); }
 /* 관리자 칸 펼치고 접기 — 한 장의 카드 안에 줄줄이 (설정 목록처럼). 제목 줄을 누르면 그 아래가 펼쳐진다 */
 .admin-panel:has(> .admin-fold){ padding:0; overflow:hidden; }
 .admin-panel > .admin-fold{ margin:0 !important; padding:0; border:none; border-radius:0; border-top:1px solid var(--rule); transition: background .2s; }
@@ -3429,7 +3432,6 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 /* ===== 나눔 — 더 카톡처럼 ===== */
 /* 채팅방 바탕 — 카톡 하늘빛을 진하게 깔아 디자인 그림은 은은하게만 */
 .bk__board > .board-list{ background: rgba(171,193,214,.86); }
-:root[data-theme="dark"] .bk__board > .board-list{ background: rgba(46,58,72,.9); }
 /* 프로필 — 진한 색 둥근 네모 + 흰 글자 */
 .chat-msg .board-avatar, .chat-cmt .board-avatar{
   background: var(--av, #9AA7B4); color:#fff; font-weight:800; border-radius: 38%;
@@ -3456,7 +3458,6 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 .chat-cmt.is-mine .chat-cmt__row{ flex-direction:row-reverse; }
 .chat-cmt__bubble{ position:relative; min-width:0; padding: 7px 11px 8px; border-radius: 4px 14px 14px 14px; background:#fff; color:#191919; }
 .chat-cmt.is-mine .chat-cmt__bubble{ background:#FEE500; border-radius: 14px 4px 14px 14px; }
-:root[data-theme="dark"] .chat-cmt:not(.is-mine) .chat-cmt__bubble{ background: var(--card); color: var(--ink); }
 .chat-cmt__meta{ flex:none; display:flex; flex-direction:column; align-items:flex-start; gap:1px; font-size:.64rem; white-space:nowrap; padding-bottom:1px; }
 .chat-cmt.is-mine .chat-cmt__meta{ align-items:flex-end; }
 
@@ -3500,7 +3501,6 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
   border-top: 1px solid rgba(0,0,0,.06) !important; box-shadow: none !important; background:#fff;
   padding: 8px 10px 8px !important;
 }
-:root[data-theme="dark"] .bk__board > .board-compose{ background:#2a2520; border-top-color: rgba(255,255,255,.08) !important; }
 /* 댓글도 글과 같은 크기 — 프로필 40px, 이름 .78rem, 말풍선 .92rem·여백 같게 */
 .chat-cmt{ gap:8px; }
 .chat-cmt .board-avatar{ width:40px !important; height:40px !important; font-size:1rem !important; }
@@ -3522,8 +3522,6 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
 .bk__board > .board-picker .board-picker__head{ background:#CBD7E3; border-bottom-color: rgba(60,80,100,.15); font-weight:700; }
 .bk__board > .board-picker .board-picker__close{ color:#4a5866; }
 .bk__board > .board-picker .board-picker__basics button:hover, .bk__board > .board-picker .board-picker__grid button:hover{ background: rgba(255,255,255,.6); }
-:root[data-theme="dark"] .bk__board > .board-picker{ background:#2E3A48 !important; color: var(--ink); }
-:root[data-theme="dark"] .bk__board > .board-picker .board-picker__head{ background:#263240; }
 /* 넓은 화면 — 대화 폭(가운데 820px)에 맞춰 */
 #view-board .bk__board > .board-picker{ left:50%; right:auto; width: min(calc(100% - 16px), 820px); transform: translateX(-50%); margin:0 !important; }
 
@@ -3770,3 +3768,35 @@ button.gacha-view__name.is-on{ border-bottom-color: var(--gold); }
   :where(.bk__reader-scroll, .bk__reader-page, .bk-toc__list, .bk__chapters, .bk__board, .mn-sheet, #bk-settings) > *{ scrollbar-color:auto; } /* 색은 안쪽까지 물려받는다 — 막대를 숨긴 칸이 다시 보이지 않게 */
   .bk__reader-scroll, .bk__reader-page, .bk-toc__list, .bk__chapters, .bk__board, .mn-sheet, #bk-page #bk-settings{ scrollbar-width:thin; scrollbar-color: rgba(var(--ink-rgb),.25) transparent; }
 }
+
+/* ===== 다크 모드 — 나눔 채팅 (흰 말풍선·흰 입력 칸처럼 밝은 색을 직접 적어 둔 곳만) ===== */
+:root[data-theme="dark"] .bk__board > .board-list{ background: rgba(38,48,60,.9); }
+:root[data-theme="dark"] :is(.chat-msg__name, .chat-cmt__who){ color:#C9D2DC !important; text-shadow:none; }
+:root[data-theme="dark"] :is(.chat-msg__meta, .chat-cmt__meta), :root[data-theme="dark"] :is(.chat-msg__meta, .chat-cmt__meta) .board-del{ color:#A9B5C1 !important; text-shadow:none; }
+:root[data-theme="dark"] .chat-msg:not(.is-mine) .chat-msg-bubble, :root[data-theme="dark"] .chat-cmt:not(.is-mine) .chat-cmt__bubble{ background:#4A5663; color:#F1EDE6; }
+:root[data-theme="dark"] .chat-msg:not(.is-mine) .chat-msg-bubble::before{ border-right-color:#4A5663; }
+:root[data-theme="dark"] :is(.chat-tool, .chat-msg__tools .board-react){ background: rgba(255,255,255,.12); color:#E3E8ED; }
+:root[data-theme="dark"] .chat-msg__tools .board-react__n{ color:#E3E8ED; }
+:root[data-theme="dark"] .chat-msg__tools .board-react.is-on{ background:#6A5E1C; border-color:#A8932A; }
+:root[data-theme="dark"] .bk__board > .board-compose{ background:#2E2924; border-top-color: rgba(255,255,255,.08) !important; }
+:root[data-theme="dark"] .bk__board > .board-compose textarea{ color: var(--ink); }
+:root[data-theme="dark"] .bk__board > .board-compose textarea::placeholder{ color: var(--ink-soft); }
+:root[data-theme="dark"] .bk__board > .board-compose :is(.board-anon, .chat-emo){ color: var(--ink-soft); }
+:root[data-theme="dark"] :is(.chat-reply, .chat-reply__peek){ color:#D6CDBC; }
+:root[data-theme="dark"] .chat-reply__who{ color:#FFFFFF; }
+:root[data-theme="dark"] .chat-reply__x{ background: rgba(255,255,255,.16); color:#ECE2D0; }
+:root[data-theme="dark"] :is(.chat-react-row, .react-who){ background:#3A332C; color:#ECE2D0; }
+:root[data-theme="dark"] .bk__board > .board-picker{ background:#2E3A48 !important; color:#ECE2D0; }
+:root[data-theme="dark"] .bk__board > .board-picker .board-picker__head{ background:#263240; }
+:root[data-theme="dark"] .bk__board > .board-picker .board-picker__close{ color:#C9D2DC; }
+:root[data-theme="dark"] .bk__board > .board-picker button:hover{ background: rgba(255,255,255,.14); }
+:root[data-theme="dark"] .bk__board > .board-picker button.is-on{ background:#6A5E1C; }
+:root[data-theme="dark"] .chat-reply__mark{ color:#FEE500; }
+
+/* 다크 모드 — 필사·암기 쪽과 설정 */
+:root[data-theme="dark"] .bk__reader-page .pilsa-panel__textbox{ background: rgba(255,240,215,.05); }
+:root[data-theme="dark"] .bk__reader-page .verse-input-row__box{ background: rgba(255,240,215,.08); }
+:root[data-theme="dark"] #bk-reader-page .memo-chapter-box__bar{ background: rgba(217,180,110,.2); }
+:root[data-theme="dark"] .bk .bk__back[data-sec="settings"] .bk-set__btn.is-danger, :root[data-theme="dark"] .bk .bk-set__btn.is-danger{ color: var(--red-ink); }
+:root[data-theme="dark"] #view-gacha .gc-machine{ filter: brightness(.8); }
+:root[data-theme="dark"] .bk .memo-puzzle image{ filter: brightness(.55); }

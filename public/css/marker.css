@@ -131,3 +131,9 @@
 .hl-put__new{ --press:.97; align-self:flex-start; display:grid; place-items:center; width:44px; height:44px; padding:0; margin-left:-8px; border:none; background:none; color: var(--ink-soft); font: inherit; cursor:pointer; }
 .hl-put__new:hover{ color: var(--ink); }
 .hl-put__new svg{ width:22px; height:22px; flex:none; }
+
+/* 다크 모드 — 밝은 글자가 묻히지 않게 마카 자국을 옅게 */
+:root[data-theme="dark"] .hl{
+  background: linear-gradient(100deg, rgba(var(--hl),.2), rgba(var(--hl),.36) 4%, rgba(var(--hl),.28) 96%, rgba(var(--hl),.16));
+  box-shadow: -3px 0 0 rgba(var(--hl),.2), 3px 0 0 rgba(var(--hl),.16);
+}

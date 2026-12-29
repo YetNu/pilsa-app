@@ -228,3 +228,16 @@
   .mn-desk.is-all{ overflow-x:hidden; overflow-y:auto; padding-right:8px; }
   .mn-sheet{ max-height: calc(100cqh - 52px); }
 }
+
+/* 다크 모드 — 밝은 칸·짙은 글씨로 적어 둔 곳 */
+:root[data-theme="dark"] #view-mistake .mn-tag{ background: var(--bg, #4A4036); }
+:root[data-theme="dark"] #view-mistake .mn-tag:not(.is-fail, .is-pass){ color:#ECE2D0 !important; }
+:root[data-theme="dark"] #view-mistake .is-fail{ --bg:#D98F85; --bd:#E57F72; --fg:#3A0A05; --cell:#C97A70; }
+:root[data-theme="dark"] #view-mistake .is-pass{ --bg:#8FC19E; --bd:#6FC08D; --fg:#06331A; --cell:#76AD88; }
+:root[data-theme="dark"] #view-mistake{ --mn-accent:#D9662B; --mn-tint:#4A3627; }
+:root[data-theme="dark"] :is(#view-mistake, #admin-mistakes) .mn-err{ color:#EE8F83; }
+:root[data-theme="dark"] #view-mistake .mn-chip:disabled{ background:#3A332C; color:#8F8473; }
+:root[data-theme="dark"] :is(#view-mistake, #admin-mistakes) .mn-wipe{ color:#EE8F83 !important; }
+:root[data-theme="dark"] :is(#view-mistake, #admin-mistakes) .mn-wipe:hover{ background: rgba(238,143,131,.15); }
+:root[data-theme="dark"] :is(#view-mistake, #admin-mistakes) .mn-songtile.is-add{ color:#CDB2E6 !important; border-color:#A888C8; }
+:root[data-theme="dark"] :is(#view-mistake, #admin-mistakes) .mn-songtile.is-add:hover{ background: rgba(205,178,230,.15); }
