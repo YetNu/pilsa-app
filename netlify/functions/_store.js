@@ -390,9 +390,18 @@ async function getBoard(){
     reactions: [...last.values()].filter(r => r.on),
   };
 }
-const addPost = ({ name, anonymous, text }) => append("posts", [newId(), name, anonymous ? "1" : "", text, now()]);
+// 새로 쓴 것을 돌려준다 — 실시간으로 전달하려고
+async function addPost({ name, anonymous, text }){
+  const item = { id: newId(), name, anonymous, text, at: now() };
+  await append("posts", [item.id, name, anonymous ? "1" : "", text, item.at]);
+  return item;
+}
 const deletePost = id => deleteRow("posts", r => r[0] === id);
-const addComment = ({ postId, name, anonymous, text }) => append("comments", [newId(), postId, name, anonymous ? "1" : "", text, now()]);
+async function addComment({ postId, name, anonymous, text }){
+  const item = { id: newId(), postId, name, anonymous, text, at: now() };
+  await append("comments", [item.id, postId, name, anonymous ? "1" : "", text, item.at]);
+  return item;
+}
 const deleteComment = id => deleteRow("comments", r => r[0] === id);
 const setReaction = ({ postId, name, emoji, on }) => append("reactions", [postId, name, emoji, on ? "1" : "0", now()]);
 

@@ -59,7 +59,7 @@ function logout(){
   AUTH.token = null;
   AUTH.user = null;
   // 같은 기기에서 다른 사람이 이어서 로그인해도 앞사람 것이 보이지 않게
-  bibleData = null; homeData = null; memoData = null;
+  bibleData = null; homeData = null; memoData = null; stopLive();
   Marker.reset(); Mistake.reset();
   showView("view-auth");
 }
@@ -2828,7 +2828,7 @@ async function renderHome(){
     loadBibleData(),
     api("/memorize").then(d => { memoData = d; }).catch(() => {}),
   ]).then(renderHomeWeek).catch(() => {});
-  try { homeData = await api("/home"); }
+  try { homeData = await loadBoard(); }
   catch (err){ document.getElementById("board-list").innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
   drawHome();
   await weekReq;
@@ -3824,8 +3824,10 @@ function boardToBottom(){
     else if (h && boardStick) list.scrollTop = list.scrollHeight; // 입력 칸이 커져 목록이 줄어도 최신 글이 가려지지 않게
     shownH = h;
   }).observe(list);
-  // 나눔을 보고 있는 동안 20초마다 새 글을 받아 온다
-  setInterval(() => { if (list.clientHeight && document.visibilityState === "visible") refreshBoardQuiet(); }, 20000);
+  // 나눔을 보고 있는 동안 20초마다 새 글을 받아 온다 — 실시간으로 이어져 있으면 2분마다만(빠진 것이 없는지)
+  setInterval(() => {
+    if (list.clientHeight && document.visibilityState === "visible" && !(liveOn && Date.now() - boardLoadedAt < 115000)) refreshBoardQuiet();
+  }, 20000);
   document.addEventListener("visibilitychange", boardSeenIfShown);
 }
 // 조용히 새로 받아 오기 — 바뀐 게 있을 때만 다시 그리고, 반응 고르는 중이면 다음 번에
@@ -3835,11 +3837,99 @@ async function refreshBoardQuiet(){
   boardQuietBusy = true;
   try {
     const before = JSON.stringify(homeData && homeData.posts);
-    const d = await api("/home");
+    const d = await loadBoard();
     if (!d || !Array.isArray(d.posts) || document.querySelector("#board-list .chat-react-row")) return;
     homeData = d;
     if (JSON.stringify(d.posts) !== before) drawHome();
   } catch {} finally { boardQuietBusy = false; }
+/* ---------- 나눔 실시간 (서버: netlify/functions/_live.js) ----------
+   새 글·댓글·반응이 Pusher로 바로 온다. 이어지지 않으면 위의 20초 확인이 그대로 일한다 */
+var livePusher = null, liveOn = false, liveLoading = false, boardLoadedAt = 0;
+var liveRecent = []; // 방금 바뀐 것들 { at, change } — 서버가 몇 초 전 것을 담아 두고 답해도 방금 온 글이 사라지지 않게 다시 얹는다
+async function loadBoard(){
+  const token = AUTH.token, d = await api("/home");
+  if (!token || AUTH.token !== token) return d; // 받는 사이 로그아웃했다
+  boardLoadedAt = Date.now();
+  liveRecent = liveRecent.filter(r => Date.now() - r.at < 20000);
+  liveRecent.forEach(r => applyChange(d.posts, r.change));
+  startLive(d.live);
+  return d;
+}
+// 글 목록(새 글이 먼저)에 바뀐 것 하나를 얹는다 — 같은 것을 두 번 얹어도 결과가 같다
+function applyChange(posts, c){
+  const me = getCurrentUser() || {};
+  const own = x => { const mine = !!c.mine || (!x.anonymous && x.author === me.name); return { ...x, mine, canDelete: mine || me.role === "admin" }; };
+  const p = c.postId && posts.find(x => x.id === c.postId);
+  if (c.type === "post"){
+    if (!posts.some(x => x.id === c.post.id)) posts.unshift({ ...own(c.post), reactions: {}, myReactions: [], reactors: {}, comments: [] });
+  } else if (c.type === "deletePost"){
+    const i = posts.findIndex(x => x.id === c.id); if (i >= 0) posts.splice(i, 1);
+  } else if (c.type === "deleteComment"){
+    posts.forEach(x => { x.comments = x.comments.filter(y => y.id !== c.id); });
+  } else if (c.type === "comment" && p){
+    if (!p.comments.some(y => y.id === c.comment.id)) p.comments.push(own(c.comment));
+  } else if (c.type === "react" && p){
+    const names = ((p.reactors || {})[c.emoji] || []).filter(n => n !== c.name);
+    if (c.on) names.push(c.name);
+    p.reactors = { ...p.reactors, [c.emoji]: names };
+    p.reactions[c.emoji] = names.length;
+    if (c.name === me.name) p.myReactions = [...p.myReactions.filter(e => e !== c.emoji), ...(c.on ? [c.emoji] : [])];
+  }
+}
+function gotChange(change){
+  if (change.type === "refresh"){ setTimeout(refreshBoardQuiet, 9000); return; } // 너무 긴 글 — 서버가 담아 둔 것(8초)이 지난 뒤 받는다
+  liveRecent.push({ at: Date.now(), change });
+  if (!homeData || !homeData.posts) return;
+  applyChange(homeData.posts, change);
+  drawLive();
+}
+// 반응을 고르는 중이면 다 고른 뒤에 그린다
+let liveDrawTimer = 0;
+function drawLive(){
+  clearTimeout(liveDrawTimer);
+  if (document.querySelector("#board-list .chat-react-row")){ liveDrawTimer = setTimeout(drawLive, 500); return; }
+  if (!homeData || !homeData.posts) return;
+  if (homeSec === "board") elOf("bk-count").textContent = elOf("bk-board-count").textContent = `글 ${homeData.posts.length}개`;
+  renderTabBadges(); renderBoard();
+}
+// 글쓰기·지우기·반응 — 서버가 돌려준 바뀐 것을 내 화면에도 기억해 둔다
+async function boardPost(body){
+  const socketId = liveOn && livePusher ? livePusher.connection.socket_id : undefined;
+  const r = await api("/home", { method: "POST", body: { ...body, socketId } });
+  if (r.change) liveRecent.push({ at: Date.now(), change: { ...r.change, mine: true } });
+  return r;
+}
+async function startLive(conf){
+  if (!conf || livePusher || liveLoading) return;
+  liveLoading = true;
+  try {
+    if (!window.Pusher) await new Promise((ok, no) => {
+      const s = document.createElement("script");
+      s.src = "https://js.pusher.com/8.4.0/pusher.min.js"; s.onload = ok; s.onerror = () => { s.remove(); no(new Error("live")); };
+      document.head.appendChild(s);
+    });
+    if (!getCurrentUser() || livePusher) return;
+    const pusher = livePusher = new window.Pusher(conf.key, {
+      cluster: conf.cluster,
+      channelAuthorization: { customHandler: ({ socketId }, done) => api("/home", { method: "POST", body: { action: "liveAuth", socketId } }).then(r => done(null, { auth: r.auth }), err => done(err, null)) },
+    });
+    const ch = pusher.subscribe(conf.channel);
+    let joined = false;
+    ch.bind("pusher:subscription_succeeded", () => {
+      if (livePusher !== pusher) return;
+      liveOn = true;
+      if (joined) refreshBoardQuiet(); // 끊겼다 다시 이어짐 — 그 사이 글을 받아 온다
+      joined = true;
+    });
+    ch.bind("change", c => { if (livePusher === pusher) gotChange(c); });
+    pusher.connection.bind("state_change", s => { if (livePusher === pusher && s.current !== "connected") liveOn = false; });
+  } catch { /* 실시간이 안 되면 20초 확인으로 */ } finally { liveLoading = false; }
+}
+function stopLive(){
+  const p = livePusher; livePusher = null; liveOn = false; liveRecent = [];
+  if (p) p.disconnect();
+}
+
 }
 
 /* 이모티콘 고르는 판 — 입력 칸 위에 뜬다. 쓰임: 글에 붙이기 / 댓글에 붙이기 / 반응 달기 */
@@ -4070,7 +4160,7 @@ async function toggleReact(p, emoji){
     renderBoard();
   };
   apply(on);
-  try { await api("/home", { method: "POST", body: { action: "react", postId: p.id, emoji, on } }); }
+  try { await boardPost({ action: "react", postId: p.id, emoji, on }); }
   catch (err){ apply(!on); showAlertModal(err.message); }
 }
 
@@ -4086,8 +4176,8 @@ document.getElementById("board-compose").addEventListener("submit", async e => {
   try {
     const text = await buildChatText(form, words);
     const postId = boardReplyTo; // 댓글 모드면 그 글에 댓글로
-    if (postId) await api("/home", { method: "POST", body: { action: "addComment", postId, text, anonymous: anon.checked } });
-    else await api("/home", { method: "POST", body: { action: "addPost", text, anonymous: anon.checked } });
+    if (postId) await boardPost({ action: "addComment", postId, text, anonymous: anon.checked });
+    else await boardPost({ action: "addPost", text, anonymous: anon.checked });
     ta.value = ""; ta.style.height = ""; anon.checked = false; clearPending(form);
     if (postId){ homeOpenComments.add(postId); setBoardReply(null); } // 댓글을 달면 댓글 목록은 펼친 채로, 입력 칸은 글쓰기로 돌아온다
     else boardStick = true; // 내 글이 보이게 맨 아래로
@@ -4103,7 +4193,7 @@ boardTa.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches){ e.preventDefault(); boardTa.form.requestSubmit(); }
 });
 async function refreshBoard(){
-  try { homeData = await api("/home"); drawHome(); }
+  try { homeData = await loadBoard(); drawHome(); }
   catch (err){ showAlertModal(err.message); }
 }
 
@@ -4136,14 +4226,14 @@ document.getElementById("board-list").addEventListener("click", async e => {
 
   if (e.target.closest("[data-del-post]")){
     if (!(await showConfirmModal("이 글을 지울까요?\n달린 댓글도 함께 안 보이게 돼요.", "지우기"))) return;
-    try { await api("/home", { method: "POST", body: { action: "deletePost", id } }); homeOpenComments.delete(id); await refreshBoard(); }
+    try { await boardPost({ action: "deletePost", id }); homeOpenComments.delete(id); await refreshBoard(); }
     catch (err){ showAlertModal(err.message); }
     return;
   }
   const delC = e.target.closest("[data-del-comment]");
   if (delC){
     if (!(await showConfirmModal("이 댓글을 지울까요?", "지우기"))) return;
-    try { await api("/home", { method: "POST", body: { action: "deleteComment", id: delC.dataset.delComment } }); await refreshBoard(); }
+    try { await boardPost({ action: "deleteComment", id: delC.dataset.delComment }); await refreshBoard(); }
     catch (err){ showAlertModal(err.message); }
   }
 });
