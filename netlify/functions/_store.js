@@ -1,12 +1,12 @@
 // 데이터 저장소 — 구글 시트. 탭마다 1행은 머리글, 2행부터 기록이다.
 const { getSheetsClient, SHEET_ID } = require("./_sheets");
-const { normalizeMemoTitles, MISTAKE } = require("../../public/js/data");
+const { normalizeMemoTitles, MISTAKE, cleanPerms } = require("../../public/js/data");
 
 // [시트 탭 이름, 마지막 열]
 const TABS = {
   users:       ["회원", "E"],       // 이름 | 비밀번호해시 | 별명 | 상태(pending·approved·inactive) | 역할
   submissions: ["필사제출", "E"],   // 이름 | (옛 기록만: 배정 순서의 몇 번째 장) | 제출시각 | 책 | 장
-  config:      ["설정", "B"],       // key | value — start_date, memo_start_date, memo_start_chapter, memo_strict, memo_review_on, pilsa_overrides, memo_overrides, memo_titles
+  config:      ["설정", "B"],       // key | value — start_date, memo_start_date, memo_start_chapter, memo_strict, memo_review_on, pilsa_overrides, memo_overrides, memo_titles, mistake_hidden, perms
   checks:      ["암기체크", "E"],   // 이름 | 장 | 절 | 완료(1·0) | 시각 — 쌓기만 하고 마지막 줄이 지금 상태
   exam:        ["암기시험", "Z"],   // 이름 | 제출시각 | 장 | 시작절 | 끝절 | 답안(JSON) | - | - | 여러 장 범위(JSON)
   practice:    ["암기테스트", "Z"], // 암기시험과 같은 열
@@ -115,7 +115,8 @@ const now = () => new Date().toISOString();
 
 /* ---------- 회원 ---------- */
 async function getUsers(){
-  return (await tables.get()).users.map(r => ({ name: r[0], passwordHash: r[1], nickname: r[2] || "", status: r[3], role: r[4] }));
+  const { perms } = await getConfig();
+  return (await tables.get()).users.map(r => ({ name: r[0], passwordHash: r[1], nickname: r[2] || "", status: r[3], role: r[4], perms: Object.hasOwn(perms, r[0]) ? cleanPerms(perms[r[0]]) : [] }));
 }
 const addUser = u => append("users", [u.name, u.passwordHash, "", "pending", "member"]);
 async function updateUser(name, { nickname, status }){
@@ -123,6 +124,18 @@ async function updateUser(name, { nickname, status }){
   if (!found) return false;
   const row = (await tables.get()).users[found.index];
   await setCells("users", `C${found.line}:D${found.line}`, [nickname ?? (row[2] || ""), status ?? row[3]]);
+  return true;
+}
+// 전체 관리자인지와 맡긴 권한 — 권한은 설정 탭 perms에 { 이름: [권한] }
+async function setUserPerms(name, full, list){
+  await tables.fresh();
+  const perms = { ...(await getConfig()).perms }, clean = full ? [] : cleanPerms(list);
+  if (clean.length) perms[name] = clean; else delete perms[name];
+  await setConfig("perms", perms);
+  const found = await findRow("users", r => r[0] === name);
+  if (!found) return false;
+  const role = full ? "admin" : "member";
+  if ((await tables.get()).users[found.index][4] !== role) await setCells("users", `E${found.line}`, [role]);
   return true;
 }
 const removeUser = name => deleteRow("users", r => r[0] === name);
@@ -146,6 +159,7 @@ async function getConfig(){
     pilsaOverrides: obj("pilsa_overrides"),
     memoOverrides: obj("memo_overrides"),
     memoTitles: normalizeMemoTitles(obj("memo_titles")),
+    perms: obj("perms"), // 전체 관리자가 아닌 회원에게 맡긴 권한
     mistakeHidden: [].concat(obj("mistake_hidden")).filter(n => typeof n === "string"), // 오답노트 전체 표에서 뺀 사람
   };
 }
@@ -407,7 +421,7 @@ const setReaction = ({ postId, name, emoji, on }) => append("reactions", [postId
 
 module.exports = {
   refresh: tables.fresh,
-  getUsers, addUser, updateUser, removeUser, reorderUsers,
+  getUsers, addUser, updateUser, setUserPerms, removeUser, reorderUsers,
   getConfig, setConfig, setScheduleOverride, setMemoTitles, setMistakeHidden,
   getSubmissions, addSubmission, getChapterVerses, getChapterCounts, setChapterVerses,
   getMemoChecks, setMemoCheck, getMemoTests, addMemoTest, deleteMemoTest,

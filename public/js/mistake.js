@@ -1,5 +1,5 @@
 // 오답노트 — 단원이 "오답" 책갈피에서 세부 항목마다 통과·불통과와 부족한 점을 직접 적는다.
-// 관리자는 관리자 화면 "오답노트"에서 모든 단원의 기록을 단원과 똑같이 보고 적고 지울 수 있다.
+// 관리자(또는 권한을 받은 사람 — data.js PERMS의 mistake.*)는 관리자 화면 "오답노트"에서 모든 단원의 기록을 단원과 똑같이 보고 적고 지울 수 있다.
 // 관리자 화면은 단원을 고르기 전(seen 없음)에 전체 단원의 퍼센트를 보여 준다 (allView)
 // 화면(pane): home 현황 → item 그 동작 하나만 적기 · days 날짜 목록 → day 그날 기록 모두 → edit 그날 기록 고치기 · write 작성
 // 서버: netlify/functions/mistakes.js, 구간·항목 목록: data.js MISTAKE, 모양: css/mistake.css
@@ -31,6 +31,7 @@ const Mistake = (() => {
   clear();
   const myName = () => (getCurrentUser() || {}).name || "";
   const adminOpen = () => !$("view-admin").hidden && !$("admin-mistakes").hidden, mineOpen = () => !$("view-mistake").hidden;
+  const may = perm => mineOpen() || can(perm); // 내 기록은 늘, 다른 단원 것은 권한이 있을 때만
   const solo = () => pane === "edit" || pane === "item"; // 고른 것만 적는 화면 — 나가면 쓰던 내용을 비운다
   // 지금 적고 있는 화면·사람 — 단원 화면에서는 늘 본인
   const host = () => $(mineOpen() ? "view-mistake" : "admin-mistakes"), who = () => mineOpen() ? myName() : seen;
@@ -239,7 +240,7 @@ const Mistake = (() => {
   const END = "9999-12-31";
   const writeBtn = `<button ${attrs("write", "")} class="mn-save mn-write">작성</button>`;
   // 날짜별·작성 — 제목 줄 오른쪽. 넓은 화면은 날짜별 기록이 옆에 늘 보여 날짜별 단추를 CSS가 숨긴다
-  const acts = name => (daysOf(name).length ? `<button ${attrs("days", "")} class="mn-days" ${pressed(pane !== "home" && !peekKey)}>날짜별</button>` : "") + writeBtn;
+  const acts = name => (daysOf(name).length ? `<button ${attrs("days", "")} class="mn-days" ${pressed(pane !== "home" && !peekKey)}>날짜별</button>` : "") + (may("mistake.write") ? writeBtn : "");
   /* 퍼센트 (관리자 화면) — 통과율은 세부 항목마다 마지막 기록에서 통과 ÷ 적은 항목 */
   const latest = days => { const m = {}; days.forEach(d => { itemsOf(d).forEach(k => { m[k] = m[k] || d.items[k].st; }); }); return m; };
   const ratio = (a, b) => b ? Math.round(a / b * 100) : null, pct = r => r === null ? "–" : r + "%";
@@ -289,7 +290,7 @@ const Mistake = (() => {
     // 이름 왼쪽에 지난번, 오른쪽에 이날의 통과·불통. 아래 칸에는 적은 글만
     const pair = k => { const old = (was[k.split("|")[0]] || { items: {} }).items[k], now = d.items[k];
       return `<div class="mn-pair"><div class="mn-pair__top"><span>${old ? badge(old.st) : ""}</span><b>${esc(nameOf(k))}</b><span>${badge(now.st)}</span></div><div class="mn-vs">${cell(old, "is-was")}${cell(now, "is-now")}</div></div>`; };
-    return head(ownerDay(peekDay), keys.length ? `<button ${attrs("wipe", "")} class="mn-wipe">삭제</button><button ${attrs("edit", "")} class="mn-save mn-write">수정</button>` : "") + (keys.length
+    return head(ownerDay(peekDay), !keys.length ? "" : (may("mistake.delete") ? `<button ${attrs("wipe", "")} class="mn-wipe">삭제</button>` : "") + (may("mistake.write") ? `<button ${attrs("edit", "")} class="mn-save mn-write">수정</button>` : "")) + (keys.length
       ? (same ? dates(parts[0]) : "") + byPart(keys, pair, same ? undefined : dates)
       : empty(NONE));
   }
@@ -305,7 +306,11 @@ const Mistake = (() => {
   }
   const sideView = name => pane === "days" ? daysView(name) : itemView(name);
   // 고른 동작 하나만 적는다. 고른 것이 없으면 (넓은 화면의 첫 화면) 날짜별 기록
-  const itemView = name => !peekKey ? daysView(name) : head(titled("오답노트 작성"), saveOnly("mn-write is-head")) + dateRow() + card(peekKey, 0) + saveBar();
+  // 보기만 하는 사람에게는 적는 칸 대신 그 동작을 적은 날들을 보여 준다
+  const readItem = name => { const list = daysOf(name).filter(d => peekKey in d.items);
+    return head(esc(nameOf(peekKey))) + (!list.length ? empty(NONE) : `<div class="mn-log">${list.map(d => { const o = d.items[peekKey], memo = (o.memo || "").trim();
+      return `<div class="mn-pair"><div class="mn-pair__top"><span></span><b>${day(d.date)}</b><span>${badge(o.st)}</span></div>${memo ? `<div class="mn-cell"><p>${esc(memo)}</p></div>` : ""}</div>`; }).join("")}</div>`); };
+  const itemView = name => !peekKey ? daysView(name) : !may("mistake.write") ? readItem(name) : head(titled("오답노트 작성"), saveOnly("mn-write is-head")) + dateRow() + card(peekKey, 0) + saveBar();
   const startItem = key => { drafts[`${who()}/${date}`] = { items: { [key]: base(key) }, shut: [], part: "" }; };
 
   /* ---------- 화면 ---------- */
@@ -324,7 +329,7 @@ const Mistake = (() => {
     if (seen){ const [left, right] = personPages(seen); return `<div class="mn-desk ${notes[seen] ? layout() : ""}"><div class="mn-left">${left}</div><div class="mn-right">${right}</div></div>`; }
     if (error || !users.length) return empty(error || WAIT);
     // 단원을 고르기 전에는 전체 현황과 공연 이름 추가·변경·삭제
-    return `<div class="mn-desk is-all">${allView()}<div class="mn-allsongs">${group(`${SONG} 이름`, songPanel(), "")}</div></div>`;
+    return `<div class="mn-desk is-all">${allView()}${can("mistake.song") ? `<div class="mn-allsongs">${group(`${SONG} 이름`, songPanel(), "")}</div>` : ""}</div>`;
   }
   const memberHTML = () => `<div class="mn-spread ${notes[myName()] ? layout() : ""}">${personPages(myName()).map(p => `<div class="mn-page">${p}</div>`).join("")}</div>`;
   const SCROLLS = ".mn-left, .mn-right, .mn-page, .mn-desk.is-all, .mn-sheet";

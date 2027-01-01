@@ -1,9 +1,9 @@
 const store = require("./_store");
-const { requireUser, requireAdmin } = require("./_auth");
+const { requireUser, requirePerm, need, withPerm } = require("./_auth");
 const { endpoint, actions, fail } = require("./_http");
 const { MISTAKE } = require("../../public/js/data");
 
-// 오답노트 — 단원이 평가 날짜별로 통과·불통과와 부족한 점을 직접 적고, 자기 기록만 본다. 관리자는 모든 단원의 기록을 똑같이 적고 지울 수 있다.
+// 오답노트 — 단원이 평가 날짜별로 통과·불통과와 부족한 점을 직접 적고, 자기 기록만 본다. 관리자(또는 권한을 받은 사람)는 모든 단원의 기록을 똑같이 적고 지울 수 있다.
 // GET → 내 기록 { days, songs },  GET ?admin=1 → { users, songs, all: { 이름: days (부족한 점은 빼고) } },  GET ?name=<이름> → 그 단원의 기록 (둘 다 관리자)
 // POST save { name, date, items } · remove { name, date } (본인 것 또는 관리자) · addSong { name } · renameSong { id, name } · deleteSong { id } (관리자)
 // 구글 시트의 "오답기록"·"오답공연곡" 탭에 저장한다 (_store.js)
@@ -31,7 +31,6 @@ function cleanName(songs, name){
 }
 
 const freshSongs = async () => { await store.freshMistakes(); return store.getMistakeSongs(); };
-const onlyAdmin = me => { if (me.role !== "admin") fail(403, "관리자만 할 수 있어요."); };
 // 전체 현황에는 통과·불통과만 — 글까지 보내면 기록이 쌓일수록 무거워진다
 const noMemo = days => days.map(d => ({ date: d.date, items: Object.fromEntries(Object.entries(d.items).map(([k, o]) => [k, { st: o.st }])) }));
 const gone = () => fail(404, "이미 지워진 공연곡이에요.");
@@ -39,7 +38,7 @@ const gone = () => fail(404, "이미 지워진 공연곡이에요.");
 const post = actions(requireUser, {
   // 그날 기록이 있으면 보낸 항목만 바꾸고 나머지는 그대로 둔다
   async save(me, { name, date, items }){
-    if (name !== me.name) onlyAdmin(me);
+    if (name !== me.name) need(me, "mistake.write");
     if (!(await approved()).includes(name)) fail(404, "단원을 찾을 수 없어요.");
     if (!isDate(date)) fail(400, "평가 일자를 확인해 주세요.");
     const songs = await freshSongs();
@@ -50,38 +49,35 @@ const post = actions(requireUser, {
   },
   // 그날 기록을 모두 지운다
   async remove(me, { name, date }){
-    if (name !== me.name) onlyAdmin(me);
+    if (name !== me.name) need(me, "mistake.delete");
     if (!isDate(date)) fail(400, "평가 일자를 확인해 주세요.");
     await store.freshMistakes();
     await store.deleteMistakes(name, date);
     return { days: await store.getMistakes(name) };
   },
-  async addSong(me, { name }){
-    onlyAdmin(me);
+  addSong: withPerm("mistake.song", async (_, { name }) => {
     const songs = await freshSongs();
     if (songs.length >= MAX_SONGS) fail(400, `공연곡은 ${MAX_SONGS}개까지 넣을 수 있어요.`);
     await store.addMistakeSong("s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), cleanName(songs, name));
     return { songs: await store.getMistakeSongs() };
-  },
-  async renameSong(me, { id, name }){
-    onlyAdmin(me);
+  }),
+  renameSong: withPerm("mistake.song", async (_, { id, name }) => {
     const songs = await freshSongs();
     if (!songs.some(s => s.id === id)) gone();
     if (!(await store.renameMistakeSong(id, cleanName(songs.filter(s => s.id !== id), name)))) gone();
     return { songs: await store.getMistakeSongs() };
-  },
-  async deleteSong(me, { id }){
-    onlyAdmin(me);
+  }),
+  deleteSong: withPerm("mistake.song", async (_, { id }) => {
     await freshSongs();
     if (!(await store.deleteMistakeSong(id))) gone();
     return { songs: await store.getMistakeSongs() };
-  },
+  }),
 });
 
 exports.handler = endpoint({
   async GET(event){
     const q = event.queryStringParameters || {}, forAdmin = q.admin || q.name;
-    const me = await (forAdmin ? requireAdmin : requireUser)(event);
+    const me = forAdmin ? await requirePerm(event, "mistake.view") : await requireUser(event);
     if (q.admin){
       const { mistakeHidden } = await store.getConfig(), users = (await approved()).filter(n => !mistakeHidden.includes(n)), all = {};
       for (const name of users) all[name] = noMemo(await store.getMistakes(name));

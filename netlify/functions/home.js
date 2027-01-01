@@ -1,6 +1,7 @@
 const store = require("./_store");
 const live = require("./_live");
-const { requireUser } = require("./_auth");
+const { requireUser, meView } = require("./_auth");
+const { hasPerm } = require("../../public/js/data");
 const { endpoint, actions, fail } = require("./_http");
 
 // 나눔 — 글·댓글·반응. 익명이면 시트에는 이름이 남지만 응답에는 절대 담지 않는다 (내 것인지만 mine으로)
@@ -25,7 +26,7 @@ async function findItem(kind, id){
 }
 async function owned(me, kind, id){
   const item = (await findItem(kind, id)) || fail(404, "이미 지워졌어요.");
-  if (item.name !== me.name && me.role !== "admin") fail(403, "내가 쓴 것만 지울 수 있어요.");
+  if (item.name !== me.name && !hasPerm(me, "board.delete")) fail(403, "내가 쓴 것만 지울 수 있어요.");
 }
 const needPost = async id => (await findItem("posts", id)) || fail(404, "지워진 글이에요.");
 // 바뀐 것을 접속한 사람들에게 바로 보내고, 보낸 화면에도 같은 것을 돌려준다
@@ -34,7 +35,7 @@ async function tell(socketId, change){ await live.send(change, socketId); return
 exports.handler = endpoint({
   async GET(event){
     const me = await requireUser(event);
-    return { posts: boardFor(me, await store.getBoard()), emojis: EMOJIS, live: live.publicConfig() };
+    return { posts: boardFor(me, await store.getBoard()), emojis: EMOJIS, live: live.publicConfig(), me: meView(me) };
   },
   POST: actions(requireUser, {
     async liveAuth(me, { socketId }){ return { auth: live.authorize(socketId) || fail(400, "잘못된 요청이에요.") }; },
@@ -65,7 +66,7 @@ const byPostAuthor = (c, p) => c.name === p.name && !c.anonymous && !p.anonymous
 // 최신 글이 위로
 function boardFor(me, { posts, comments, reactions }){
   const view = x => ({
-    ...shown(x), mine: x.name === me.name, canDelete: x.name === me.name || me.role === "admin",
+    ...shown(x), mine: x.name === me.name, canDelete: x.name === me.name || hasPerm(me, "board.delete"),
   });
   return posts.slice().reverse().map(p => {
     const who = {}; // 반응마다 누른 사람

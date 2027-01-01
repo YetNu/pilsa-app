@@ -279,6 +279,30 @@ const MISTAKE = {
   ST: [["pass", "통과"], ["fail", "불통과"]],
 };
 
+/* ---------- 관리 권한 ----------
+   전체 관리자(회원 탭의 역할 admin)는 모두 할 수 있고, 나머지 회원에게는 아래 것을 하나씩 준다 (관리자 화면 "권한").
+   [번호, 이름, 먼저 있어야 하는 권한]. 번호는 시트에 저장되므로 바꾸지 않는다. 서버가 늘 다시 확인하고, 화면은 보이는 것만 맞춘다 */
+const PERMS = [
+  ["오답노트", [["mistake.view", "기록 보기"], ["mistake.write", "기록 적기·고치기", "mistake.view"], ["mistake.delete", "기록 지우기", "mistake.view"],
+    ["mistake.song", "공연곡 넣기·고치기", "mistake.view"], ["mistake.member", "표에 넣고 뺄 사람 정하기", "mistake.view"]]],
+  ["암기", [["memo.result", "시험·테스트 결과 보기"], ["memo.resultDelete", "결과 지우기", "memo.result"], ["memo.mode", "시험 모드·테스트 보호"],
+    ["memo.plan", "암기 배정"], ["memo.title", "장 제목"], ["memo.art", "퍼즐 그림"]]],
+  ["필사", [["pilsa.text", "장별 본문"], ["pilsa.plan", "필사 배정"]]],
+  ["뽑기", [["gacha.set", "뽑기 종류·항목"], ["gacha.token", "뽑기 기회 주기"], ["gacha.log", "뽑기 현황"]]],
+  ["꾸미기", [["design", "책 디자인"], ["sticker", "이모티콘"]]],
+  ["나눔", [["board.delete", "다른 사람 글·댓글 지우기"]]],
+  ["회원", [["member.approve", "가입 승인·거절"], ["member.nick", "별명·순서"], ["member.active", "활성화·비활성화"]]],
+];
+const PERM_NEEDS = Object.fromEntries(PERMS.flatMap(([, list]) => list.map(([id, , needs]) => [id, needs || ""])));
+// 아는 권한만, 먼저 있어야 하는 권한까지 채워서 늘 같은 차례로
+function cleanPerms(list){
+  const on = new Set((Array.isArray(list) ? list : []).filter(p => typeof p === "string" && Object.hasOwn(PERM_NEEDS, p)));
+  [...on].forEach(p => { if (PERM_NEEDS[p]) on.add(PERM_NEEDS[p]); });
+  return Object.keys(PERM_NEEDS).filter(p => on.has(p));
+}
+// 이 사람이 할 수 있는지 — 여러 개를 주면 하나라도 있으면 된다
+const hasPerm = (user, ...perms) => !!user && (user.role === "admin" || perms.some(p => (user.perms || []).includes(p)));
+
 /* Netlify Functions(Node)에서도 같은 배정/본문 로직을 재사용하기 위한 export
    (브라우저에서는 module이 없어 이 블록이 그냥 무시됨) */
 if (typeof module !== "undefined" && module.exports) {
@@ -286,5 +310,6 @@ if (typeof module !== "undefined" && module.exports) {
     CHAPTER_SEQUENCE, BIBLE_BOOKS, REVELATION, MEMO_DEFAULT_START_CHAPTER,
     dateToDayIndices, getMemoVersesForDate, isOverride, isPilsaChapter, isValidRevelationVerse,
     memoTitleRanges, normalizeMemoTitles, normalizeVerseText, addDays, MISTAKE,
+    PERMS, cleanPerms, hasPerm,
   };
 }

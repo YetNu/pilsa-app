@@ -69,6 +69,36 @@
   #view-admin .adm .admin-row__mistake{ min-width:10.5rem; }
 }
 
+/* ---------- 권한 ---------- */
+/* 내 권한에 없는 칸·단추는 숨긴다 (app.js applyPerms). 막는 것은 서버가 한다 */
+#view-admin .is-noperm, #view-admin [data-admin-tab][hidden], #view-admin [data-pick][hidden], #view-admin .adm-menu button[hidden]{ display:none !important; }
+#view-admin.no-memo-resultDelete .memo-admin-del, #view-admin.no-gacha-set #btn-gacha-set-add,
+#view-admin.no-member-nick #admin-members :is(.drag-handle, [data-editnick]), #view-admin.no-member-active [data-set-active],
+#view-admin.no-mistake-member .admin-row__mistake, #view-admin.no-member-approve .admin-members__pending{ display:none !important; }
+#view-admin.no-member-nick .adm .admin-row__name{ margin-right:auto; }
+#view-admin #admin-perms{ padding:16px 20px; border-color: var(--rule); border-radius:12px; background: var(--card); }
+#view-admin .perm-row{ border-top:1px solid var(--rule-soft); }
+#view-admin .perm-row__head{ display:flex; align-items:center; gap:12px; width:100%; min-height:60px; padding:10px 0; border:0; background:none; color: var(--ink); font:inherit; text-align:left; cursor:pointer; }
+#view-admin .perm-row__head:disabled{ cursor:default; }
+#view-admin .perm-row__head:focus-visible{ outline:2px solid #E07A2C; outline-offset:-2px; border-radius:8px; }
+#view-admin .perm-row__head b{ flex:0 0 7rem; font-size:1.125rem; }
+#view-admin .perm-row__sum{ flex:1; display:flex; flex-wrap:wrap; align-items:center; gap:6px; color: var(--ink-soft); }
+#view-admin .perm-row__sum :is(em, i){ padding:3px 10px; border-radius:8px; background: var(--paper); color: var(--ink); font-style:normal; font-size:.9375rem; }
+#view-admin .perm-row__sum em{ background: var(--band); color: var(--band-ink); font-weight:600; }
+#view-admin .perm-row__go{ flex:none; padding:8px 16px; border:1px solid var(--rule); border-radius:10px; font-weight:600; }
+#view-admin .perm-row__head:hover .perm-row__go{ background: var(--paper); }
+#view-admin .perm-form{ display:flex; flex-direction:column; gap:16px; margin-bottom:16px; padding:16px; border:1px solid var(--rule); border-radius:12px; background: var(--paper); }
+#view-admin .perm-groups{ display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap:16px; }
+#view-admin .perm-group{ min-width:0; margin:0; padding:8px 14px 10px; border:1px solid var(--rule); border-radius:12px; background: var(--card); }
+#view-admin .perm-group legend{ padding:0 6px; font-size:1.0625rem; font-weight:700; }
+#view-admin .perm-check{ display:flex; align-items:center; gap:10px; min-height:44px; cursor:pointer; }
+#view-admin .perm-check input{ flex:none; width:22px; height:22px; margin:0; accent-color: var(--band); cursor:pointer; }
+#view-admin .perm-check.is-all{ border-bottom:1px solid var(--rule-soft); font-weight:600; }
+#view-admin .perm-check.is-full small{ display:block; color: var(--ink-soft); font-size:.9375rem; }
+#view-admin .perm-form__foot{ display:flex; justify-content:flex-end; gap:8px; }
+#view-admin .perm-form__foot .btn{ min-width:6rem; }
+#view-admin .perm-form__foot .btn:disabled{ opacity:.45; cursor:default; }
+
 /* ---------- 필사·암기 배정 달력 ---------- */
 #view-admin .adm .assign-cal__nav, #view-admin .adm .month-set__nav{ gap:16px; margin:16px 0; }
 #view-admin .adm :is(.assign-cal__nav .btn, .month-set__arrow){ width:44px; height:44px; min-height:0; margin:0; padding:0; border:1px solid var(--rule); border-radius:50%; background: var(--card); font-size:1.375rem; line-height:1; }
@@ -220,6 +250,11 @@
   #view-admin .adm .memo-keep-test > span:last-child::after{ margin-left:6px; padding:2px 7px; font-size:.875rem; }
   #view-admin .adm > .admin-fold.is-open{ padding-bottom:16px; }
   #view-admin #admin-members{ padding:4px 14px; }
+  #view-admin #admin-perms{ padding:12px 14px; }
+  #view-admin .perm-row__head{ flex-wrap:wrap; gap:8px; }
+  #view-admin .perm-row__head b{ flex:1; }
+  #view-admin .perm-row__sum{ order:3; flex:1 0 100%; }
+  #view-admin .perm-form{ padding:12px; }
   #view-admin .adm .admin-row{ padding:12px 0; gap:8px; }
   #view-admin .adm .admin-row .btn{ padding-left:14px; padding-right:14px; }
   #view-admin .adm .admin-row__mistake{ order:2; flex:1 0 100%; }

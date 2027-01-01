@@ -1,9 +1,8 @@
 const store = require("./_store");
-const { requireUser, requireAdmin } = require("./_auth");
+const { requireUser, requirePerm, withPerm } = require("./_auth");
 const { endpoint, actions, fail } = require("./_http");
 const { isOverride, isValidRevelationVerse: isVerse, memoTitleRanges, MEMO_DEFAULT_START_CHAPTER } = require("../../public/js/data");
 
-const asAdmin = run => async (me, body) => { if (me.role !== "admin") fail(403, "관리자만 접근할 수 있어요."); return run(me, body); };
 const isRange = p => p && isVerse(p.chapter, p.from) && isVerse(p.chapter, p.to) && p.from <= p.to;
 
 // 계시록 암기
@@ -12,7 +11,7 @@ const isRange = p => p && isVerse(p.chapter, p.from) && isVerse(p.chapter, p.to)
 exports.handler = endpoint({
   async GET(event){
     if ((event.queryStringParameters || {}).all){
-      await requireAdmin(event);
+      await requirePerm(event, "memo.result");
       const { reviewOn, memoTitles } = await store.getConfig();
       const users = (await store.getUsers()).filter(u => u.status === "approved").map(({ name, nickname }) => ({ name, nickname }));
       return { tests: await store.getMemoTests(), users, reviewOn, memoTitles };
@@ -57,15 +56,15 @@ exports.handler = endpoint({
       });
     },
 
-    deleteTest: asAdmin(async (_, { name, at, kind }) => {
+    deleteTest: withPerm("memo.resultDelete", async (_, { name, at, kind }) => {
       if (!(await store.deleteMemoTest(String(name), String(at), kind === "practice" ? "practice" : "exam"))) fail(404, "기록을 찾을 수 없어요. 새로고침 후 다시 해주세요.");
     }),
-    setMemoOverride: asAdmin(async (_, { date, count }) => {
+    setMemoOverride: withPerm("memo.plan", async (_, { date, count }) => {
       if (!isOverride(date, count)) fail(400, "잘못된 요청이에요.");
       return { ok: true, overrides: await store.setScheduleOverride("memo", date, count) };
     }),
     // { titles: { 장: [{ from, to, text }] } } — 보낸 장만 바꾼다. 절 범위는 정해진 것만 받는다
-    setMemoTitles: asAdmin(async (_, { titles }) => {
+    setMemoTitles: withPerm("memo.title", async (_, { titles }) => {
       if (!titles || typeof titles !== "object" || Array.isArray(titles)) fail(400, "잘못된 요청이에요.");
       const clean = {};
       for (const [ch, list] of Object.entries(titles)){
@@ -79,13 +78,13 @@ exports.handler = endpoint({
       return { ok: true, memoTitles: await store.setMemoTitles(clean) };
     }),
     // 테스트 보호 (전체화면에서만 · 다른 화면에 다녀오면 답 지우기)
-    setStrict: asAdmin(async (_, { strict }) => {
+    setStrict: withPerm("memo.mode", async (_, { strict }) => {
       if (typeof strict !== "boolean") fail(400, "잘못된 요청이에요.");
       await store.setConfig("memo_strict", strict ? "1" : "0");
       return { ok: true, strict };
     }),
     // 시험 모드
-    setReview: asAdmin(async (_, { on }) => {
+    setReview: withPerm("memo.mode", async (_, { on }) => {
       if (typeof on !== "boolean") fail(400, "잘못된 요청이에요.");
       await store.setConfig("memo_review_on", on ? "1" : "0");
     }),

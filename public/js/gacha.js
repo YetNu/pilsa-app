@@ -725,6 +725,7 @@ $("gacha-admin-sets").addEventListener("click", e => {
 });
 // 고른 탭이 그 자리에서 입력칸으로 바뀐다 — Enter나 다른 곳을 누르면 저장, Esc는 되돌리기
 function startRenameAdminSet(){
+  if (!can("gacha.set")) return; // 기회만 주는 사람은 이름을 못 바꾼다
   const tab = document.querySelector("#gacha-admin-sets .gacha-set-chip.is-active");
   const s = adminSets.find(x => x.id === adminSet);
   if (!tab || !s) return;

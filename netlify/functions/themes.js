@@ -1,4 +1,4 @@
-const { requireAdmin } = require("./_auth");
+const { requirePerm } = require("./_auth");
 const { openStore, sendFile, decode } = require("./_blobs");
 const { endpoint, fail } = require("./_http");
 
@@ -122,7 +122,7 @@ exports.handler = endpoint({
     return m ? sendFile(s, m[1] ? `m/${m[1]}/${m[3]}` : `f/${m[2]}/${m[3]}`) : publicList(await readIndex(s));
   },
   async POST(event, body){
-    await requireAdmin(event);
+    await requirePerm(event, ["setMemoArt", "clearMemoArt"].includes(body.action) ? "memo.art" : "design");
     if (!Object.hasOwn(ACTIONS, body.action)) fail(400, "알 수 없는 요청이에요.");
     const s = await openStore(event, "book-themes"), idx = await readIndex(s, Number(body.rev) || 0);
     await ACTIONS[body.action](s, idx, body);

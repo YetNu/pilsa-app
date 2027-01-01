@@ -450,6 +450,7 @@
                   <li role="option" data-pick="stickers">이모티콘</li>
                   <li role="option" data-pick="content">필사</li>
                   <li role="option" data-pick="members" aria-selected="false">전체 회원</li>
+                  <li role="option" data-pick="perms" aria-selected="false">권한</li>
                 </ul>
               </div>
             </div>
@@ -461,10 +462,13 @@
               <button class="tabs__btn" data-admin-tab="stickers">이모티콘</button>
               <button class="tabs__btn" data-admin-tab="content">필사</button>
               <button class="tabs__btn" data-admin-tab="members">전체 회원</button>
+              <button class="tabs__btn" data-admin-tab="perms">권한</button>
             </div>
       
             <!-- 전체 회원 (승인 대기 중인 새 가입자는 목록 맨 아래에서 바로 승인/거절) -->
             <div class="admin-panel adm" id="admin-members" hidden></div>
+            <!-- 권한: 전체 관리자가 사람마다 할 수 있는 관리 일을 고른다 (app.js renderPerms) -->
+            <div class="admin-panel adm" id="admin-perms" hidden></div>
             <!-- 오답노트: 단원마다 실수를 적는다 (mistake.js) -->
             <div class="admin-panel" id="admin-mistakes" hidden></div>
             <!-- 홈: 어록 -->
@@ -562,7 +566,7 @@
             </div>
 
             <div class="admin-panel adm" id="admin-content" hidden>
-              <section>
+              <section data-perm="pilsa.text">
                 <h4>장별 본문</h4>
                 <div class="content-picker">
                   <label>책
@@ -582,7 +586,7 @@
       
               </section>
               <!-- 필사 배정: 달력에서 날짜를 눌러 그 날 배정을 빼거나 장 수를 늘린다 -->
-              <section class="assign-cal" id="pilsa-assign">
+              <section class="assign-cal" id="pilsa-assign" data-perm="pilsa.plan">
                 <h4 class="assign-cal__title">필사 배정</h4>
                 <p class="form-note">날짜를 누르면 그날을 빼거나 장을 더 넣을 수 있어요. 뒤의 배정은 저절로 맞춰져요.</p>
                 <div class="assign-cal__nav">
@@ -596,7 +600,7 @@
             </div>
             <div class="admin-panel adm" id="admin-memoplan">
               <!-- 암기 시험·암기 테스트 결과 (따로): 이름 → 그 사람의 기록 목록(지우기) → 채점된 결과 보기. 시험 칸은 암기를 열 때마다 펼쳐 둔다 -->
-              <section class="memo-results" id="memo-results-exam">
+              <section class="memo-results" id="memo-results-exam" data-perm="memo.result">
                 <h4>암기 시험<span class="memo-admin-day"></span><button type="button" class="memo-review-refresh" aria-label="새로고침" title="새로고침">↻</button></h4>
                 <div>
                   <div class="memo-admin__head">
@@ -617,7 +621,7 @@
                   </div>
                 </div>
               </section>
-              <section class="memo-results" id="memo-results-practice">
+              <section class="memo-results" id="memo-results-practice" data-perm="memo.result">
                 <h4>암기 테스트<button type="button" class="memo-review-refresh" aria-label="새로고침" title="새로고침">↻</button></h4>
                 <div>
                   <div class="memo-admin__head">
@@ -638,7 +642,7 @@
                   </div>
                 </div>
               </section>
-              <section>
+              <section data-perm="memo.mode">
                 <h4>테스트 보호 · 시험 모드</h4>
                 <p class="form-note" id="memoplan-status"></p>
       
@@ -666,7 +670,7 @@
       
               </section>
               <!-- 암기 배정: 달력에서 날짜를 눌러 그 날 배정을 빼거나 절 수를 늘린다 -->
-              <section class="assign-cal" id="memo-assign">
+              <section class="assign-cal" id="memo-assign" data-perm="memo.plan">
                 <h4 class="assign-cal__title">암기 배정</h4>
                 <p class="form-note">날짜를 누르면 그날을 빼거나 절을 더 넣을 수 있어요. 뒤의 배정은 저절로 맞춰져요.</p>
                 <div class="assign-cal__nav">
@@ -678,7 +682,7 @@
                 <p class="form-note assign-cal__status"></p>
               </section>
               <!-- 장 제목: 제목의 절 범위를 모두 테스트하면 그 첫 절 위에 제목 칸이 나온다 -->
-              <section id="memo-titles">
+              <section id="memo-titles" data-perm="memo.title">
                 <h4>장 제목</h4>
                 <p class="form-note">제목을 넣으면 그 장 전체를 테스트할 때 제목도 함께 쓰고 채점해요. 비워 두면 나오지 않아요.</p>
                 <div class="memo-titles__list" id="memo-titles-list"></div>
@@ -688,7 +692,7 @@
                 </div>
               </section>
               <!-- 암기 퍼즐 그림: 장마다 그림 2장(제목 없는 것 = 퍼즐, 제목 있는 것 = 다 맞추면 크게) + 어록 (서버: netlify/functions/themes.js) -->
-              <section class="memo-art-admin" id="memo-art-admin">
+              <section class="memo-art-admin" id="memo-art-admin" data-perm="memo.art">
                 <h4>암기 퍼즐 그림</h4>
                 <p class="form-note"><b>① 제목 없는 그림</b>은 절을 외울 때마다 한 조각씩 드러나는 퍼즐이 되고, 다 맞추면 <b>② 제목 있는 그림</b>이 크게 떠요. 그림이 없는 장은 그 달 책 디자인 그림을 써요.</p>
                 <div class="month-set__nav memo-art-admin__nav">
@@ -719,11 +723,11 @@
       
             <!-- 뽑기: 기계에 넣을 항목 + 회원별 뽑기 기회 + 뽑기 현황 -->
             <div class="admin-panel adm gacha-admin" id="admin-gacha" hidden>
-              <section>
+              <section data-perm="gacha.set gacha.token">
                 <h4>뽑기 설정</h4>
                 <!-- 뽑기 고르는 탭 — 고른 탭을 한 번 더 누르면 그 자리에서 이름을 고친다. 아래 상자는 그 뽑기의 항목 -->
                 <div class="gacha-sets" id="gacha-admin-sets" role="tablist"></div>
-                <div class="gacha-set-card">
+                <div class="gacha-set-card" data-perm="gacha.set">
                   <div class="gacha-set-head">
                     <span class="gacha-set-status" id="gacha-set-status" aria-live="polite"></span>
                     <button type="button" class="gacha-set-delete" id="btn-gacha-set-delete" title="이 뽑기 삭제" aria-label="이 뽑기 삭제">삭제</button>
@@ -742,11 +746,11 @@
                   <p class="form-note" id="gacha-items-status"></p>
                 </div>
                 <!-- 고른 뽑기의 기회 — 뽑기 설정과 한 칸에 -->
-                <h5 class="gacha-admin__sub"><span class="gacha-cur-set"></span> 기회</h5>
-                <p class="form-note">＋를 누르면 그 사람의 기회가 하나 늘고, 한 번 뽑을 때마다 하나씩 줄어요.</p>
-                <div class="gacha-tokens" id="gacha-tokens"></div>
+                <h5 class="gacha-admin__sub" data-perm="gacha.token"><span class="gacha-cur-set"></span> 기회</h5>
+                <p class="form-note" data-perm="gacha.token">＋를 누르면 그 사람의 기회가 하나 늘고, 한 번 뽑을 때마다 하나씩 줄어요.</p>
+                <div class="gacha-tokens" id="gacha-tokens" data-perm="gacha.token"></div>
               </section>
-              <section>
+              <section data-perm="gacha.log">
                 <h4>뽑기 현황</h4>
                 <ul class="gacha-log" id="gacha-log"></ul>
               </section>

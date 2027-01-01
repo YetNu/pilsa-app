@@ -1,4 +1,4 @@
-const { requireAdmin } = require("./_auth");
+const { requirePerm } = require("./_auth");
 const { openStore, sendFile, decode } = require("./_blobs");
 const { endpoint, fail } = require("./_http");
 
@@ -16,7 +16,7 @@ exports.handler = endpoint({
     return m ? sendFile(s, `f/${m[1]}`) : view(await readList(s));
   },
   async POST(event, { action, id, name, type, data, dir }){
-    await requireAdmin(event);
+    await requirePerm(event, "sticker");
     const s = await openStore(event, "stickers"), list = await readList(s), i = list.findIndex(t => t.id === id);
     if (action === "add"){
       const t = { id: "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: cleanName(name), type, at: Date.now() };

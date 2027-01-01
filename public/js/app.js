@@ -14,6 +14,7 @@ const AUTH = {
 };
 
 function getCurrentUser(){ return AUTH.user; }
+const can = (...perms) => hasPerm(getCurrentUser(), ...perms); // 내가 할 수 있는 관리 일 (data.js PERMS). 막는 것은 서버가 한다
 
 // 같은 GET을 동시에 여러 곳에서 부르면(첫 화면에서 /memorize 등) 서버에는 한 번만 보낸다 — 시트 읽기 한도를 아끼려고.
 // 받은 값은 부른 곳마다 따로 복사해 준다 (한 곳에서 고쳐도 다른 곳 값은 그대로)
@@ -52,6 +53,7 @@ async function apiCall(path, { method = "GET", body } = {}){
   if (data.pilsaOverrides) setPilsaOverrides(data.pilsaOverrides);
   if (data.memoOverrides) setMemoOverrides(data.memoOverrides);
   if (data.memoTitles) memoTitles = normalizeMemoTitles(data.memoTitles);
+  if (data.me) updateMyPerms(data.me);
   return data;
 }
 
@@ -59,8 +61,8 @@ function logout(){
   AUTH.token = null;
   AUTH.user = null;
   // 같은 기기에서 다른 사람이 이어서 로그인해도 앞사람 것이 보이지 않게
-  bibleData = null; homeData = null; memoData = null; stopLive();
-  Marker.reset(); Mistake.reset();
+  bibleData = null; homeData = null; memoData = null; stopLive(); adminOpened = false;
+  Marker.reset(); Mistake.reset(); resetPerms();
   showView("view-auth");
 }
 
@@ -169,7 +171,7 @@ function showView(id){
     if (id === "view-bible") renderBible();
     if (id === "view-memo") renderMemo();
   } finally { viewSwitching = false; }
-  if (id === "view-admin"){ renderAdmin(); openFirstAdminTab(); }
+  if (id === "view-admin"){ applyPerms(); renderAdmin(); openFirstAdminTab(); }
   if (id === "view-mistake") Mistake.open(); else Mistake.refresh(); // mistake.js — 오답 책갈피와 숫자
   if (inBook) updateReader();
   // 들어갈 때는 앞으로, 책(장 목록)으로 돌아갈 때는 뒤로 넘긴다
@@ -594,7 +596,7 @@ document.getElementById("form-login").addEventListener("submit", async e => {
   try {
     const data = await api("/login", { method: "POST", body: { name, password: pw } });
     AUTH.token = data.token;
-    AUTH.user = { name: data.name, nickname: data.nickname, role: data.role };
+    AUTH.user = { name: data.name, nickname: data.nickname, role: data.role, perms: data.perms || [] };
     document.getElementById("form-login").reset();
     showView("view-home"); // 로그인 기본 화면 = 홈
   } catch (err) {
@@ -3641,10 +3643,10 @@ function renderSettingsPages(){
   const account = `
     <div class="bk-set__me">
       <span class="bk-set__avatar">${escapeHtml((me.name || "?").slice(0, 1))}</span>
-      <div><b>${escapeHtml(me.name || "")}</b><small>${me.role === "admin" ? "관리자" : "회원"}</small></div>
+      <div><b>${escapeHtml(me.name || "")}</b><small>${me.role === "admin" ? "전체 관리자" : adminTabs().length ? "관리 권한 있음" : "회원"}</small></div>
     </div>
     <button type="button" class="bk-set__btn" data-hl-open>말씀 보관함 <span>›</span></button>
-    ${me.role === "admin" ? `<button type="button" class="bk-set__btn" data-set-go="admin">관리자 화면 <span>›</span></button>` : ""}
+    ${adminTabs().length ? `<button type="button" class="bk-set__btn" data-set-go="admin">관리자 화면 <span>›</span></button>` : ""}
     <button type="button" class="bk-set__btn is-danger" data-set-go="logout">로그아웃 <span>›</span></button>`;
   document.getElementById("btn-bk-toc").hidden = true;
   document.getElementById("bk").classList.add("is-step-ch");
@@ -3858,7 +3860,7 @@ async function loadBoard(){
 // 글 목록(새 글이 먼저)에 바뀐 것 하나를 얹는다 — 같은 것을 두 번 얹어도 결과가 같다
 function applyChange(posts, c){
   const me = getCurrentUser() || {};
-  const own = x => { const mine = !!c.mine || (!x.anonymous && x.author === me.name); return { ...x, mine, canDelete: mine || me.role === "admin" }; };
+  const own = x => { const mine = !!c.mine || (!x.anonymous && x.author === me.name); return { ...x, mine, canDelete: mine || can("board.delete") }; };
   const p = c.postId && posts.find(x => x.id === c.postId);
   if (c.type === "post"){
     if (!posts.some(x => x.id === c.post.id)) posts.unshift({ ...own(c.post), reactions: {}, myReactions: [], reactors: {}, comments: [] });
@@ -4673,20 +4675,55 @@ document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(btn => {
     document.querySelectorAll(".tabs__btn[data-admin-tab]").forEach(b => b.classList.remove("is-active"));
     btn.classList.add("is-active");
     setAdminPick(btn.dataset.adminTab, btn.textContent); // 좁은 화면 목록도 같은 메뉴로
-    ["members","content","memoplan","mistakes","gacha","design","stickers"].forEach(t =>
+    ["members","content","memoplan","mistakes","gacha","design","stickers","perms"].forEach(t =>
       document.getElementById(`admin-${t}`).hidden = t !== btn.dataset.adminTab);
-    if (btn.dataset.adminTab === "content"){ jumpToFirstEmptyChapter(); loadAssignCal("pilsa"); }
-    if (btn.dataset.adminTab === "memoplan"){ showAdminSec(document.getElementById("admin-memoplan"), 0); loadAssignCal("memo"); loadMemoTitlesAdmin(); loadAdminMemoTests(); renderMemoArtAdmin(); refreshBookThemes().then(d => { if (d) renderMemoArtAdmin(); }); } // 암기 결과도 암기 안에
+    if (btn.dataset.adminTab === "content"){ showAdminSec(document.getElementById("admin-content"), 0); if (can("pilsa.text")) jumpToFirstEmptyChapter(); loadAssignCal("pilsa"); }
+    if (btn.dataset.adminTab === "memoplan"){ showAdminSec(document.getElementById("admin-memoplan"), 0); loadAssignCal("memo"); loadMemoTitlesAdmin(); if (can("memo.result")) loadAdminMemoTests(); renderMemoArtAdmin(); refreshBookThemes().then(d => { if (d) renderMemoArtAdmin(); }); } // 암기 결과도 암기 안에
     if (btn.dataset.adminTab === "mistakes") Mistake.openAdmin(); // mistake.js
-    if (btn.dataset.adminTab === "gacha") loadAdminGacha(); // gacha.js
+    if (btn.dataset.adminTab === "gacha"){ showAdminSec(document.getElementById("admin-gacha"), 0); loadAdminGacha(); } // gacha.js
     if (btn.dataset.adminTab === "design") loadAdminDesign();
     if (btn.dataset.adminTab === "stickers") loadAdminStickers();
+    if (btn.dataset.adminTab === "perms") loadPerms();
   });
 });
 
 // 처음 들어오면 맨 앞 메뉴(암기)의 내용을 불러온다. 다시 들어올 때는 보던 메뉴 그대로
-let adminOpened = false;
-function openFirstAdminTab(){ if (!adminOpened){ adminOpened = true; document.querySelector(".tabs__btn[data-admin-tab]").click(); } }
+var adminOpened = false; // (var — 이 줄보다 먼저 도는 logout에서도 쓴다)
+function openFirstAdminTab(){
+  const open = adminTabs(), now = document.querySelector(".tabs__btn[data-admin-tab].is-active");
+  if ((adminOpened && now && open.includes(now.dataset.adminTab)) || !open.length) return;
+  adminOpened = true; document.querySelector(`.tabs__btn[data-admin-tab="${open[0]}"]`).click();
+}
+
+/* ---------- 내 권한에 맞춰 보이는 것 ---------- */
+// 메뉴마다 하나라도 있으면 열리는 권한. perms(권한 주기)는 전체 관리자만
+const ADMIN_TAB_PERMS = {
+  memoplan: ["memo.result", "memo.mode", "memo.plan", "memo.title", "memo.art"], mistakes: ["mistake.view"], design: ["design"],
+  gacha: ["gacha.set", "gacha.token", "gacha.log"], stickers: ["sticker"], content: ["pilsa.text", "pilsa.plan"],
+  members: ["member.approve", "member.nick", "member.active", "mistake.member"], perms: [],
+};
+function adminTabs(){ return Object.keys(ADMIN_TAB_PERMS).filter(t => can(...ADMIN_TAB_PERMS[t])); }
+function applyPerms(){
+  const view = document.getElementById("view-admin"), open = adminTabs();
+  view.querySelectorAll("[data-admin-tab], [data-pick]").forEach(b => { b.hidden = !open.includes(b.dataset.adminTab || b.dataset.pick); });
+  // 칸은 data-perm="권한 …"(하나라도 있으면 보임), 그때그때 그리는 단추는 no-<권한> 이름을 보고 admin.css가 숨긴다
+  view.querySelectorAll("[data-perm]").forEach(e => e.classList.toggle("is-noperm", !can(...e.dataset.perm.split(" "))));
+  Object.keys(PERM_NEEDS).forEach(p => view.classList.toggle("no-" + p.replace(".", "-"), !can(p)));
+  view.querySelectorAll(".admin-panel").forEach(panel => {
+    const secs = panel.querySelectorAll(":scope > .admin-fold"), i = [...secs].findIndex(s => s.classList.contains("is-open"));
+    panel.querySelectorAll(":scope > .adm-menu > button").forEach((b, k) => { b.hidden = secs[k].classList.contains("is-noperm"); });
+    if (i >= 0) showAdminSec(panel, i);
+  });
+}
+// 서버가 알려 준 지금 내 권한 — 권한이 바뀌면 다시 로그인하지 않아도 화면이 따라간다
+function updateMyPerms({ role, perms }){
+  const u = AUTH.user; if (!u || (u.role === role && JSON.stringify(u.perms || []) === JSON.stringify(perms))) return;
+  AUTH.user = { ...u, role, perms };
+  if (!document.getElementById("view-admin").hidden){
+    if (!adminTabs().length){ showView("view-home"); return; }
+    applyPerms(); renderAdmin(); openFirstAdminTab();
+  } else if (homeSec === "settings") renderHomeWeek();
+}
 
 // 좁은 화면 목록에서 고르면 — 그 탭 단추를 누른 것과 같다
 const adminPickBtn = document.getElementById("admin-pick"), adminPickList = document.getElementById("admin-pick-list");
@@ -4748,18 +4785,101 @@ async function jumpToFirstEmptyChapter(){
 }
 
 async function renderAdmin(){
+  if (!can(...ADMIN_TAB_PERMS.members)) document.getElementById("admin-members").innerHTML = "";
   contentAutoPicked = false; // 관리자 화면에 다시 들어오면 본문 입력 탭을 열 때 다시 빈 장을 찾는다
   const membersEl = document.getElementById("admin-members");
-  membersEl.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
-
-  let data;
-  try { data = await api("/admin"); }
-  catch (err){ membersEl.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
-
-  renderAdminMembers(data.users);
+  if (can(...ADMIN_TAB_PERMS.members)){
+    membersEl.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
+    try { renderAdminMembers((await api("/admin")).users); }
+    catch (err){ membersEl.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
+  }
   if (!document.getElementById("admin-mistakes").hidden) Mistake.openAdmin();
-  loadAdminMemoPlan();
+  if (can("memo.mode")) loadAdminMemoPlan();
 }
+
+/* ---------- 관리자: 권한 ----------
+   사람을 누르면 그 자리에서 펼쳐져, 전체 관리자로 하거나 맡길 일을 하나씩 고른다. 저장을 눌러야 바뀐다 */
+let permUsers = [], permOpen = "", permEdit = null, permBusy = false; // permEdit: 고치는 중인 { full, perms }
+const permNames = list => PERMS.map(([g, items]) => {
+  const on = items.filter(([id]) => list.includes(id)); if (!on.length) return "";
+  return on.length === items.length ? `${g} 모두` : `${g}: ${on.map(([, t]) => t).join(", ")}`;
+}).filter(Boolean);
+async function loadPerms(){
+  const el = document.getElementById("admin-perms");
+  if (!permUsers.length) el.innerHTML = `<p class="form-note is-loading">불러오는 중…</p>`;
+  try { permUsers = (await api("/admin")).users.filter(u => u.status === "approved"); }
+  catch (err){ el.innerHTML = `<p class="form-error">${escapeHtml(err.message)}</p>`; return; }
+  if (!permDirty()) renderPerms();
+}
+const permOf = name => permUsers.find(u => u.name === name);
+function permDirty(){
+  const u = permEdit && permOf(permOpen); if (!u) return false;
+  return permEdit.full !== (u.role === "admin") || (!permEdit.full && cleanPerms(permEdit.perms).join() !== (u.role === "admin" ? "" : u.perms.join()));
+}
+function renderPerms(){
+  const me = (getCurrentUser() || {}).name, rank = u => u.role === "admin" ? 0 : u.perms.length ? 1 : 2;
+  const sorted = permUsers.map((u, i) => [u, i]).sort(([a, i], [b, j]) => rank(a) - rank(b) || i - j).map(([u]) => u); // 권한 있는 사람부터
+  document.getElementById("admin-perms").innerHTML = `
+    <p class="form-note">이름을 눌러 맡길 일을 고르고 <b>저장</b>을 눌러 주세요. 권한을 받은 사람은 설정의 "관리자 화면"에서 맡은 것만 볼 수 있어요.</p>`
+    + sorted.map(u => {
+      const full = u.role === "admin", open = permOpen === u.name, mine = u.name === me, names = permNames(u.perms);
+      return `<div class="perm-row${open ? " is-open" : ""}" data-name="${escapeHtml(u.name)}">
+        <button type="button" class="perm-row__head" data-perm-open aria-expanded="${open}"${mine ? " disabled" : ""}>
+          <b>${escapeHtml(u.name)}</b>
+          <span class="perm-row__sum">${full ? `<em>전체 관리자</em>${mine ? " 나 (본인 것은 바꿀 수 없어요)" : ""}` : names.length ? names.map(t => `<i>${t}</i>`).join("") : "권한 없음"}</span>
+          ${mine ? "" : `<span class="perm-row__go" aria-hidden="true">${open ? "닫기" : "바꾸기"}</span>`}
+        </button>${open ? permFormHTML() : ""}</div>`;
+    }).join("");
+}
+function permFormHTML(){
+  const { full, perms } = permEdit;
+  const box = (attr, on, text, cls = "") => `<label class="perm-check ${cls}"><input type="checkbox" ${attr}${on ? " checked" : ""}><span>${text}</span></label>`;
+  return `<div class="perm-form">
+    ${box("data-perm-full", full, `<b>전체 관리자</b><small>모든 일을 할 수 있고, 다른 사람에게 권한도 줄 수 있어요</small>`, "is-full")}
+    ${full ? "" : `<div class="perm-groups">${PERMS.map(([g, items], i) => `
+      <fieldset class="perm-group"><legend>${g}</legend>
+        ${items.length > 1 ? box(`data-perm-all="${i}"`, items.every(([id]) => perms.includes(id)), "모두", "is-all") : ""}
+        ${items.map(([id, t]) => box(`data-perm-id="${id}"`, perms.includes(id), t)).join("")}
+      </fieldset>`).join("")}</div>`}
+    <div class="perm-form__foot"><button type="button" class="btn btn--ghost" data-perm-cancel>취소</button><button type="button" class="btn btn--primary" data-perm-save${permDirty() && !permBusy ? "" : " disabled"}>저장</button></div>
+  </div>`;
+}
+{
+  const el = document.getElementById("admin-perms");
+  el.addEventListener("click", async e => {
+    const row = e.target.closest(".perm-row"); if (!row || permBusy) return;
+    const name = row.dataset.name;
+    if (e.target.closest("[data-perm-cancel]")){ permOpen = ""; permEdit = null; renderPerms(); return; }
+    if (e.target.closest("[data-perm-open]")){
+      if (permDirty() && !(await showConfirmModal(`${permOpen}의 권한을 바꾸던 중이에요.\n저장하지 않고 넘어갈까요?`, "넘어가기"))) return;
+      const u = permOf(name), close = permOpen === name;
+      permOpen = close ? "" : name; permEdit = close ? null : { full: u.role === "admin", perms: [...u.perms] };
+      renderPerms(); return;
+    }
+    if (!e.target.closest("[data-perm-save]")) return;
+    const u = permOf(name), want = { ...permEdit }, wasFull = u.role === "admin";
+    if (want.full && !wasFull && !(await showConfirmModal(`${name}을(를) 전체 관리자로 할까요?\n모든 일을 할 수 있고, 다른 사람의 권한도 바꿀 수 있어요.`, "전체 관리자로"))) return;
+    permBusy = true; renderPerms();
+    try {
+      const r = await api("/admin", { method: "POST", body: { action: "setPerms", name, full: want.full, perms: want.full ? [] : want.perms } });
+      Object.assign(u, { role: r.role, perms: r.perms }); permOpen = ""; permEdit = null;
+    } catch (err){ showAlertModal(err.message); }
+    finally { permBusy = false; renderPerms(); }
+  });
+  el.addEventListener("change", e => {
+    const { permFull, permAll, permId } = e.target.dataset, on = e.target.checked; if (!permEdit) return;
+    if (permFull !== undefined) permEdit.full = on;
+    else {
+      const ids = permAll !== undefined ? PERMS[permAll][1].map(([id]) => id) : [permId];
+      // 끄면 그것이 있어야 하는 권한도 함께 꺼진다 (켤 때는 cleanPerms가 채운다)
+      permEdit.perms = on ? cleanPerms([...permEdit.perms, ...ids]) : permEdit.perms.filter(p => !ids.includes(p) && !ids.includes(PERM_NEEDS[p]));
+    }
+    const key = Object.entries({ "data-perm-full": permFull, "data-perm-all": permAll, "data-perm-id": permId }).find(([, v]) => v !== undefined);
+    renderPerms();
+    const again = key && el.querySelector(key[0] === "data-perm-full" ? "[data-perm-full]" : `[${key[0]}="${key[1]}"]`); if (again) again.focus({ preventScroll: true });
+  });
+}
+function resetPerms(){ permUsers = []; permOpen = ""; permEdit = null; document.getElementById("admin-perms").innerHTML = ""; }
 
 // 승인 대기 회원 한 줄 (전체 회원 탭 맨 아래)
 function pendingRowsHTML(pending){
@@ -5102,6 +5222,8 @@ document.addEventListener("touchstart", () => {}, { passive: true });
 
 /* 관리자 화면 — 왼쪽 메뉴에서 고른 칸(section) 하나만 보여 준다. 탭을 열면 늘 첫 칸부터 */
 function showAdminSec(panel, i){
+  const secs = [...panel.querySelectorAll(":scope > .admin-fold")];
+  if (secs[i] && secs[i].classList.contains("is-noperm")) i = secs.findIndex(s => !s.classList.contains("is-noperm")); // 권한이 없는 칸이면 볼 수 있는 첫 칸
   panel.querySelectorAll(":scope > .admin-fold").forEach((s, k) => s.classList.toggle("is-open", k === i));
   panel.querySelectorAll(":scope > .adm-menu > button").forEach((b, k) => { b.classList.toggle("is-on", k === i); b.setAttribute("aria-current", String(k === i)); });
 }

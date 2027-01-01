@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const store = require("./_store");
 const { fail } = require("./_http");
+const { hasPerm } = require("../../public/js/data");
 
 // 로그인 표에 찍는 도장. JWT_SECRET이 없으면 서버만 아는 구글 열쇠에서 만들고, 그것도 없으면(시험용) 켤 때마다 새로 정한다.
 // 코드에 적힌 기본값은 두지 않는다 — 코드를 본 사람이 관리자 표를 만들 수 있다
@@ -22,10 +23,14 @@ async function requireUser(event){
   return user;
 }
 
-async function requireAdmin(event){
-  const user = await requireUser(event);
-  if (user.role !== "admin") fail(403, "관리자만 접근할 수 있어요.");
-  return user;
-}
+// 권한이 있는 사람만 (권한 목록은 data.js PERMS). 여러 개면 하나라도 있으면 된다
+const need = (user, ...perms) => { if (!hasPerm(user, ...perms)) fail(403, "권한이 없어요. 관리자에게 문의해주세요."); return user; };
+const requirePerm = async (event, ...perms) => need(await requireUser(event), ...perms);
+// POST 동작 하나에 권한을 건다
+const withPerm = (perm, run) => async (me, body) => { need(me, perm); return run(me, body); };
+// 전체 관리자만 — 권한을 주고 빼는 일
+const fullAdmin = run => async (me, body) => { if (me.role !== "admin") fail(403, "전체 관리자만 할 수 있어요."); return run(me, body); };
+// 화면에 알려 줄 내 권한
+const meView = user => ({ role: user.role, perms: user.perms });
 
-module.exports = { requireUser, requireAdmin, signToken };
+module.exports = { requireUser, requirePerm, need, withPerm, fullAdmin, meView, signToken };
