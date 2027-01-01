@@ -31,6 +31,7 @@
     return l.themes.some(t => t.id === m) ? m : l.default;
   }
   let active = null;
+  let preview = null; // 관리자가 미리 보는 디자인 — 목록을 새로 받아도 그대로 둔다
   function linksHTML(t) {
     return PARTS.map(p => `<link rel="stylesheet" data-bk-theme="${t.id}" href="${base(t)}${p}.css" onerror="bookThemeMissing('${t.id}','${p}')">`).join("");
   }
@@ -117,17 +118,19 @@
   window.bookThemeCoverPos = (pos) => applyCoverPos(active, pos); // pos를 주면 잠깐 입혀 보기, 안 주면 저장된 값으로
   window.bookThemeList = list;
   window.bookThemeChosen = chosen;
-  window.bookThemeApply = apply;
+  window.bookThemePreview = function (id) { preview = id; return apply(id || chosen()); }; // null이면 이번 달 디자인으로
   // 서버에서 받은 최신 목록을 담아 두고, 지금 디자인이 사라졌으면 기본 디자인으로
   window.bookThemeSetList = function (data) {
     try { localStorage.setItem("pilsa_book_themes", JSON.stringify({ default: data.default, themes: data.themes, months: data.months || {}, memoArt: data.memoArt || {}, rev: data.rev || 0 })); } catch {}
-    const r = apply(chosen());
+    if (!data.themes.some(t => t.id === preview)) preview = null;
+    const r = apply(preview || chosen());
     applyCoverPos(active); // 같은 디자인이라도 자리가 바뀌었을 수 있다
     return r;
   };
   window.bookThemeMissing = function (id, part) {
     if (missing[id]) return;
     missing[id] = true;
+    if (id === preview) preview = null;
     console.warn(`[성경책 디자인] "${id}" 디자인의 ${part}.css 도안을 불러오지 못했습니다 — 목록에서 뺍니다`);
     if (id === active) apply(chosen());
   };

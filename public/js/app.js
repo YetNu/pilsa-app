@@ -74,8 +74,7 @@ const views = ["view-auth", "view-home", "view-bible", "view-memo", "view-board"
 document.querySelector("#bk-cover .bk__front").appendChild(document.querySelector("#view-auth .auth-card"));
 function showView(id){
   MemoAudio.stopAll(); // 다른 화면으로 가면 듣던 음성은 멈춘다
-  // 관리자 화면을 떠나면 "미리 보기"로 입힌 디자인을 이번 달 디자인으로 되돌린다
-  if (id !== "view-admin" && typeof designPreview !== "undefined" && designPreview){ designPreview = null; applyBookColor(bookColor()); }
+  if (id === "view-auth" && typeof designPreview !== "undefined" && designPreview) setDesignPreview(null); // 로그아웃하면 미리 보기도 끝
   // 뽑기 화면에 새로 들어올 때는 setGachaViewActive가 남은 기회를 직접 확인한다 (아래에서 한 번 더 부르지 않게)
   const enteringGacha = id === "view-gacha" && document.getElementById("view-gacha").hidden;
   // 필사·암기는 홈 성경책 안(크게 펼친 한 쪽)에서 한다 — 홈 화면은 그대로 두고 책만 "읽는 중"으로
@@ -3607,7 +3606,6 @@ document.getElementById("bk-chapters").addEventListener("click", e => {
 // 관리자가 달마다 정한 디자인을 모든 회원이 같이 본다 (정하지 않은 달은 기본 디자인).
 // <html>에 bk-theme--<디자인> 을 붙여 책과 안내 창이 같은 디자인을 따른다
 function bookColor(){ return window.bookThemeChosen(); }
-function applyBookColor(c){ return window.bookThemeApply(c); }
 try { localStorage.removeItem("pilsa_book_color"); } catch {} // 예전에 회원이 고르던 값 — 이제 쓰지 않는다
 // 최신 디자인 목록을 서버에서 (로그인 없이도 — 로그인 표지도 디자인을 따른다)
 async function refreshBookThemes(){
@@ -4364,7 +4362,14 @@ async function loadAdminDesign(){
   status.textContent = designAdmin ? "" : "디자인 목록을 불러오지 못했어요.";
   renderAdminDesign();
 }
-var designPreview = null; // 관리자가 "미리 보기"로 잠깐 입힌 디자인 (이 화면에서만)
+var designPreview = null; // 관리자가 "미리 보기"로 잠깐 입힌 디자인 (이 화면에서만). 다른 화면으로 나가도 이어지고, 새로고침하거나 3분이 지나면 끝난다
+let previewTimer = 0;
+function setDesignPreview(id){
+  designPreview = id && id !== bookColor() ? id : null; // 이번 달 디자인이면 미리 보기가 아니다
+  window.bookThemePreview(designPreview);
+  clearTimeout(previewTimer);
+  if (designPreview) previewTimer = setTimeout(() => { setDesignPreview(null); elOf("design-admin-status").textContent = ""; renderAdminDesign(); }, 3 * 60 * 1000);
+}
 const ymKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 // 달마다 디자인 — 달 하나를 골라(‹ ›) 그 달 것을 정한다. 지난달부터 앞으로 열 달까지
 let designMonthSel = null;
@@ -4412,10 +4417,10 @@ document.getElementById("month-set").addEventListener("click", async e => {
     const d = designAdmin || window.bookThemeList(), k = designMonthSel, id = (d.months || {})[k], [y, m] = k.split("-");
     const status = document.getElementById("design-admin-status");
     if (mact.dataset.mact === "pos"){ openCoverPos(d.themes.find(x => x.id === id)); return; }
-    if (mact.dataset.mact === "try"){ designPreview = id; applyBookColor(id); renderAdminDesign(); status.textContent = "이 화면에서만 잠깐 입혀 봤어요."; return; }
+    if (mact.dataset.mact === "try"){ setDesignPreview(id); renderAdminDesign(); status.textContent = designPreview ? "나에게만 보여요. 새로고침하거나 3분이 지나면 원래대로 돌아가요." : ""; return; }
     if (!(await showConfirmModal(`${y}년 ${+m}월 디자인을 뺄까요?\n그 달은 기본 디자인으로 돌아가요.`, "빼기"))) return;
     mact.disabled = true;
-    try { await designPost({ action: "setMonth", month: k, id: "", drop: true }); designPreview = null; applyBookColor(bookColor()); status.textContent = `${y}년 ${+m}월 디자인을 뺐어요.`; }
+    try { await designPost({ action: "setMonth", month: k, id: "", drop: true }); setDesignPreview(null); status.textContent = `${y}년 ${+m}월 디자인을 뺐어요.`; }
     catch (err){ status.textContent = err.message; }
     renderAdminDesign();
     return;
@@ -4427,6 +4432,8 @@ function renderAdminDesign(){
 }
 /* ---------- 관리자: 표지 그림 맞추기 — 미리보기 표지에서 그림을 끌어 자리를, 막대로 확대를 정한다 (저장하면 모든 회원 표지에 같게) ---------- */
 let coverPosEd = null; // { theme, x, y, z, iw, ih }
+// 맞추기 칸의 크기 — 큰 모니터에서는 관리자 화면을 키워 보여 주므로(admin.css zoom) 화면 크기가 아니라 키우기 전 크기로 잰다. k = 키운 배율
+const coverFrameSize = el => ({ width: el.offsetWidth, height: el.offsetHeight, k: el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1 });
 function coverPosBox(){
   let ed = document.getElementById("cover-pos");
   if (ed) return ed;
@@ -4474,10 +4481,10 @@ function coverPosBox(){
   });
   frame.addEventListener("pointermove", e => {
     if (!drag || !coverPosEd) return;
-    const F = frame.getBoundingClientRect(), [w, h] = coverFitSize(coverPosEd.iw, coverPosEd.ih, F.width, F.height, coverPosEd.z / 100);
+    const F = coverFrameSize(frame), [w, h] = coverFitSize(coverPosEd.iw, coverPosEd.ih, F.width, F.height, coverPosEd.z / 100);
     const ox = F.width - w, oy = F.height - h; // 남는 폭(음수 = 그림이 더 크다)
-    if (Math.abs(ox) > .5) coverPosEd.x = Math.min(100, Math.max(0, drag.px + (e.clientX - drag.x) / ox * 100));
-    if (Math.abs(oy) > .5) coverPosEd.y = Math.min(100, Math.max(0, drag.py + (e.clientY - drag.y) / oy * 100));
+    if (Math.abs(ox) > .5) coverPosEd.x = Math.min(100, Math.max(0, drag.px + (e.clientX - drag.x) / F.k / ox * 100));
+    if (Math.abs(oy) > .5) coverPosEd.y = Math.min(100, Math.max(0, drag.py + (e.clientY - drag.y) / F.k / oy * 100));
     drawCoverPos();
   });
   const end = () => { drag = null; frame.classList.remove("is-drag"); };
@@ -4486,7 +4493,7 @@ function coverPosBox(){
   // 버튼으로 조금씩 — 미리보기에서 그림이 1px씩 움직이게 (누르고 있으면 계속, 점점 빠르게). 확대 ± 는 1%씩
   const nudge = (dx, dy) => {
     const c = coverPosEd; if (!c || !c.iw) return;
-    const F = frame.getBoundingClientRect(), [w, h] = coverFitSize(c.iw, c.ih, F.width, F.height, c.z / 100);
+    const F = coverFrameSize(frame), [w, h] = coverFitSize(c.iw, c.ih, F.width, F.height, c.z / 100);
     const ox = F.width - w, oy = F.height - h;
     if (dx && Math.abs(ox) > .5) c.x = Math.min(100, Math.max(0, c.x + dx / ox * 100));
     if (dy && Math.abs(oy) > .5) c.y = Math.min(100, Math.max(0, c.y + dy / oy * 100));
@@ -4520,7 +4527,7 @@ function coverPosBox(){
     b.disabled = true; status.textContent = "저장하는 중…";
     try {
       const { theme, x, y, z, iw, ih } = coverPosEd;
-      const F = ed.querySelector("#cover-pos-frame").getBoundingClientRect();
+      const F = coverFrameSize(ed.querySelector("#cover-pos-frame"));
       await designPost({ action: "setCoverPos", id: theme.id, x, y, z, w: iw, h: ih, r: F.width && F.height ? F.width / F.height : 0 });
       status.textContent = "저장했어요. 모든 회원 표지에 이렇게 보여요.";
     } catch (err){ status.textContent = err.message; }
@@ -4531,7 +4538,7 @@ function coverPosBox(){
 function drawCoverPos(){
   const c = coverPosEd; if (!c) return;
   const ed = coverPosBox(), frame = ed.querySelector("#cover-pos-frame");
-  const F = frame.getBoundingClientRect();
+  const F = coverFrameSize(frame);
   const [w, h] = c.iw ? coverFitSize(c.iw, c.ih, F.width, F.height, c.z / 100) : [0, 0];
   frame.style.backgroundImage = `url("${c.theme.cover}")`;
   frame.style.backgroundSize = w ? `${w}px ${h}px` : "cover";
