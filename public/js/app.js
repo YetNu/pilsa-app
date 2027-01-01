@@ -3842,6 +3842,8 @@ async function refreshBoardQuiet(){
     homeData = d;
     if (JSON.stringify(d.posts) !== before) drawHome();
   } catch {} finally { boardQuietBusy = false; }
+}
+
 /* ---------- 나눔 실시간 (서버: netlify/functions/_live.js) ----------
    새 글·댓글·반응이 Pusher로 바로 온다. 이어지지 않으면 위의 20초 확인이 그대로 일한다 */
 var livePusher = null, liveOn = false, liveLoading = false, boardLoadedAt = 0;
@@ -3928,8 +3930,6 @@ async function startLive(conf){
 function stopLive(){
   const p = livePusher; livePusher = null; liveOn = false; liveRecent = [];
   if (p) p.disconnect();
-}
-
 }
 
 /* 이모티콘 고르는 판 — 입력 칸 위에 뜬다. 쓰임: 글에 붙이기 / 댓글에 붙이기 / 반응 달기 */
